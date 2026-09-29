@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { ApexProject, PCBFootprintInstance, PCBPad, PCBTrackSegment, PCBVia, Point2D } from '../core/types';
 import { Layers, Eye, EyeOff, RotateCcw, Box, Compass, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { AppThemeId, getCanvasColors } from '../theme/themeManager';
+import { createSilkscreenTextMesh } from './silkscreenHelper';
 
 interface Props {
   project: ApexProject;
@@ -94,15 +95,15 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
   }, [project]);
 
   const setTopView = useCallback(() => {
-    orbitStateRef.current.targetRotX = 0.001;
+    orbitStateRef.current.targetRotX = 0.05;
     orbitStateRef.current.targetRotZ = 0;
     orbitStateRef.current.panX = 0;
     orbitStateRef.current.panY = 0;
   }, []);
 
   const setBottomView = useCallback(() => {
-    orbitStateRef.current.targetRotX = Math.PI - 0.001;
-    orbitStateRef.current.targetRotZ = 0;
+    orbitStateRef.current.targetRotX = Math.PI - 0.05;
+    orbitStateRef.current.targetRotZ = Math.PI;
     orbitStateRef.current.panX = 0;
     orbitStateRef.current.panY = 0;
   }, []);
@@ -152,28 +153,42 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
     resizeObserver.observe(container);
 
     // -------------------------------------------------------------
-    // 2. Realistic Studio CAD Lighting
+    // 2. Realistic Studio CAD Lighting (Double-Sided PCB Inspection)
     // -------------------------------------------------------------
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
     scene.add(ambientLight);
 
-    const mainDirLight = new THREE.DirectionalLight(0xffffff, 1.5);
-    mainDirLight.position.set(80, -100, 140);
-    mainDirLight.castShadow = true;
-    mainDirLight.shadow.mapSize.width = 2048;
-    mainDirLight.shadow.mapSize.height = 2048;
-    mainDirLight.shadow.camera.near = 10;
-    mainDirLight.shadow.camera.far = 400;
-    mainDirLight.shadow.bias = -0.0005;
-    scene.add(mainDirLight);
+    // Top Key Light
+    const topKeyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    topKeyLight.position.set(80, -90, 150);
+    topKeyLight.castShadow = true;
+    topKeyLight.shadow.mapSize.width = 2048;
+    topKeyLight.shadow.mapSize.height = 2048;
+    topKeyLight.shadow.camera.near = 10;
+    topKeyLight.shadow.camera.far = 450;
+    topKeyLight.shadow.bias = -0.0005;
+    scene.add(topKeyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.7);
-    fillLight.position.set(-100, 80, 80);
-    scene.add(fillLight);
+    // Top Fill Light (Soft cool ambient bounce)
+    const topFillLight = new THREE.DirectionalLight(0xdbeafe, 0.6);
+    topFillLight.position.set(-90, 90, 100);
+    scene.add(topFillLight);
 
-    const bottomLight = new THREE.DirectionalLight(0xfef08a, 0.5);
-    bottomLight.position.set(0, 50, -120);
-    scene.add(bottomLight);
+    // Top Rim / Glint Light
+    const topRimLight = new THREE.DirectionalLight(0xfef9c3, 0.4);
+    topRimLight.position.set(0, 120, 80);
+    scene.add(topRimLight);
+
+    // Dedicated Bottom Inspection Key Light
+    const bottomKeyLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    bottomKeyLight.position.set(60, -80, -140);
+    bottomKeyLight.castShadow = false;
+    scene.add(bottomKeyLight);
+
+    // Dedicated Bottom Fill Light
+    const bottomFillLight = new THREE.DirectionalLight(0xbfdbfe, 0.6);
+    bottomFillLight.position.set(-70, 70, -120);
+    scene.add(bottomFillLight);
 
     // -------------------------------------------------------------
     // 3. Coordinate Transformation & Board Bounding Box
@@ -218,8 +233,6 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
 
     const boardCenterX = (minX + maxX) / 2;
     const boardCenterY = (minY + maxY) / 2;
-    const boardWidth = Math.max(10, maxX - minX);
-    const boardHeight = Math.max(10, maxY - minY);
 
     // Canonical coordinate conversion helper:
     // Maps 2D PCB (x, y) into 3D World (worldX, worldY) centered at (0, 0)
@@ -236,23 +249,23 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
     // 4. Materials Library (PBR Engineering Finishes)
     // -------------------------------------------------------------
     const isFlex = pcb.stackup?.some((l) => l.isFlex) || false;
-    const fr4CoreColor = isFlex ? 0xd97706 : 0x2e382b; // Realistic translucent greenish-brown FR4
+    const fr4CoreColor = isFlex ? 0xd97706 : 0x5a5538; // Realistic raw fiberglass core laminate
     const maskHex = isFlex ? 0xf59e0b : parseInt(soldermaskColor.replace('#', '0x'), 16) || 0x15803d;
 
-    const fr4CoreMat = new THREE.MeshStandardMaterial({
+    const fr4EdgeMat = new THREE.MeshStandardMaterial({
       color: fr4CoreColor,
-      roughness: 0.6,
-      metalness: 0.05,
+      roughness: 0.88,
+      metalness: 0.04,
       transparent: isTransparent,
-      opacity: isTransparent ? 0.4 : 1.0,
+      opacity: isTransparent ? 0.5 : 1.0,
     });
 
     const soldermaskMat = new THREE.MeshStandardMaterial({
       color: maskHex,
-      roughness: 0.28,
-      metalness: 0.12,
+      roughness: 0.32,
+      metalness: 0.08,
       transparent: isTransparent,
-      opacity: isTransparent ? 0.45 : 0.96,
+      opacity: isTransparent ? 0.45 : 0.98,
     });
 
     const goldFinishMat = new THREE.MeshStandardMaterial({
@@ -263,26 +276,26 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
 
     const tinFinishMat = new THREE.MeshStandardMaterial({
       color: 0xe2e8f0, // HASL Lead-Free Silver/Tin
-      metalness: 0.9,
+      metalness: 0.92,
       roughness: 0.22,
     });
 
     const copperTopMat = new THREE.MeshStandardMaterial({
-      color: 0xdd6b20, // Clean etched copper
-      metalness: 0.88,
-      roughness: 0.25,
+      color: 0xc87d55, // Authentic warm metallic copper (F.Cu)
+      metalness: 0.92,
+      roughness: 0.22,
     });
 
     const copperBottomMat = new THREE.MeshStandardMaterial({
-      color: 0x3b82f6, // Bottom copper accent
-      metalness: 0.88,
-      roughness: 0.25,
+      color: 0xb87333, // Rich warm metallic copper (B.Cu)
+      metalness: 0.92,
+      roughness: 0.22,
     });
 
     const silkscreenWhiteMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.96,
     });
 
     const icPlasticBlackMat = new THREE.MeshStandardMaterial({
@@ -334,7 +347,8 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
       });
     }
 
-    // Extrude the solid PCB substrate
+    // Extrude solid PCB substrate:
+    // In Three.js ExtrudeGeometry, material[0] coats top/bottom faces, material[1] coats edge perimeter
     const boardExtrudeSettings: THREE.ExtrudeGeometryOptions = {
       depth: boardThickness,
       bevelEnabled: false,
@@ -345,21 +359,10 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
     // Center Z so that bottom is at -boardThickness/2 and top is at +boardThickness/2
     boardGeometry.translate(0, 0, -boardThickness / 2);
 
-    const boardMesh = new THREE.Mesh(boardGeometry, soldermaskMat);
+    const boardMesh = new THREE.Mesh(boardGeometry, [soldermaskMat, fr4EdgeMat]);
     boardMesh.receiveShadow = true;
     boardMesh.castShadow = true;
     masterBoardGroup.add(boardMesh);
-
-    // Inner FR4 substrate core edge ring
-    const coreThickness = Math.max(0.2, boardThickness - 0.08);
-    const coreGeometry = new THREE.ExtrudeGeometry(outlineShape, {
-      depth: coreThickness,
-      bevelEnabled: false,
-      steps: 1,
-    });
-    coreGeometry.translate(0, 0, -coreThickness / 2);
-    const coreMesh = new THREE.Mesh(coreGeometry, fr4CoreMat);
-    masterBoardGroup.add(coreMesh);
 
     // -------------------------------------------------------------
     // 6. Render Vias & Plated Through-Hole Barrels
@@ -374,13 +377,13 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
         // Top Copper Annular Ring
         const topRingGeo = new THREE.RingGeometry(drill / 2, diameter / 2, 16);
         const topRing = new THREE.Mesh(topRingGeo, goldFinishMat);
-        topRing.position.set(vPos.x, vPos.y, boardThickness / 2 + 0.02);
+        topRing.position.set(vPos.x, vPos.y, boardThickness / 2 + 0.022);
         masterBoardGroup.add(topRing);
 
         // Bottom Copper Annular Ring
         const btmRingGeo = new THREE.RingGeometry(drill / 2, diameter / 2, 16);
         const btmRing = new THREE.Mesh(btmRingGeo, goldFinishMat);
-        btmRing.position.set(vPos.x, vPos.y, -boardThickness / 2 - 0.02);
+        btmRing.position.set(vPos.x, vPos.y, -boardThickness / 2 - 0.022);
         btmRing.rotation.x = Math.PI;
         masterBoardGroup.add(btmRing);
 
@@ -401,7 +404,7 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
     }
 
     // -------------------------------------------------------------
-    // 7. Render Copper Tracks (F.Cu and B.Cu)
+    // 7a. Render Copper Tracks (F.Cu and B.Cu)
     // -------------------------------------------------------------
     if (showCopper && pcb.tracks && pcb.tracks.length > 0) {
       pcb.tracks.forEach((track) => {
@@ -420,28 +423,79 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
         const angle = Math.atan2(dy, dx);
 
         // Main track strip
-        const trackGeo = new THREE.BoxGeometry(len, width, 0.03);
+        const trackGeo = new THREE.BoxGeometry(len, width, 0.035);
         const trackMesh = new THREE.Mesh(trackGeo, isTop ? copperTopMat : copperBottomMat);
         trackMesh.position.set((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, zPos);
         trackMesh.rotation.z = angle;
+        trackMesh.receiveShadow = true;
         masterBoardGroup.add(trackMesh);
 
         // Rounded track joints/caps to eliminate gaps at 45-degree bends
-        const capGeo = new THREE.CylinderGeometry(width / 2, width / 2, 0.03, 12);
+        const capGeo = new THREE.CylinderGeometry(width / 2, width / 2, 0.035, 12);
         const cap1 = new THREE.Mesh(capGeo, isTop ? copperTopMat : copperBottomMat);
         cap1.rotation.x = Math.PI / 2;
         cap1.position.set(p1.x, p1.y, zPos);
+        cap1.receiveShadow = true;
         masterBoardGroup.add(cap1);
 
         const cap2 = new THREE.Mesh(capGeo, isTop ? copperTopMat : copperBottomMat);
         cap2.rotation.x = Math.PI / 2;
         cap2.position.set(p2.x, p2.y, zPos);
+        cap2.receiveShadow = true;
         masterBoardGroup.add(cap2);
       });
     }
 
     // -------------------------------------------------------------
-    // 8. Render Footprints, Pads, and 3D Component Models
+    // 7b. Render Copper Pour Zones (F.Cu and B.Cu)
+    // -------------------------------------------------------------
+    if (showCopper && pcb.zones && pcb.zones.length > 0) {
+      pcb.zones.forEach((zone) => {
+        if (zone.isFilled === false) return;
+        if (!zone.points || zone.points.length < 3) return;
+
+        const isTop = zone.layer !== 'B.Cu';
+        const zoneShape = new THREE.Shape();
+        const zp0 = pcbTo3D(zone.points[0].x, zone.points[0].y);
+        zoneShape.moveTo(zp0.x, zp0.y);
+        for (let i = 1; i < zone.points.length; i++) {
+          const zp = pcbTo3D(zone.points[i].x, zone.points[i].y);
+          zoneShape.lineTo(zp.x, zp.y);
+        }
+        zoneShape.closePath();
+
+        // Punch through mounting holes from Edge.Cuts with clearance
+        if (pcb.graphics) {
+          pcb.graphics.forEach((g) => {
+            if (g.layer === 'Edge.Cuts' && g.type === 'circle' && Number.isFinite(g.x) && Number.isFinite(g.y) && Number.isFinite(g.radius) && g.radius! > 0) {
+              const hp = pcbTo3D(g.x!, g.y!);
+              const holePath = new THREE.Path();
+              holePath.absarc(hp.x, hp.y, g.radius! + (zone.clearance || 0.3), 0, Math.PI * 2, true);
+              zoneShape.holes.push(holePath);
+            }
+          });
+        }
+
+        const zoneThickness = 0.025;
+        const zoneGeo = new THREE.ExtrudeGeometry(zoneShape, {
+          depth: zoneThickness,
+          bevelEnabled: false,
+          steps: 1,
+        });
+
+        const zOffset = isTop
+          ? boardThickness / 2 + 0.005
+          : -boardThickness / 2 - zoneThickness - 0.005;
+        zoneGeo.translate(0, 0, zOffset);
+
+        const zoneMesh = new THREE.Mesh(zoneGeo, isTop ? copperTopMat : copperBottomMat);
+        zoneMesh.receiveShadow = true;
+        masterBoardGroup.add(zoneMesh);
+      });
+    }
+
+    // -------------------------------------------------------------
+    // 8. Render Footprints, Pads, Silkscreen, and 3D Models
     // -------------------------------------------------------------
     if (pcb.footprints && pcb.footprints.length > 0) {
       pcb.footprints.forEach((fp) => {
@@ -461,13 +515,17 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
         }
 
         // --- Render Pads ---
+        let maxLocalY = 1.5;
         if (fp.pads && fp.pads.length > 0) {
+          let calculatedMaxY = -Infinity;
           fp.pads.forEach((pad) => {
             if (!Number.isFinite(pad.x) || !Number.isFinite(pad.y)) return;
             const padX = pad.x;
             const padY = -pad.y; // Invert local Y
             const padW = Number.isFinite(pad.width) && pad.width > 0 ? pad.width : 1.0;
             const padH = Number.isFinite(pad.height) && pad.height > 0 ? pad.height : 1.0;
+            calculatedMaxY = Math.max(calculatedMaxY, padY + padH / 2);
+
             const isTHT = pad.type === 'through_hole';
             const padMat = isTHT ? tinFinishMat : goldFinishMat;
 
@@ -480,12 +538,14 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
               // Top & Bottom Annular Copper Rings
               const ringGeo = new THREE.RingGeometry(drill / 2, Math.min(padW, padH) / 2, 16);
               const topRing = new THREE.Mesh(ringGeo, padMat);
-              topRing.position.set(padX, padY, 0.02);
+              topRing.position.set(padX, padY, 0.022);
+              topRing.receiveShadow = true;
               fpGroup.add(topRing);
 
               const btmRing = new THREE.Mesh(ringGeo, padMat);
-              btmRing.position.set(padX, padY, -boardThickness - 0.02);
+              btmRing.position.set(padX, padY, -boardThickness - 0.022);
               btmRing.rotation.x = Math.PI;
+              btmRing.receiveShadow = true;
               fpGroup.add(btmRing);
 
               // Plated Tube Barrel
@@ -508,15 +568,22 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
                 const padMesh = new THREE.Mesh(padGeo, padMat);
                 padMesh.rotation.x = Math.PI / 2;
                 padMesh.position.set(padX, padY, 0.02);
+                padMesh.castShadow = true;
+                padMesh.receiveShadow = true;
                 fpGroup.add(padMesh);
               } else {
                 const padGeo = new THREE.BoxGeometry(padW, padH, 0.035);
                 const padMesh = new THREE.Mesh(padGeo, padMat);
                 padMesh.position.set(padX, padY, 0.02);
+                padMesh.castShadow = true;
+                padMesh.receiveShadow = true;
                 fpGroup.add(padMesh);
               }
             }
           });
+          if (Number.isFinite(calculatedMaxY)) {
+            maxLocalY = calculatedMaxY;
+          }
         }
 
         // --- Render Silkscreen Graphic Outlines ---
@@ -531,19 +598,19 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
 
               // Border outline using 4 line strips
               const topBar = new THREE.Mesh(new THREE.BoxGeometry(sw, stroke, 0.02), silkscreenWhiteMat);
-              topBar.position.set(sx, sy + sh / 2, 0.035);
+              topBar.position.set(sx, sy + sh / 2, 0.038);
               fpGroup.add(topBar);
 
               const btmBar = new THREE.Mesh(new THREE.BoxGeometry(sw, stroke, 0.02), silkscreenWhiteMat);
-              btmBar.position.set(sx, sy - sh / 2, 0.035);
+              btmBar.position.set(sx, sy - sh / 2, 0.038);
               fpGroup.add(btmBar);
 
               const leftBar = new THREE.Mesh(new THREE.BoxGeometry(stroke, sh, 0.02), silkscreenWhiteMat);
-              leftBar.position.set(sx - sw / 2, sy, 0.035);
+              leftBar.position.set(sx - sw / 2, sy, 0.038);
               fpGroup.add(leftBar);
 
               const rightBar = new THREE.Mesh(new THREE.BoxGeometry(stroke, sh, 0.02), silkscreenWhiteMat);
-              rightBar.position.set(sx + sw / 2, sy, 0.035);
+              rightBar.position.set(sx + sw / 2, sy, 0.038);
               fpGroup.add(rightBar);
             } else if (shape.type === 'circle' && Number.isFinite(shape.radius)) {
               const r = shape.radius!;
@@ -551,10 +618,19 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
               const sy = Number.isFinite(shape.y) ? -shape.y! : 0;
               const dotGeo = new THREE.CircleGeometry(r, 16);
               const dotMesh = new THREE.Mesh(dotGeo, silkscreenWhiteMat);
-              dotMesh.position.set(sx, sy, 0.035);
+              dotMesh.position.set(sx, sy, 0.038);
               fpGroup.add(dotMesh);
             }
           });
+        }
+
+        // --- Render Crisp Silkscreen Reference Text (e.g. R1, C1, U1, J1, D1) ---
+        if (showSilkscreen && fp.reference) {
+          const textMesh = createSilkscreenTextMesh(fp.reference, 0.85);
+          if (textMesh) {
+            textMesh.position.set(0, maxLocalY + 0.85, 0.038);
+            fpGroup.add(textMesh);
+          }
         }
 
         // --- Render 3D Component Body ---
@@ -567,6 +643,12 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
             silkMat: silkscreenWhiteMat,
           });
           if (compBodyGroup) {
+            compBodyGroup.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+              }
+            });
             fpGroup.add(compBodyGroup);
           }
         }
@@ -584,8 +666,13 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
     let prevMouseY = 0;
 
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button === 0) isDragging = true;
-      if (e.button === 2 || e.shiftKey) isPanning = true;
+      if (e.button === 0 && !e.shiftKey) {
+        isDragging = true;
+      }
+      if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
+        isPanning = true;
+        if (e.button === 1) e.preventDefault();
+      }
       prevMouseX = e.clientX;
       prevMouseY = e.clientY;
     };
@@ -597,12 +684,12 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
       prevMouseY = e.clientY;
 
       const st = orbitStateRef.current;
-      if (isDragging && !e.shiftKey) {
-        st.targetRotZ += dx * 0.01;
-        st.targetRotX += dy * 0.01;
-        st.targetRotX = Math.max(0.01, Math.min(Math.PI - 0.01, st.targetRotX));
-      } else if (isPanning || (isDragging && e.shiftKey)) {
-        const panSpeed = st.zoomDist * 0.0015;
+      if (isDragging && !isPanning) {
+        st.targetRotZ += dx * 0.008;
+        st.targetRotX += dy * 0.008;
+        st.targetRotX = Math.max(0.02, Math.min(Math.PI - 0.02, st.targetRotX));
+      } else if (isPanning) {
+        const panSpeed = st.zoomDist * 0.0012;
         st.panX -= dx * panSpeed;
         st.panY += dy * panSpeed;
       }
@@ -634,7 +721,7 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
       animFrameRef.current = requestAnimationFrame(animate);
 
       const st = orbitStateRef.current;
-      // Spherical coordinate system around board center target
+      // Spherical coordinate system around board center target (panX, panY, 0)
       const cx = st.panX + st.zoomDist * Math.sin(st.targetRotX) * Math.sin(st.targetRotZ);
       const cy = st.panY - st.zoomDist * Math.sin(st.targetRotX) * Math.cos(st.targetRotZ);
       const cz = st.zoomDist * Math.cos(st.targetRotX);
@@ -667,8 +754,15 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
         }
         if ((obj as THREE.Mesh).material) {
           const mat = (obj as THREE.Mesh).material;
-          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-          else mat.dispose();
+          if (Array.isArray(mat)) {
+            mat.forEach((m) => {
+              if ((m as THREE.MeshBasicMaterial).map) (m as THREE.MeshBasicMaterial).map!.dispose();
+              m.dispose();
+            });
+          } else {
+            if ((mat as THREE.MeshBasicMaterial).map) (mat as THREE.MeshBasicMaterial).map!.dispose();
+            mat.dispose();
+          }
         }
       });
 
@@ -796,7 +890,7 @@ export const Board3DViewer: React.FC<Props> = ({ project, onSelectComponent, the
         </div>
         <div className="flex items-center space-x-3 shrink-0 ml-4">
           <span>Left-Drag: Rotate</span>
-          <span>Right-Drag: Pan</span>
+          <span>Middle/Right-Drag: Pan</span>
           <span>Wheel: Zoom</span>
         </div>
       </footer>
@@ -1120,7 +1214,7 @@ function buildProceduralComponentBody(fp: PCBFootprintInstance, mats: MaterialDi
     const bodyGeo = new THREE.CylinderGeometry(rRadius, rRadius, rLen, 16);
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     bodyMesh.rotation.y = Math.PI / 2;
-    bodyMesh.position.set(0, 0, rRadius + 0.2);
+    bodyMesh.position.set(0, 0, rRadius + 0.15);
     group.add(bodyMesh);
 
     if (isDiode) {
@@ -1128,9 +1222,34 @@ function buildProceduralComponentBody(fp: PCBFootprintInstance, mats: MaterialDi
       const ringGeo = new THREE.CylinderGeometry(rRadius + 0.02, rRadius + 0.02, 0.8, 16);
       const ringMesh = new THREE.Mesh(ringGeo, mats.tinMat);
       ringMesh.rotation.y = Math.PI / 2;
-      ringMesh.position.set(rLen / 2 - 1.0, 0, rRadius + 0.2);
+      ringMesh.position.set(rLen / 2 - 1.0, 0, rRadius + 0.15);
       group.add(ringMesh);
     }
+
+    // Bent wire through-hole leads connecting physically down to PCB pads
+    const leadRadius = 0.25;
+    const wireMat = mats.tinMat;
+
+    const leftWireH = new THREE.Mesh(new THREE.CylinderGeometry(leadRadius, leadRadius, 2.2, 8), wireMat);
+    leftWireH.rotation.z = Math.PI / 2;
+    leftWireH.position.set(-rLen / 2 - 1.1, 0, rRadius + 0.15);
+    group.add(leftWireH);
+
+    const leftWireV = new THREE.Mesh(new THREE.CylinderGeometry(leadRadius, leadRadius, rRadius + 0.6, 8), wireMat);
+    leftWireV.rotation.x = Math.PI / 2;
+    leftWireV.position.set(-rLen / 2 - 2.2, 0, (rRadius + 0.15) / 2);
+    group.add(leftWireV);
+
+    const rightWireH = new THREE.Mesh(new THREE.CylinderGeometry(leadRadius, leadRadius, 2.2, 8), wireMat);
+    rightWireH.rotation.z = Math.PI / 2;
+    rightWireH.position.set(rLen / 2 + 1.1, 0, rRadius + 0.15);
+    group.add(rightWireH);
+
+    const rightWireV = new THREE.Mesh(new THREE.CylinderGeometry(leadRadius, leadRadius, rRadius + 0.6, 8), wireMat);
+    rightWireV.rotation.x = Math.PI / 2;
+    rightWireV.position.set(rLen / 2 + 2.2, 0, (rRadius + 0.15) / 2);
+    group.add(rightWireV);
+
     return group;
   }
 

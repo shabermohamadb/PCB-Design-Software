@@ -119,6 +119,11 @@ export interface SchematicSymbolInstance {
   pins: SchematicPin[]; // populated with absolute/relative coordinates
 }
 
+export interface WirePinConnection {
+  symbolId: string;
+  pinNumber: string;
+}
+
 export interface SchematicWireSegment {
   id: string;
   x1: number;
@@ -126,6 +131,8 @@ export interface SchematicWireSegment {
   x2: number;
   y2: number;
   netName?: string;
+  startConnection?: WirePinConnection;
+  endConnection?: WirePinConnection;
 }
 
 export interface SchematicJunction {

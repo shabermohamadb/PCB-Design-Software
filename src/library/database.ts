@@ -17,8 +17,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'R',
     defaultFootprint: 'Resistor_SMD:R_0805_2012Metric',
     pins: [
-      { id: 'p1', number: '1', name: '~', electricalType: 'passive', x: -5, y: 0, length: 5, orientation: 180, visible: false },
-      { id: 'p2', number: '2', name: '~', electricalType: 'passive', x: 5, y: 0, length: 5, orientation: 0, visible: false },
+      { id: 'p1', number: '1', name: '~', electricalType: 'passive', x: -5, y: 0, length: 5, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: '~', electricalType: 'passive', x: 5, y: 0, length: 5, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.25, points: [{ x: -5, y: 0 }, { x: -3.5, y: 0 }, { x: -2.5, y: -2 }, { x: -1, y: 2 }, { x: 0.5, y: -2 }, { x: 2, y: 2 }, { x: 3.5, y: 0 }, { x: 5, y: 0 }] },
@@ -34,14 +34,14 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'C',
     defaultFootprint: 'Capacitor_SMD:C_0805_2012Metric',
     pins: [
-      { id: 'p1', number: '1', name: '~', electricalType: 'passive', x: 0, y: -5, length: 5, orientation: 90, visible: false },
-      { id: 'p2', number: '2', name: '~', electricalType: 'passive', x: 0, y: 5, length: 5, orientation: 270, visible: false },
+      { id: 'p1', number: '1', name: '~', electricalType: 'passive', x: 0, y: -3, length: 3, orientation: 270, visible: true },
+      { id: 'p2', number: '2', name: '~', electricalType: 'passive', x: 0, y: 3, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.35, points: [{ x: -3, y: -1 }, { x: 3, y: -1 }] },
       { type: 'line', strokeWidth: 0.35, points: [{ x: -3, y: 1 }, { x: 3, y: 1 }] },
-      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: -5 }, { x: 0, y: -1 }] },
-      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: 1 }, { x: 0, y: 5 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: -3 }, { x: 0, y: -1 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: 1 }, { x: 0, y: 3 }] },
     ],
   },
   {
@@ -54,14 +54,16 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'C',
     defaultFootprint: 'Capacitor_SMD:CP_Elec_6.3x5.4',
     pins: [
-      { id: 'p1', number: '1', name: '+', electricalType: 'passive', x: 0, y: -5, length: 5, orientation: 90, visible: true },
-      { id: 'p2', number: '2', name: '-', electricalType: 'passive', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+      { id: 'p1', number: '1', name: '+', electricalType: 'passive', x: 0, y: -3, length: 3, orientation: 270, visible: true },
+      { id: 'p2', number: '2', name: '-', electricalType: 'passive', x: 0, y: 3, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.4, points: [{ x: -3.5, y: -1 }, { x: 3.5, y: -1 }] },
       { type: 'arc', strokeWidth: 0.35, x: 0, y: 1, radius: 3.5, startAngle: 0, endAngle: Math.PI },
       { type: 'line', strokeWidth: 0.25, points: [{ x: -3, y: -3 }, { x: -1, y: -3 }] },
       { type: 'line', strokeWidth: 0.25, points: [{ x: -2, y: -4 }, { x: -2, y: -2 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: -3 }, { x: 0, y: -1 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: 1 }, { x: 0, y: 3 }] },
     ],
   },
   {
@@ -74,8 +76,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'L',
     defaultFootprint: 'Inductor_SMD:L_0805_2012Metric',
     pins: [
-      { id: 'p1', number: '1', name: '~', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: false },
-      { id: 'p2', number: '2', name: '~', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: false },
+      { id: 'p1', number: '1', name: '~', electricalType: 'passive', x: -4.5, y: 0, length: 3.5, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: '~', electricalType: 'passive', x: 4.5, y: 0, length: 3.5, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'arc', strokeWidth: 0.25, x: -3, y: 0, radius: 1.5, startAngle: Math.PI, endAngle: 0 },
@@ -93,8 +95,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'Y',
     defaultFootprint: 'Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm',
     pins: [
-      { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: false },
-      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: false },
+      { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -3, y: 0, length: 3, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 3, y: 0, length: 3, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.35, points: [{ x: -3, y: -3 }, { x: -3, y: 3 }] },
@@ -114,8 +116,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'D',
     defaultFootprint: 'Diode_SMD:D_SOD-123',
     pins: [
-      { id: 'p1', number: 'A', name: 'A', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: 'K', name: 'K', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: 'A', name: 'A', electricalType: 'passive', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: 'K', name: 'K', electricalType: 'passive', x: 2, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.25, points: [{ x: -2, y: -2.5 }, { x: -2, y: 2.5 }, { x: 2, y: 0 }], filled: true },
@@ -134,8 +136,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'D',
     defaultFootprint: 'LED_SMD:LED_0805_2012Metric',
     pins: [
-      { id: 'p1', number: 'A', name: 'A', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: 'K', name: 'K', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: 'A', name: 'A', electricalType: 'passive', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: 'K', name: 'K', electricalType: 'passive', x: 2, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.25, points: [{ x: -2, y: -2.5 }, { x: -2, y: 2.5 }, { x: 2, y: 0 }], filled: true },
@@ -154,9 +156,9 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'Q',
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23',
     pins: [
-      { id: 'p1', number: '1', name: 'B', electricalType: 'input', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'C', electricalType: 'passive', x: 3, y: -6, length: 4, orientation: 90, visible: true },
-      { id: 'p3', number: '3', name: 'E', electricalType: 'passive', x: 3, y: 6, length: 4, orientation: 270, visible: true },
+      { id: 'p1', number: '1', name: 'B', electricalType: 'input', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: 'C', electricalType: 'passive', x: 3, y: -4, length: 3, orientation: 270, visible: true },
+      { id: 'p3', number: '3', name: 'E', electricalType: 'passive', x: 3, y: 4, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.4, points: [{ x: -2, y: -3.5 }, { x: -2, y: 3.5 }] },
@@ -175,9 +177,9 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'Q',
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23',
     pins: [
-      { id: 'p1', number: '1', name: 'G', electricalType: 'input', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'D', electricalType: 'passive', x: 3, y: -6, length: 4, orientation: 90, visible: true },
-      { id: 'p3', number: '3', name: 'S', electricalType: 'passive', x: 3, y: 6, length: 4, orientation: 270, visible: true },
+      { id: 'p1', number: '1', name: 'G', electricalType: 'input', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: 'D', electricalType: 'passive', x: -0.5, y: -4, length: 3, orientation: 270, visible: true },
+      { id: 'p3', number: '3', name: 'S', electricalType: 'passive', x: -0.5, y: 4, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.35, points: [{ x: -2, y: -4 }, { x: -2, y: 4 }] },
@@ -198,21 +200,21 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'U',
     defaultFootprint: 'Package_QFP:LQFP-48_7x7mm_P0.5mm',
     pins: [
-      { id: 'p1', number: '1', name: 'VBAT', electricalType: 'power_in', x: -20, y: -25, length: 5, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'PC13', electricalType: 'output', x: -20, y: -20, length: 5, orientation: 180, visible: true },
-      { id: 'p3', number: '5', name: 'OSC_IN', electricalType: 'input', x: -20, y: -15, length: 5, orientation: 180, visible: true },
-      { id: 'p4', number: '6', name: 'OSC_OUT', electricalType: 'output', x: -20, y: -10, length: 5, orientation: 180, visible: true },
-      { id: 'p5', number: '7', name: 'NRST', electricalType: 'input', x: -20, y: -5, length: 5, orientation: 180, visible: true },
-      { id: 'p6', number: '8', name: 'VSSA', electricalType: 'power_in', x: -20, y: 0, length: 5, orientation: 180, visible: true },
-      { id: 'p7', number: '9', name: 'VDDA', electricalType: 'power_in', x: -20, y: 5, length: 5, orientation: 180, visible: true },
-      { id: 'p8', number: '21', name: 'PA11/DM', electricalType: 'bidirectional', x: 20, y: -20, length: 5, orientation: 0, visible: true },
-      { id: 'p9', number: '22', name: 'PA12/DP', electricalType: 'bidirectional', x: 20, y: -15, length: 5, orientation: 0, visible: true },
-      { id: 'p10', number: '24', name: 'PA13/SWDIO', electricalType: 'bidirectional', x: 20, y: -10, length: 5, orientation: 0, visible: true },
-      { id: 'p11', number: '25', name: 'PA14/SWCLK', electricalType: 'input', x: 20, y: -5, length: 5, orientation: 0, visible: true },
-      { id: 'p12', number: '42', name: 'PB6/SCL', electricalType: 'open_collector', x: 20, y: 0, length: 5, orientation: 0, visible: true },
-      { id: 'p13', number: '43', name: 'PB7/SDA', electricalType: 'open_collector', x: 20, y: 5, length: 5, orientation: 0, visible: true },
-      { id: 'p14', number: '47', name: 'VSS', electricalType: 'power_in', x: 0, y: 30, length: 5, orientation: 270, visible: true },
-      { id: 'p15', number: '48', name: 'VDD', electricalType: 'power_in', x: 0, y: -30, length: 5, orientation: 90, visible: true },
+      { id: 'p1', number: '1', name: 'VBAT', electricalType: 'power_in', x: -15, y: -20, length: 5, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: 'PC13', electricalType: 'output', x: -15, y: -15, length: 5, orientation: 180, visible: true },
+      { id: 'p3', number: '5', name: 'OSC_IN', electricalType: 'input', x: -15, y: -10, length: 5, orientation: 180, visible: true },
+      { id: 'p4', number: '6', name: 'OSC_OUT', electricalType: 'output', x: -15, y: -5, length: 5, orientation: 180, visible: true },
+      { id: 'p5', number: '7', name: 'NRST', electricalType: 'input', x: -15, y: 0, length: 5, orientation: 180, visible: true },
+      { id: 'p6', number: '8', name: 'VSSA', electricalType: 'power_in', x: -15, y: 5, length: 5, orientation: 180, visible: true },
+      { id: 'p7', number: '9', name: 'VDDA', electricalType: 'power_in', x: -15, y: 10, length: 5, orientation: 180, visible: true },
+      { id: 'p8', number: '21', name: 'PA11/DM', electricalType: 'bidirectional', x: 15, y: -20, length: 5, orientation: 0, visible: true },
+      { id: 'p9', number: '22', name: 'PA12/DP', electricalType: 'bidirectional', x: 15, y: -15, length: 5, orientation: 0, visible: true },
+      { id: 'p10', number: '24', name: 'PA13/SWDIO', electricalType: 'bidirectional', x: 15, y: -10, length: 5, orientation: 0, visible: true },
+      { id: 'p11', number: '25', name: 'PA14/SWCLK', electricalType: 'input', x: 15, y: -5, length: 5, orientation: 0, visible: true },
+      { id: 'p12', number: '42', name: 'PB6/SCL', electricalType: 'open_collector', x: 15, y: 0, length: 5, orientation: 0, visible: true },
+      { id: 'p13', number: '43', name: 'PB7/SDA', electricalType: 'open_collector', x: 15, y: 5, length: 5, orientation: 0, visible: true },
+      { id: 'p14', number: '47', name: 'VSS', electricalType: 'power_in', x: 0, y: 25, length: 5, orientation: 90, visible: true },
+      { id: 'p15', number: '48', name: 'VDD', electricalType: 'power_in', x: 0, y: -25, length: 5, orientation: 270, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 30, height: 50, filled: false },
@@ -228,16 +230,16 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'U',
     defaultFootprint: 'RF_Module:ESP32-WROOM-32',
     pins: [
-      { id: 'p1', number: '1', name: 'GND', electricalType: 'power_in', x: -18, y: -20, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: '3V3', electricalType: 'power_in', x: -18, y: -15, length: 4, orientation: 180, visible: true },
-      { id: 'p3', number: '3', name: 'EN', electricalType: 'input', x: -18, y: -10, length: 4, orientation: 180, visible: true },
-      { id: 'p4', number: '6', name: 'IO34', electricalType: 'input', x: -18, y: -5, length: 4, orientation: 180, visible: true },
-      { id: 'p5', number: '7', name: 'IO35', electricalType: 'input', x: -18, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p6', number: '13', name: 'IO14', electricalType: 'bidirectional', x: -18, y: 5, length: 4, orientation: 180, visible: true },
-      { id: 'p7', number: '25', name: 'IO0', electricalType: 'bidirectional', x: 18, y: -15, length: 4, orientation: 0, visible: true },
-      { id: 'p8', number: '34', name: 'RXD0', electricalType: 'input', x: 18, y: -5, length: 4, orientation: 0, visible: true },
-      { id: 'p9', number: '35', name: 'TXD0', electricalType: 'output', x: 18, y: 0, length: 4, orientation: 0, visible: true },
-      { id: 'p10', number: '38', name: 'GND', electricalType: 'power_in', x: 18, y: 20, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: 'GND', electricalType: 'power_in', x: -14, y: -20, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: '3V3', electricalType: 'power_in', x: -14, y: -15, length: 4, orientation: 180, visible: true },
+      { id: 'p3', number: '3', name: 'EN', electricalType: 'input', x: -14, y: -10, length: 4, orientation: 180, visible: true },
+      { id: 'p4', number: '6', name: 'IO34', electricalType: 'input', x: -14, y: -5, length: 4, orientation: 180, visible: true },
+      { id: 'p5', number: '7', name: 'IO35', electricalType: 'input', x: -14, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p6', number: '13', name: 'IO14', electricalType: 'bidirectional', x: -14, y: 5, length: 4, orientation: 180, visible: true },
+      { id: 'p7', number: '25', name: 'IO0', electricalType: 'bidirectional', x: 14, y: -15, length: 4, orientation: 0, visible: true },
+      { id: 'p8', number: '34', name: 'RXD0', electricalType: 'input', x: 14, y: -5, length: 4, orientation: 0, visible: true },
+      { id: 'p9', number: '35', name: 'TXD0', electricalType: 'output', x: 14, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p10', number: '38', name: 'GND', electricalType: 'power_in', x: 14, y: 20, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 28, height: 44, filled: false },
@@ -253,14 +255,14 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'U',
     defaultFootprint: 'Package_DIP:DIP-8_W7.62mm',
     pins: [
-      { id: 'p1', number: '1', name: 'GND', electricalType: 'power_in', x: -12, y: 8, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'TRIG', electricalType: 'input', x: -12, y: 4, length: 4, orientation: 180, visible: true },
-      { id: 'p3', number: '3', name: 'OUT', electricalType: 'output', x: 12, y: 0, length: 4, orientation: 0, visible: true },
-      { id: 'p4', number: '4', name: 'RESET', electricalType: 'input', x: -12, y: -8, length: 4, orientation: 180, visible: true },
-      { id: 'p5', number: '5', name: 'CTRL', electricalType: 'passive', x: 12, y: 8, length: 4, orientation: 0, visible: true },
-      { id: 'p6', number: '6', name: 'THRES', electricalType: 'input', x: -12, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p7', number: '7', name: 'DISCH', electricalType: 'open_collector', x: 12, y: -4, length: 4, orientation: 0, visible: true },
-      { id: 'p8', number: '8', name: 'VCC', electricalType: 'power_in', x: -12, y: -4, length: 4, orientation: 180, visible: true },
+      { id: 'p1', number: '1', name: 'GND', electricalType: 'power_in', x: -8, y: 8, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: 'TRIG', electricalType: 'input', x: -8, y: 4, length: 4, orientation: 180, visible: true },
+      { id: 'p3', number: '3', name: 'OUT', electricalType: 'output', x: 8, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p4', number: '4', name: 'RESET', electricalType: 'input', x: -8, y: -8, length: 4, orientation: 180, visible: true },
+      { id: 'p5', number: '5', name: 'CTRL', electricalType: 'passive', x: 8, y: 8, length: 4, orientation: 0, visible: true },
+      { id: 'p6', number: '6', name: 'THRES', electricalType: 'input', x: -8, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p7', number: '7', name: 'DISCH', electricalType: 'open_collector', x: 8, y: -4, length: 4, orientation: 0, visible: true },
+      { id: 'p8', number: '8', name: 'VCC', electricalType: 'power_in', x: -8, y: -4, length: 4, orientation: 180, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 16, height: 22, filled: false },
@@ -276,11 +278,11 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'U',
     defaultFootprint: 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm',
     pins: [
-      { id: 'p1', number: '1', name: 'OUT_A', electricalType: 'output', x: 10, y: 0, length: 4, orientation: 0, visible: true },
-      { id: 'p2', number: '2', name: '-IN_A', electricalType: 'input', x: -10, y: 4, length: 4, orientation: 180, visible: true },
-      { id: 'p3', number: '3', name: '+IN_A', electricalType: 'input', x: -10, y: -4, length: 4, orientation: 180, visible: true },
-      { id: 'p4', number: '4', name: 'V-', electricalType: 'power_in', x: 0, y: 10, length: 4, orientation: 270, visible: true },
-      { id: 'p5', number: '8', name: 'V+', electricalType: 'power_in', x: 0, y: -10, length: 4, orientation: 90, visible: true },
+      { id: 'p1', number: '1', name: 'OUT_A', electricalType: 'output', x: 6, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p2', number: '2', name: '-IN_A', electricalType: 'input', x: -6, y: 4, length: 4, orientation: 180, visible: true },
+      { id: 'p3', number: '3', name: '+IN_A', electricalType: 'input', x: -6, y: -4, length: 4, orientation: 180, visible: true },
+      { id: 'p4', number: '4', name: 'V-', electricalType: 'power_in', x: 0, y: 3.5, length: 4, orientation: 90, visible: true },
+      { id: 'p5', number: '8', name: 'V+', electricalType: 'power_in', x: 0, y: -3.5, length: 4, orientation: 270, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.3, points: [{ x: -6, y: -7 }, { x: -6, y: 7 }, { x: 6, y: 0 }], filled: false },
@@ -296,10 +298,10 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'U',
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23-5',
     pins: [
-      { id: 'p1', number: '1', name: 'VIN', electricalType: 'power_in', x: -14, y: -5, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'GND', electricalType: 'power_in', x: 0, y: 12, length: 4, orientation: 270, visible: true },
-      { id: 'p3', number: '3', name: 'EN', electricalType: 'input', x: -14, y: 5, length: 4, orientation: 180, visible: true },
-      { id: 'p4', number: '5', name: 'VOUT', electricalType: 'power_out', x: 14, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: 'VIN', electricalType: 'power_in', x: -10, y: -5, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: 'GND', electricalType: 'power_in', x: 0, y: 8, length: 4, orientation: 90, visible: true },
+      { id: 'p3', number: '3', name: 'EN', electricalType: 'input', x: -10, y: 5, length: 4, orientation: 180, visible: true },
+      { id: 'p4', number: '5', name: 'VOUT', electricalType: 'power_out', x: 10, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 20, height: 16, filled: false },
@@ -315,10 +317,10 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'U',
     defaultFootprint: 'Package_DFN_QFN:Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm',
     pins: [
-      { id: 'p1', number: '1', name: 'SDA', electricalType: 'bidirectional', x: -14, y: -4, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '4', name: 'SCL', electricalType: 'input', x: -14, y: 4, length: 4, orientation: 180, visible: true },
-      { id: 'p3', number: '5', name: 'VDD', electricalType: 'power_in', x: 0, y: -12, length: 4, orientation: 90, visible: true },
-      { id: 'p4', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 12, length: 4, orientation: 270, visible: true },
+      { id: 'p1', number: '1', name: 'SDA', electricalType: 'bidirectional', x: -10, y: -4, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '4', name: 'SCL', electricalType: 'input', x: -10, y: 4, length: 4, orientation: 180, visible: true },
+      { id: 'p3', number: '5', name: 'VDD', electricalType: 'power_in', x: 0, y: -8, length: 4, orientation: 270, visible: true },
+      { id: 'p4', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 8, length: 4, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 20, height: 16, filled: false },
@@ -336,12 +338,12 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'J',
     defaultFootprint: 'Connector_USB:USB_C_Receptacle_TYPE-C-31-M-12',
     pins: [
-      { id: 'p1', number: 'A1_B12', name: 'GND', electricalType: 'power_in', x: 14, y: 12, length: 4, orientation: 0, visible: true },
-      { id: 'p2', number: 'A4_B9', name: 'VBUS', electricalType: 'power_out', x: 14, y: -12, length: 4, orientation: 0, visible: true },
-      { id: 'p3', number: 'A6', name: 'DP', electricalType: 'bidirectional', x: 14, y: -4, length: 4, orientation: 0, visible: true },
-      { id: 'p4', number: 'A7', name: 'DM', electricalType: 'bidirectional', x: 14, y: 0, length: 4, orientation: 0, visible: true },
-      { id: 'p5', number: 'A5', name: 'CC1', electricalType: 'passive', x: 14, y: 4, length: 4, orientation: 0, visible: true },
-      { id: 'p6', number: 'B5', name: 'CC2', electricalType: 'passive', x: 14, y: 8, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: 'A1_B12', name: 'GND', electricalType: 'power_in', x: 10, y: 12, length: 4, orientation: 0, visible: true },
+      { id: 'p2', number: 'A4_B9', name: 'VBUS', electricalType: 'power_out', x: 10, y: -12, length: 4, orientation: 0, visible: true },
+      { id: 'p3', number: 'A6', name: 'DP', electricalType: 'bidirectional', x: 10, y: -4, length: 4, orientation: 0, visible: true },
+      { id: 'p4', number: 'A7', name: 'DM', electricalType: 'bidirectional', x: 10, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p5', number: 'A5', name: 'CC1', electricalType: 'passive', x: 10, y: 4, length: 4, orientation: 0, visible: true },
+      { id: 'p6', number: 'B5', name: 'CC2', electricalType: 'passive', x: 10, y: 8, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 20, height: 30, filled: false },
@@ -357,8 +359,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'J',
     defaultFootprint: 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
     pins: [
-      { id: 'p1', number: '1', name: 'Pin_1', electricalType: 'power_out', x: 8, y: -4, length: 4, orientation: 0, visible: true },
-      { id: 'p2', number: '2', name: 'Pin_2', electricalType: 'power_out', x: 8, y: 4, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: 'Pin_1', electricalType: 'power_out', x: 5, y: -4, length: 4, orientation: 0, visible: true },
+      { id: 'p2', number: '2', name: 'Pin_2', electricalType: 'power_out', x: 5, y: 4, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 10, height: 14, filled: false },
@@ -374,10 +376,10 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'J',
     defaultFootprint: 'Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical',
     pins: [
-      { id: 'p1', number: '1', name: 'Pin_1', electricalType: 'passive', x: 8, y: -6, length: 4, orientation: 0, visible: true },
-      { id: 'p2', number: '2', name: 'Pin_2', electricalType: 'passive', x: 8, y: -2, length: 4, orientation: 0, visible: true },
-      { id: 'p3', number: '3', name: 'Pin_3', electricalType: 'passive', x: 8, y: 2, length: 4, orientation: 0, visible: true },
-      { id: 'p4', number: '4', name: 'Pin_4', electricalType: 'passive', x: 8, y: 6, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: 'Pin_1', electricalType: 'passive', x: 5, y: -6, length: 4, orientation: 0, visible: true },
+      { id: 'p2', number: '2', name: 'Pin_2', electricalType: 'passive', x: 5, y: -2, length: 4, orientation: 0, visible: true },
+      { id: 'p3', number: '3', name: 'Pin_3', electricalType: 'passive', x: 5, y: 2, length: 4, orientation: 0, visible: true },
+      { id: 'p4', number: '4', name: 'Pin_4', electricalType: 'passive', x: 5, y: 6, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 10, height: 18, filled: false },
@@ -397,7 +399,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     isPower: true,
     powerNetName: 'GND',
     pins: [
-      { id: 'p1', number: '1', name: 'GND', electricalType: 'power_in', x: 0, y: -4, length: 4, orientation: 90, visible: false },
+      { id: 'p1', number: '1', name: 'GND', electricalType: 'power_in', x: 0, y: 0, length: 4, orientation: 270, visible: false },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.35, points: [{ x: -3, y: 0 }, { x: 3, y: 0 }] },
@@ -417,7 +419,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     isPower: true,
     powerNetName: '+3.3V',
     pins: [
-      { id: 'p1', number: '1', name: '+3.3V', electricalType: 'power_in', x: 0, y: 4, length: 4, orientation: 270, visible: false },
+      { id: 'p1', number: '1', name: '+3.3V', electricalType: 'power_in', x: 0, y: 0, length: 4, orientation: 90, visible: false },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.3, points: [{ x: 0, y: 0 }, { x: -2, y: 2 }] },
@@ -436,7 +438,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     isPower: true,
     powerNetName: '+5V',
     pins: [
-      { id: 'p1', number: '1', name: '+5V', electricalType: 'power_in', x: 0, y: 4, length: 4, orientation: 270, visible: false },
+      { id: 'p1', number: '1', name: '+5V', electricalType: 'power_in', x: 0, y: 0, length: 4, orientation: 90, visible: false },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.3, points: [{ x: 0, y: 0 }, { x: -2, y: 2 }] },
@@ -454,7 +456,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultFootprint: '',
     isPower: true,
     pins: [
-      { id: 'p1', number: '1', name: 'pwr', electricalType: 'power_out', x: 0, y: 4, length: 4, orientation: 270, visible: false },
+      { id: 'p1', number: '1', name: 'pwr', electricalType: 'power_out', x: 0, y: 0, length: 4, orientation: 90, visible: false },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.3, points: [{ x: 0, y: 0 }, { x: -2, y: 2 }, { x: 0, y: 4 }, { x: 2, y: 2 }], filled: false },
@@ -470,8 +472,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'F',
     defaultFootprint: 'Fuse:Fuse_1206_3216Metric',
     pins: [
-      { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -4, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 4, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.25, x: 0, y: 0, width: 8, height: 3, filled: false },
@@ -488,12 +490,14 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'C',
     defaultFootprint: 'Capacitor_SMD:CP_Elec_6.3x5.4',
     pins: [
-      { id: 'p1', number: '1', name: '+', electricalType: 'passive', x: 0, y: -5, length: 5, orientation: 90, visible: true },
-      { id: 'p2', number: '2', name: '-', electricalType: 'passive', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+      { id: 'p1', number: '1', name: '+', electricalType: 'passive', x: 0, y: -3, length: 3, orientation: 270, visible: true },
+      { id: 'p2', number: '2', name: '-', electricalType: 'passive', x: 0, y: 3, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.4, points: [{ x: -3.5, y: -1 }, { x: 3.5, y: -1 }] },
       { type: 'arc', strokeWidth: 0.35, x: 0, y: 1, radius: 3.5, startAngle: 0, endAngle: Math.PI },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: -3 }, { x: 0, y: -1 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: 0, y: 1 }, { x: 0, y: 3 }] },
     ],
   },
   {
@@ -506,8 +510,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'D',
     defaultFootprint: 'Diode_SMD:D_SOD-123',
     pins: [
-      { id: 'p1', number: '1', name: 'A', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'K', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: 'A', electricalType: 'passive', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: 'K', electricalType: 'passive', x: 2, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.25, points: [{ x: -2, y: -2.5 }, { x: -2, y: 2.5 }, { x: 2, y: 0 }], filled: true },
@@ -524,8 +528,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'SW',
     defaultFootprint: 'Button_Switch_SMD:SW_Push_SPST_NO_6x6mm_H5mm',
     pins: [
-      { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -6, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 6, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -3, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 3, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.3, points: [{ x: -3, y: 0 }, { x: -1, y: 0 }] },
@@ -546,14 +550,14 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultFootprint: 'Package_DIP:DIP-16_W7.62mm',
     unitCount: 7,
     pins: [
-      { id: 'p1', number: '1', name: 'VDD', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
+      { id: 'p1', number: '1', name: 'VDD', electricalType: 'power_in', x: -2, y: -5, length: 5, orientation: 270, visible: true },
       { id: 'p2', number: '2', name: 'OUT_A', electricalType: 'output', x: 5, y: 0, length: 5, orientation: 0, visible: true },
       { id: 'p3', number: '3', name: 'IN_A', electricalType: 'input', x: -5, y: 0, length: 5, orientation: 180, visible: true },
       { id: 'p4', number: '4', name: 'OUT_B', electricalType: 'output', x: 5, y: 0, length: 5, orientation: 0, visible: true },
       { id: 'p5', number: '5', name: 'IN_B', electricalType: 'input', x: -5, y: 0, length: 5, orientation: 180, visible: true },
       { id: 'p6', number: '6', name: 'OUT_C', electricalType: 'output', x: 5, y: 0, length: 5, orientation: 0, visible: true },
       { id: 'p7', number: '7', name: 'IN_C', electricalType: 'input', x: -5, y: 0, length: 5, orientation: 180, visible: true },
-      { id: 'p8', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+      { id: 'p8', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 90, visible: true },
       { id: 'p9', number: '9', name: 'IN_D', electricalType: 'input', x: -5, y: 0, length: 5, orientation: 180, visible: true },
       { id: 'p10', number: '10', name: 'OUT_D', electricalType: 'output', x: 5, y: 0, length: 5, orientation: 0, visible: true },
       { id: 'p11', number: '11', name: 'IN_E', electricalType: 'input', x: -5, y: 0, length: 5, orientation: 180, visible: true },
@@ -561,7 +565,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
       { id: 'p13', number: '13', name: 'NC', electricalType: 'not_connected', x: 0, y: 0, length: 0, orientation: 0, visible: false },
       { id: 'p14', number: '14', name: 'IN_F', electricalType: 'input', x: -5, y: 0, length: 5, orientation: 180, visible: true },
       { id: 'p15', number: '15', name: 'OUT_F', electricalType: 'output', x: 5, y: 0, length: 5, orientation: 0, visible: true },
-      { id: 'p16', number: '16', name: 'VCC', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
+      { id: 'p16', number: '16', name: 'VCC', electricalType: 'power_in', x: 2, y: -5, length: 5, orientation: 270, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.25, points: [{ x: -5, y: -4 }, { x: -5, y: 4 }, { x: 5, y: 0 }], filled: false },
@@ -638,9 +642,9 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
         name: 'Power',
         isPower: true,
         pins: [
-          { id: 'u7_p1', number: '1', name: 'VDD', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
-          { id: 'u7_p16', number: '16', name: 'VCC', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
-          { id: 'u7_p8', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+          { id: 'u7_p1', number: '1', name: 'VDD', electricalType: 'power_in', x: -2, y: -5, length: 5, orientation: 270, visible: true },
+          { id: 'u7_p16', number: '16', name: 'VCC', electricalType: 'power_in', x: 2, y: -5, length: 5, orientation: 270, visible: true },
+          { id: 'u7_p8', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 90, visible: true },
         ],
         shapes: [
           { type: 'rectangle', strokeWidth: 0.25, x: 0, y: 0, width: 8, height: 10 },
@@ -665,14 +669,14 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
       { id: 'p4', number: '4', name: '2A', electricalType: 'input', x: -6, y: -2, length: 4, orientation: 180, visible: true },
       { id: 'p5', number: '5', name: '2B', electricalType: 'input', x: -6, y: 2, length: 4, orientation: 180, visible: true },
       { id: 'p6', number: '6', name: '2Y', electricalType: 'output', x: 6, y: 0, length: 4, orientation: 0, visible: true },
-      { id: 'p7', number: '7', name: 'GND', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+      { id: 'p7', number: '7', name: 'GND', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 90, visible: true },
       { id: 'p8', number: '8', name: '3Y', electricalType: 'output', x: 6, y: 0, length: 4, orientation: 0, visible: true },
       { id: 'p9', number: '9', name: '3A', electricalType: 'input', x: -6, y: -2, length: 4, orientation: 180, visible: true },
       { id: 'p10', number: '10', name: '3B', electricalType: 'input', x: -6, y: 2, length: 4, orientation: 180, visible: true },
       { id: 'p11', number: '11', name: '4Y', electricalType: 'output', x: 6, y: 0, length: 4, orientation: 0, visible: true },
       { id: 'p12', number: '12', name: '4A', electricalType: 'input', x: -6, y: -2, length: 4, orientation: 180, visible: true },
       { id: 'p13', number: '13', name: '4B', electricalType: 'input', x: -6, y: 2, length: 4, orientation: 180, visible: true },
-      { id: 'p14', number: '14', name: 'VCC', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
+      { id: 'p14', number: '14', name: 'VCC', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 270, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.25, points: [{ x: -2, y: -4 }, { x: 1, y: -4 }] },
@@ -751,8 +755,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
         name: 'Power',
         isPower: true,
         pins: [
-          { id: 'u5_p14', number: '14', name: 'VCC', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
-          { id: 'u5_p7', number: '7', name: 'GND', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+          { id: 'u5_p14', number: '14', name: 'VCC', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 270, visible: true },
+          { id: 'u5_p7', number: '7', name: 'GND', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 90, visible: true },
         ],
         shapes: [
           { type: 'rectangle', strokeWidth: 0.25, x: 0, y: 0, width: 8, height: 10 },
@@ -774,11 +778,11 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
       { id: 'p1', number: '1', name: 'OUT_A', electricalType: 'output', x: 6, y: 0, length: 4, orientation: 0, visible: true },
       { id: 'p2', number: '2', name: 'IN-_A', electricalType: 'input', x: -6, y: -2, length: 4, orientation: 180, visible: true },
       { id: 'p3', number: '3', name: 'IN+_A', electricalType: 'input', x: -6, y: 2, length: 4, orientation: 180, visible: true },
-      { id: 'p4', number: '4', name: 'V-', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+      { id: 'p4', number: '4', name: 'V-', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 90, visible: true },
       { id: 'p5', number: '5', name: 'IN+_B', electricalType: 'input', x: -6, y: 2, length: 4, orientation: 180, visible: true },
       { id: 'p6', number: '6', name: 'IN-_B', electricalType: 'input', x: -6, y: -2, length: 4, orientation: 180, visible: true },
       { id: 'p7', number: '7', name: 'OUT_B', electricalType: 'output', x: 6, y: 0, length: 4, orientation: 0, visible: true },
-      { id: 'p8', number: '8', name: 'V+', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
+      { id: 'p8', number: '8', name: 'V+', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 270, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.25, points: [{ x: -4, y: -5 }, { x: -4, y: 5 }, { x: 5, y: 0 }], filled: false },
@@ -813,8 +817,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
         name: 'Power',
         isPower: true,
         pins: [
-          { id: 'u3_p8', number: '8', name: 'V+', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 90, visible: true },
-          { id: 'u3_p4', number: '4', name: 'V-', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 270, visible: true },
+          { id: 'u3_p8', number: '8', name: 'V+', electricalType: 'power_in', x: 0, y: -5, length: 5, orientation: 270, visible: true },
+          { id: 'u3_p4', number: '4', name: 'V-', electricalType: 'power_in', x: 0, y: 5, length: 5, orientation: 90, visible: true },
         ],
         shapes: [
           { type: 'rectangle', strokeWidth: 0.25, x: 0, y: 0, width: 8, height: 10 },
@@ -823,3 +827,4 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     ],
   },
 ];
+

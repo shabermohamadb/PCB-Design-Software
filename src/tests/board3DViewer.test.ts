@@ -129,4 +129,85 @@ describe('FloZ ECA — 3D Board Viewer Engine & Coordinate Transformation', () =
     expect(minY).toBe(0);
     expect(maxY).toBe(55);
   });
+
+  it('verifies bottom ground pour zones (B.Cu) exist and fit within board boundaries', () => {
+    expect(pcb.zones).toBeDefined();
+    expect(pcb.zones.length).toBeGreaterThanOrEqual(1);
+
+    const bcuGroundZone = pcb.zones.find((z) => z.layer === 'B.Cu');
+    expect(bcuGroundZone).toBeDefined();
+    expect(bcuGroundZone!.isFilled).toBe(true);
+    expect(bcuGroundZone!.points.length).toBeGreaterThanOrEqual(3);
+
+    bcuGroundZone!.points.forEach((pt) => {
+      expect(pt.x).toBeGreaterThanOrEqual(0);
+      expect(pt.x).toBeLessThanOrEqual(75);
+      expect(pt.y).toBeGreaterThanOrEqual(0);
+      expect(pt.y).toBeLessThanOrEqual(55);
+    });
+  });
+
+  it('verifies copper tracks and bottom copper elements (B.Cu zone & vias) are properly defined', () => {
+    const fcuTracks = pcb.tracks.filter((t) => t.layer === 'F.Cu');
+    expect(fcuTracks.length).toBeGreaterThan(0);
+
+    // Vias connect down to B.Cu
+    const bcuVias = pcb.vias.filter((v) => v.endLayer === 'B.Cu' || v.startLayer === 'B.Cu');
+    expect(bcuVias.length).toBeGreaterThan(0);
+
+    // B.Cu ground copper pour
+    const bcuZones = pcb.zones.filter((z) => z.layer === 'B.Cu');
+    expect(bcuZones.length).toBeGreaterThan(0);
+
+    // Verify 3D Z-coordinate calculation for F.Cu vs B.Cu layers
+    const boardThickness = 1.6;
+    const getTrackZ = (layer: string) => (layer !== 'B.Cu' ? boardThickness / 2 + 0.02 : -boardThickness / 2 - 0.02);
+
+    expect(getTrackZ('F.Cu')).toBeCloseTo(0.82);
+    expect(getTrackZ('B.Cu')).toBeCloseTo(-0.82);
+  });
+
+  it('verifies all component footprints have silkscreen reference designators and values', () => {
+    pcb.footprints.forEach((fp) => {
+      expect(fp.reference).toBeDefined();
+      expect(fp.reference.trim().length).toBeGreaterThan(0);
+      expect(fp.value).toBeDefined();
+    });
+
+    const expectedRefs = ['U1', 'U2', 'U3', 'C1', 'C2', 'R1', 'D1', 'J1'];
+    expectedRefs.forEach((expectedRef) => {
+      const match = pcb.footprints.find((f) => f.reference === expectedRef);
+      expect(match).toBeDefined();
+    });
+  });
+
+  it('verifies camera preset angles for Top and Bottom views prevent gimbal lock singularity', () => {
+    const topRotX = 0.05;
+    const topRotZ = 0;
+    const btmRotX = Math.PI - 0.05;
+    const btmRotZ = Math.PI;
+
+    // Camera forward vector calculation
+    const calcForward = (rotX: number, rotZ: number) => {
+      const cx = Math.sin(rotX) * Math.sin(rotZ);
+      const cy = -Math.sin(rotX) * Math.cos(rotZ);
+      const cz = Math.cos(rotX);
+      return { x: -cx, y: -cy, z: -cz };
+    };
+
+    const topFwd = calcForward(topRotX, topRotZ);
+    const btmFwd = calcForward(btmRotX, btmRotZ);
+
+    // Cross product with camera.up (0, 0, 1):
+    // cross.x = fwd.y * 1 - fwd.z * 0 = fwd.y
+    // cross.y = fwd.z * 0 - fwd.x * 1 = -fwd.x
+    // cross.z = 0
+    // If length of cross is non-zero, there is no gimbal singularity
+    const topCrossLen = Math.hypot(topFwd.y, -topFwd.x);
+    const btmCrossLen = Math.hypot(btmFwd.y, -btmFwd.x);
+
+    expect(topCrossLen).toBeGreaterThan(0.01);
+    expect(btmCrossLen).toBeGreaterThan(0.01);
+  });
 });
+

@@ -42,7 +42,7 @@ export class SchematicHelper {
     }
     const totalPinOrient = (pinOrient + sym.rotation) % 360;
     const pinRad = (totalPinOrient * Math.PI) / 180;
-    const pinLen = pin.length !== undefined ? pin.length : 3.81;
+    const pinLen = pin.length !== undefined ? pin.length : 2.54;
 
     const tipOffsetX = Math.cos(pinRad) * pinLen;
     const tipOffsetY = Math.sin(pinRad) * pinLen;
@@ -51,6 +51,72 @@ export class SchematicHelper {
       x: Math.round((sym.x + rx + tipOffsetX) * 1000) / 1000,
       y: Math.round((sym.y + ry + tipOffsetY) * 1000) / 1000,
     };
+  }
+
+  /**
+   * Rotates a schematic symbol 90 degrees clockwise around its origin (x, y)
+   * and updates any connected wires so their endpoints follow the new rotated pin positions.
+   */
+  public static rotateSymbolWithWires(
+    sym: SchematicSymbolInstance,
+    wires: SchematicWireSegment[],
+    tolerance = 0.3
+  ): { updatedSymbol: SchematicSymbolInstance; updatedWires: SchematicWireSegment[] } {
+    const newRotation = ((sym.rotation + 90) % 360) as 0 | 90 | 180 | 270;
+    const newSym: SchematicSymbolInstance = { ...sym, rotation: newRotation };
+
+    // Map old pin world positions to new pin world positions
+    const pinMap = sym.pins.map((pin) => ({
+      pin,
+      oldPos: this.getSymbolPinWorldPosition(sym, pin),
+      newPos: this.getSymbolPinWorldPosition(newSym, pin),
+    }));
+
+    const updatedWires = wires.map((wire) => {
+      let { x1, y1, x2, y2, startConnection, endConnection } = wire;
+
+      // 1. Direct connection reference check
+      if (startConnection?.symbolId === sym.id) {
+        const found = pinMap.find((p) => p.pin.number === startConnection!.pinNumber);
+        if (found) {
+          x1 = found.newPos.x;
+          y1 = found.newPos.y;
+        }
+      }
+      if (endConnection?.symbolId === sym.id) {
+        const found = pinMap.find((p) => p.pin.number === endConnection!.pinNumber);
+        if (found) {
+          x2 = found.newPos.x;
+          y2 = found.newPos.y;
+        }
+      }
+
+      // 2. Fallback to coordinate proximity if no explicit connection reference exists yet
+      if (!startConnection || startConnection.symbolId !== sym.id) {
+        for (const { pin, oldPos, newPos } of pinMap) {
+          if (Math.hypot(x1 - oldPos.x, y1 - oldPos.y) <= tolerance) {
+            x1 = newPos.x;
+            y1 = newPos.y;
+            startConnection = { symbolId: sym.id, pinNumber: pin.number };
+            break;
+          }
+        }
+      }
+      if (!endConnection || endConnection.symbolId !== sym.id) {
+        for (const { pin, oldPos, newPos } of pinMap) {
+          if (Math.hypot(x2 - oldPos.x, y2 - oldPos.y) <= tolerance) {
+            x2 = newPos.x;
+            y2 = newPos.y;
+            endConnection = { symbolId: sym.id, pinNumber: pin.number };
+            break;
+          }
+        }
+      }
+
+      return { ...wire, x1, y1, x2, y2, startConnection, endConnection };
+    });
+
+    return { updatedSymbol: newSym, updatedWires };
   }
 
   /**
@@ -250,5 +316,101 @@ export class SchematicHelper {
     }
 
     return `${cleanPrefix}${nextNum}`;
+  }
+
+  /**
+   * Calculates optimal zoom and pan coordinates to stably center the schematic
+   * sheet and all active components inside the available canvas viewport.
+   */
+  public static calculateSchematicFitView(
+    viewportWidth: number,
+    viewportHeight: number,
+    symbols: SchematicSymbolInstance[] = [],
+    sheetBorder = { x1: 10, y1: 10, x2: 287, y2: 200 }
+  ): { zoom: number; pan: Point2D } {
+    if (viewportWidth <= 0 || viewportHeight <= 0) {
+      return { zoom: 3.0, pan: { x: 50, y: 50 } };
+    }
+
+    // Default target area is the standard drawing sheet frame (A4: 277 x 190 mm)
+    let minX = sheetBorder.x1;
+    let maxX = sheetBorder.x2;
+    let minY = sheetBorder.y1;
+    let maxY = sheetBorder.y2;
+
+    // Expand bounding box if any symbols lie near or outside standard sheet boundary
+    if (symbols.length > 0) {
+      symbols.forEach((sym) => {
+        const bb = this.getSymbolBoundingBox(sym);
+        minX = Math.min(minX, bb.minX - 5);
+        maxX = Math.max(maxX, bb.maxX + 5);
+        minY = Math.min(minY, bb.minY - 5);
+        maxY = Math.max(maxY, bb.maxY + 5);
+      });
+    }
+
+    const boxWidth = maxX - minX;
+    const boxHeight = maxY - minY;
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    // 36px viewport margin
+    const margin = 36;
+    const availWidth = Math.max(100, viewportWidth - margin * 2);
+    const availHeight = Math.max(100, viewportHeight - margin * 2);
+
+    const fitZoom = Math.min(availWidth / boxWidth, availHeight / boxHeight);
+    // Clamp to standard EDA viewing scale (1.5 to 4.2 px/mm)
+    const finalZoom = Math.max(1.5, Math.min(4.2, Math.round(fitZoom * 100) / 100));
+
+    const panX = Math.round(viewportWidth / 2 - centerX * finalZoom);
+    const panY = Math.round(viewportHeight / 2 - centerY * finalZoom);
+
+    return { zoom: finalZoom, pan: { x: panX, y: panY } };
+  }
+
+  /**
+   * Auto-links unreferenced wire endpoints to symbol pins if they coincide at pin tips.
+   */
+  public static autoLinkWireConnections(
+    symbols: SchematicSymbolInstance[],
+    wires: SchematicWireSegment[],
+    tolerance = 0.25
+  ): SchematicWireSegment[] {
+    // Pre-calculate all pin world positions
+    const pinList: Array<{ symbolId: string; pinNumber: string; pos: Point2D }> = [];
+    symbols.forEach((sym) => {
+      sym.pins.forEach((pin) => {
+        pinList.push({
+          symbolId: sym.id,
+          pinNumber: pin.number,
+          pos: this.getSymbolPinWorldPosition(sym, pin),
+        });
+      });
+    });
+
+    return wires.map((wire) => {
+      let startConn = wire.startConnection;
+      let endConn = wire.endConnection;
+
+      if (!startConn) {
+        const match = pinList.find((p) => Math.hypot(p.pos.x - wire.x1, p.pos.y - wire.y1) <= tolerance);
+        if (match) {
+          startConn = { symbolId: match.symbolId, pinNumber: match.pinNumber };
+        }
+      }
+
+      if (!endConn) {
+        const match = pinList.find((p) => Math.hypot(p.pos.x - wire.x2, p.pos.y - wire.y2) <= tolerance);
+        if (match) {
+          endConn = { symbolId: match.symbolId, pinNumber: match.pinNumber };
+        }
+      }
+
+      if (startConn !== wire.startConnection || endConn !== wire.endConnection) {
+        return { ...wire, startConnection: startConn, endConnection: endConn };
+      }
+      return wire;
+    });
   }
 }

@@ -59,8 +59,8 @@ export function createDemoProject(): ApexProject {
                 { id: 'u1_p11', number: '25', name: 'PA14/SWCLK', electricalType: 'input', x: 20, y: -5, length: 5, orientation: 0, visible: true },
                 { id: 'u1_p12', number: '42', name: 'PB6/I2C1_SCL', electricalType: 'open_collector', x: 20, y: 0, length: 5, orientation: 0, visible: true },
                 { id: 'u1_p13', number: '43', name: 'PB7/I2C1_SDA', electricalType: 'open_collector', x: 20, y: 5, length: 5, orientation: 0, visible: true },
-                { id: 'u1_p14', number: '47', name: 'VSS/GND', electricalType: 'power_in', x: 0, y: 30, length: 5, orientation: 270, visible: true },
-                { id: 'u1_p15', number: '48', name: 'VDD/3V3', electricalType: 'power_in', x: 0, y: -30, length: 5, orientation: 90, visible: true },
+                { id: 'u1_p14', number: '47', name: 'VSS/GND', electricalType: 'power_in', x: 0, y: 25, length: 5, orientation: 90, visible: true },
+                { id: 'u1_p15', number: '48', name: 'VDD/3V3', electricalType: 'power_in', x: 0, y: -25, length: 5, orientation: 270, visible: true },
               ],
             },
             // U2: 3.3V LDO Voltage Regulator (AP2112K-3.3 / SOT-23-5)
@@ -81,10 +81,10 @@ export function createDemoProject(): ApexProject {
                 Description: '600mA Ultra-Low Dropout Linear Regulator 3.3V',
               },
               pins: [
-                { id: 'u2_p1', number: '1', name: 'VIN', electricalType: 'power_in', x: -15, y: -5, length: 5, orientation: 180, visible: true },
-                { id: 'u2_p2', number: '2', name: 'GND', electricalType: 'power_in', x: 0, y: 15, length: 5, orientation: 270, visible: true },
-                { id: 'u2_p3', number: '3', name: 'EN', electricalType: 'input', x: -15, y: 5, length: 5, orientation: 180, visible: true },
-                { id: 'u2_p4', number: '5', name: 'VOUT', electricalType: 'power_out', x: 15, y: 0, length: 5, orientation: 0, visible: true },
+                { id: 'u2_p1', number: '1', name: 'VIN', electricalType: 'power_in', x: -10, y: -5, length: 4, orientation: 180, visible: true },
+                { id: 'u2_p2', number: '2', name: 'GND', electricalType: 'power_in', x: 0, y: 8, length: 4, orientation: 90, visible: true },
+                { id: 'u2_p3', number: '3', name: 'EN', electricalType: 'input', x: -10, y: 5, length: 4, orientation: 180, visible: true },
+                { id: 'u2_p4', number: '5', name: 'VOUT', electricalType: 'power_out', x: 10, y: 0, length: 4, orientation: 0, visible: true },
               ],
             },
             // J1: USB-C Connector
@@ -105,12 +105,12 @@ export function createDemoProject(): ApexProject {
                 Description: 'USB Type-C 16-Pin Mid-Mount Receptacle',
               },
               pins: [
-                { id: 'j1_p1', number: 'A1_B12', name: 'GND', electricalType: 'power_in', x: 10, y: 10, length: 5, orientation: 0, visible: true },
-                { id: 'j1_p2', number: 'A4_B9', name: 'VBUS', electricalType: 'power_out', x: 10, y: -10, length: 5, orientation: 0, visible: true },
-                { id: 'j1_p3', number: 'A6', name: 'DP', electricalType: 'bidirectional', x: 10, y: -5, length: 5, orientation: 0, visible: true },
-                { id: 'j1_p4', number: 'A7', name: 'DM', electricalType: 'bidirectional', x: 10, y: 0, length: 5, orientation: 0, visible: true },
-                { id: 'j1_p5', number: 'A5', name: 'CC1', electricalType: 'passive', x: 10, y: 5, length: 5, orientation: 0, visible: true },
-                { id: 'j1_p6', number: 'B5', name: 'CC2', electricalType: 'passive', x: 10, y: 8, length: 5, orientation: 0, visible: true },
+                { id: 'j1_p1', number: 'A1_B12', name: 'GND', electricalType: 'power_in', x: 10, y: 12, length: 4, orientation: 0, visible: true },
+                { id: 'j1_p2', number: 'A4_B9', name: 'VBUS', electricalType: 'power_out', x: 10, y: -12, length: 4, orientation: 0, visible: true },
+                { id: 'j1_p3', number: 'A6', name: 'DP', electricalType: 'bidirectional', x: 10, y: -4, length: 4, orientation: 0, visible: true },
+                { id: 'j1_p4', number: 'A7', name: 'DM', electricalType: 'bidirectional', x: 10, y: 0, length: 4, orientation: 0, visible: true },
+                { id: 'j1_p5', number: 'A5', name: 'CC1', electricalType: 'passive', x: 10, y: 4, length: 4, orientation: 0, visible: true },
+                { id: 'j1_p6', number: 'B5', name: 'CC2', electricalType: 'passive', x: 10, y: 8, length: 4, orientation: 0, visible: true },
               ],
             },
             // U3: I2C Sensor SHT31
@@ -131,10 +131,10 @@ export function createDemoProject(): ApexProject {
                 Description: 'Digital High Accuracy Temperature & Humidity Sensor I2C',
               },
               pins: [
-                { id: 'u3_p1', number: '1', name: 'SDA', electricalType: 'bidirectional', x: -15, y: -5, length: 5, orientation: 180, visible: true },
-                { id: 'u3_p2', number: '4', name: 'SCL', electricalType: 'input', x: -15, y: 0, length: 5, orientation: 180, visible: true },
-                { id: 'u3_p3', number: '5', name: 'VDD', electricalType: 'power_in', x: 0, y: -15, length: 5, orientation: 90, visible: true },
-                { id: 'u3_p4', number: '8', name: 'VSS/GND', electricalType: 'power_in', x: 0, y: 15, length: 5, orientation: 270, visible: true },
+                { id: 'u3_p1', number: '1', name: 'SDA', electricalType: 'bidirectional', x: -10, y: -4, length: 4, orientation: 180, visible: true },
+                { id: 'u3_p2', number: '4', name: 'SCL', electricalType: 'input', x: -10, y: 4, length: 4, orientation: 180, visible: true },
+                { id: 'u3_p3', number: '5', name: 'VDD', electricalType: 'power_in', x: 0, y: -8, length: 4, orientation: 270, visible: true },
+                { id: 'u3_p4', number: '8', name: 'VSS/GND', electricalType: 'power_in', x: 0, y: 8, length: 4, orientation: 90, visible: true },
               ],
             },
             // Passives: Resistors & Capacitors
@@ -151,8 +151,8 @@ export function createDemoProject(): ApexProject {
               unit: 1,
               fields: { MPN: 'CL21A106KOQNNNE', Description: '10uF 16V X5R 0805 MLCC' },
               pins: [
-                { id: 'c1_p1', number: '1', name: '~', electricalType: 'passive', x: 0, y: -5, length: 5, orientation: 90, visible: false },
-                { id: 'c1_p2', number: '2', name: '~', electricalType: 'passive', x: 0, y: 5, length: 5, orientation: 270, visible: false },
+                { id: 'c1_p1', number: '1', name: '~', electricalType: 'passive', x: 0, y: -3, length: 3, orientation: 270, visible: true },
+                { id: 'c1_p2', number: '2', name: '~', electricalType: 'passive', x: 0, y: 3, length: 3, orientation: 90, visible: true },
               ],
             },
             {
@@ -168,8 +168,8 @@ export function createDemoProject(): ApexProject {
               unit: 1,
               fields: { MPN: 'CL21A106KOQNNNE', Description: '10uF 16V X5R 0805 MLCC' },
               pins: [
-                { id: 'c2_p1', number: '1', name: '~', electricalType: 'passive', x: 0, y: -5, length: 5, orientation: 90, visible: false },
-                { id: 'c2_p2', number: '2', name: '~', electricalType: 'passive', x: 0, y: 5, length: 5, orientation: 270, visible: false },
+                { id: 'c2_p1', number: '1', name: '~', electricalType: 'passive', x: 0, y: -3, length: 3, orientation: 270, visible: true },
+                { id: 'c2_p2', number: '2', name: '~', electricalType: 'passive', x: 0, y: 3, length: 3, orientation: 90, visible: true },
               ],
             },
             {
@@ -185,8 +185,8 @@ export function createDemoProject(): ApexProject {
               unit: 1,
               fields: { MPN: 'RC0603FR-071KL', Description: '1k Ohm 1% 0603 Resistor' },
               pins: [
-                { id: 'r1_p1', number: '1', name: '~', electricalType: 'passive', x: -5, y: 0, length: 5, orientation: 180, visible: false },
-                { id: 'r1_p2', number: '2', name: '~', electricalType: 'passive', x: 5, y: 0, length: 5, orientation: 0, visible: false },
+                { id: 'r1_p1', number: '1', name: '~', electricalType: 'passive', x: -5, y: 0, length: 5, orientation: 180, visible: true },
+                { id: 'r1_p2', number: '2', name: '~', electricalType: 'passive', x: 5, y: 0, length: 5, orientation: 0, visible: true },
               ],
             },
             // D1: Status LED Green
@@ -203,40 +203,40 @@ export function createDemoProject(): ApexProject {
               unit: 1,
               fields: { MPN: 'LG R971-KN-1', Description: 'Green 570nm SMD LED 0805' },
               pins: [
-                { id: 'd1_p1', number: 'A', name: 'A', electricalType: 'passive', x: -5, y: 0, length: 5, orientation: 180, visible: true },
-                { id: 'd1_p2', number: 'K', name: 'K', electricalType: 'passive', x: 5, y: 0, length: 5, orientation: 0, visible: true },
+                { id: 'd1_p1', number: 'A', name: 'A', electricalType: 'passive', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+                { id: 'd1_p2', number: 'K', name: 'K', electricalType: 'passive', x: 2, y: 0, length: 4, orientation: 0, visible: true },
               ],
             },
           ],
           wires: [
             // Connect VBUS from J1 to VIN on U2 and C1
-            { id: 'w1', x1: 30, y1: 30, x2: 35, y2: 30, netName: 'VBUS' },
-            { id: 'w2', x1: 35, y1: 30, x2: 35, y2: 35, netName: 'VBUS' },
-            { id: 'w3', x1: 35, y1: 30, x2: 50, y2: 35, netName: 'VBUS' },
+            { id: 'w1', x1: 34, y1: 28, x2: 36, y2: 28, netName: 'VBUS' },
+            { id: 'w2', x1: 36, y1: 28, x2: 36, y2: 35, netName: 'VBUS' },
+            { id: 'w3', x1: 36, y1: 28, x2: 41, y2: 25, netName: 'VBUS' },
 
             // Connect +3.3V from U2 to C2 and MCU VDD
-            { id: 'w4', x1: 65, y1: 40, x2: 70, y2: 40, netName: '+3.3V' },
-            { id: 'w5', x1: 70, y1: 40, x2: 70, y2: 35, netName: '+3.3V' },
+            { id: 'w4', x1: 64, y1: 40, x2: 70, y2: 40, netName: '+3.3V' },
+            { id: 'w5', x1: 70, y1: 40, x2: 76, y2: 25, netName: '+3.3V' },
             { id: 'w6', x1: 70, y1: 40, x2: 120, y2: 50, netName: '+3.3V' },
 
             // Connect I2C SCL & SDA between U1 and U3
-            { id: 'w7', x1: 140, y1: 80, x2: 165, y2: 80, netName: 'I2C_SCL' },
-            { id: 'w8', x1: 140, y1: 85, x2: 165, y2: 75, netName: 'I2C_SDA' },
+            { id: 'w7', x1: 145, y1: 80, x2: 166, y2: 84, netName: 'I2C_SCL' },
+            { id: 'w8', x1: 145, y1: 85, x2: 166, y2: 76, netName: 'I2C_SDA' },
 
             // Connect PC13 LED signal from U1 to R1 to D1
-            { id: 'w9', x1: 100, y1: 60, x2: 95, y2: 130, netName: 'LED_STATUS' },
-            { id: 'w10', x1: 105, y1: 130, x2: 115, y2: 130, netName: 'NET_D1_ANODE' },
+            { id: 'w9', x1: 95, y1: 60, x2: 90, y2: 130, netName: 'LED_STATUS' },
+            { id: 'w10', x1: 110, y1: 130, x2: 114, y2: 130, netName: 'NET_D1_ANODE' },
           ],
           junctions: [
-            { id: 'junc_1', x: 35, y: 30, netName: 'VBUS' },
+            { id: 'junc_1', x: 36, y: 28, netName: 'VBUS' },
             { id: 'junc_2', x: 70, y: 40, netName: '+3.3V' },
           ],
           labels: [
-            { id: 'lbl_1', text: 'VBUS', type: 'global', x: 35, y: 28, orientation: 0 },
-            { id: 'lbl_2', text: '+3.3V', type: 'global', x: 70, y: 38, orientation: 0 },
+            { id: 'lbl_1', text: 'VBUS', type: 'global', x: 36, y: 28, orientation: 0 },
+            { id: 'lbl_2', text: '+3.3V', type: 'global', x: 70, y: 40, orientation: 0 },
             { id: 'lbl_3', text: 'GND', type: 'global', x: 35, y: 48, orientation: 0 },
-            { id: 'lbl_4', text: 'I2C_SCL', type: 'local', x: 150, y: 78, orientation: 0 },
-            { id: 'lbl_5', text: 'I2C_SDA', type: 'local', x: 150, y: 83, orientation: 0 },
+            { id: 'lbl_4', text: 'I2C_SCL', type: 'local', x: 155, y: 82, orientation: 0 },
+            { id: 'lbl_5', text: 'I2C_SDA', type: 'local', x: 155, y: 80, orientation: 0 },
           ],
           powerSymbols: [],
           hierarchicalSheets: [],

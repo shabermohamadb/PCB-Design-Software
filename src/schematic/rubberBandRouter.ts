@@ -29,40 +29,64 @@ export class RubberBandRouter {
   ): SchematicWireSegment[] {
     if (delta.x === 0 && delta.y === 0) return wires;
 
-    // Get all absolute pin positions before the move
-    const oldPins = symbol.pins.map((pin) => ({
+    const newSym: SchematicSymbolInstance = {
+      ...symbol,
+      x: symbol.x + delta.x,
+      y: symbol.y + delta.y,
+    };
+
+    const pinMap = symbol.pins.map((pin) => ({
       pin,
-      pos: SchematicHelper.getSymbolPinWorldPosition(symbol, pin),
+      oldPos: SchematicHelper.getSymbolPinWorldPosition(symbol, pin),
+      newPos: SchematicHelper.getSymbolPinWorldPosition(newSym, pin),
     }));
 
     return wires.map((wire) => {
-      let x1 = wire.x1;
-      let y1 = wire.y1;
-      let x2 = wire.x2;
-      let y2 = wire.y2;
+      let { x1, y1, x2, y2, startConnection, endConnection } = wire;
+      let startMoved = false;
+      let endMoved = false;
 
-      // Check if start or end connects to any pin of the moved symbol
-      const startConnected = oldPins.some(
-        (p) => Math.hypot(p.pos.x - wire.x1, p.pos.y - wire.y1) < tolerance
-      );
-      const endConnected = oldPins.some(
-        (p) => Math.hypot(p.pos.x - wire.x2, p.pos.y - wire.y2) < tolerance
-      );
+      // 1. Direct connection reference
+      if (startConnection?.symbolId === symbol.id) {
+        const found = pinMap.find((p) => p.pin.number === startConnection!.pinNumber);
+        if (found) {
+          x1 = found.newPos.x;
+          y1 = found.newPos.y;
+          startMoved = true;
+        }
+      }
+      if (endConnection?.symbolId === symbol.id) {
+        const found = pinMap.find((p) => p.pin.number === endConnection!.pinNumber);
+        if (found) {
+          x2 = found.newPos.x;
+          y2 = found.newPos.y;
+          endMoved = true;
+        }
+      }
 
-      if (startConnected && endConnected) {
-        // Both ends connected to same symbol -> move entire wire
-        x1 += delta.x;
-        y1 += delta.y;
-        x2 += delta.x;
-        y2 += delta.y;
-      } else if (startConnected) {
-        // Start is connected to symbol pin, end is anchored elsewhere
-        x1 += delta.x;
-        y1 += delta.y;
-      } else if (endConnected) {
-        // End is connected to symbol pin, start is anchored elsewhere
-        x2 += delta.x;
-        y2 += delta.y;
+      // 2. Coordinate fallback & auto-linking
+      if (!startMoved) {
+        for (const { pin, oldPos, newPos } of pinMap) {
+          if (Math.hypot(x1 - oldPos.x, y1 - oldPos.y) <= tolerance) {
+            x1 = newPos.x;
+            y1 = newPos.y;
+            startConnection = { symbolId: symbol.id, pinNumber: pin.number };
+            startMoved = true;
+            break;
+          }
+        }
+      }
+
+      if (!endMoved) {
+        for (const { pin, oldPos, newPos } of pinMap) {
+          if (Math.hypot(x2 - oldPos.x, y2 - oldPos.y) <= tolerance) {
+            x2 = newPos.x;
+            y2 = newPos.y;
+            endConnection = { symbolId: symbol.id, pinNumber: pin.number };
+            endMoved = true;
+            break;
+          }
+        }
       }
 
       return {
@@ -71,6 +95,8 @@ export class RubberBandRouter {
         y1,
         x2,
         y2,
+        startConnection,
+        endConnection,
       };
     });
   }

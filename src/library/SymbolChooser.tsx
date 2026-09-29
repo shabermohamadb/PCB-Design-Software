@@ -6,6 +6,7 @@
 import React, { useState, useMemo } from 'react';
 import { libraryRegistry, ApexSymbolDef } from './libraryRegistry';
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
+import { SymbolVectorPreview } from '../schematic/SymbolVectorPreview';
 import { Search, Cpu, X } from 'lucide-react';
 
 interface Props {
@@ -129,10 +130,13 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
                     setSelectedSymbol(sym);
                     setSelectedUnitIndex(0);
                   }}
-                  className={`p-2.5 cursor-pointer transition-colors flex items-start justify-between ${
+                  className={`p-2 cursor-pointer transition-colors flex items-center gap-2.5 ${
                     isSelected ? 'bg-blue-500/15 border-l-4 border-blue-600' : 'hover:bg-cad-surfaceHover'
                   }`}
                 >
+                  <div className="w-10 h-10 rounded border border-cad-border bg-cad-subpanel flex items-center justify-center p-0.5 shrink-0 text-blue-600 dark:text-blue-400">
+                    <SymbolVectorPreview symbolDef={sym} size={32} />
+                  </div>
                   <div className="flex-1 min-w-0 pr-2">
                     <div className="flex items-center space-x-2">
                       <span className="font-semibold text-xs text-cad-textHeading truncate">{sym.name}</span>
@@ -149,7 +153,7 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
                     <div className="flex items-center space-x-2 mt-1 text-[10px] text-cad-textMuted font-mono">
                       <span>{sym.library}</span>
                       <span>•</span>
-                      <span>{sym.pins.length} pins</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">{sym.pins.length} pins</span>
                     </div>
                   </div>
                 </div>

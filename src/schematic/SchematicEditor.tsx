@@ -11,6 +11,7 @@ import {
   Point2D,
   SchematicSymbolInstance,
   SchematicWireSegment,
+  WirePinConnection,
   SchematicBusSegment,
   SchematicBusEntry,
   SchematicNoConnect,
@@ -83,27 +84,11 @@ export const SchematicEditor: React.FC<Props> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
-  // Responsive Canvas Resize Observer (detects sidebar toggle, right dock resize, window changes)
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !canvas.parentElement) return;
-    const parent = canvas.parentElement;
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 0 && height > 0) {
-          setCanvasDimensions({ width: Math.round(width), height: Math.round(height) });
-        }
-      }
-    });
-    observer.observe(parent);
-    return () => observer.disconnect();
-  }, []);
-
-  // Viewport Transform (Pan & Zoom)
-  const [zoom, setZoom] = useState<number>(4.0); // pixels per mm
-  const [pan, setPan] = useState<Point2D>({ x: 340, y: 200 });
+  // Viewport Transform (Pan & Zoom) - Dynamically centered on initialize
+  const [zoom, setZoom] = useState<number>(3.0); // pixels per mm
+  const [pan, setPan] = useState<Point2D>({ x: 50, y: 50 });
+  const hasInitializedViewportRef = useRef<boolean>(false);
+  const prevDimensionsRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const [activeTool, setActiveTool] = useState<EditorTool>('select');
 
   // Grid Configuration (100mil, 50mil, 25mil)
@@ -147,7 +132,7 @@ export const SchematicEditor: React.FC<Props> = ({
   // Multi-Object Group Dragging Snapshot
   const [dragStartSnapshot, setDragStartSnapshot] = useState<{
     symbols: Map<string, Point2D>;
-    wires: Map<string, { x1: number; y1: number; x2: number; y2: number }>;
+    wires: Map<string, SchematicWireSegment>;
     labels: Map<string, Point2D>;
     buses: Map<string, { x1: number; y1: number; x2: number; y2: number }>;
     anchorWorld: Point2D;
@@ -160,6 +145,7 @@ export const SchematicEditor: React.FC<Props> = ({
 
   // Wire & Bus drawing state
   const [wireStart, setWireStart] = useState<Point2D | null>(null);
+  const [wireStartConnection, setWireStartConnection] = useState<WirePinConnection | undefined>();
   const [busStart, setBusStart] = useState<Point2D | null>(null);
   const [hoverWorldPos, setHoverWorldPos] = useState<Point2D>({ x: 0, y: 0 });
   const [magneticSnapPin, setMagneticSnapPin] = useState<{
@@ -175,6 +161,72 @@ export const SchematicEditor: React.FC<Props> = ({
   const activeSheet =
     project.schematic.sheets.find((s) => s.id === project.schematic.activeSheetId) ||
     project.schematic.sheets[0];
+
+  // Auto-link any legacy or imported wires on active sheet so pin identities are active
+  useEffect(() => {
+    const linked = SchematicHelper.autoLinkWireConnections(activeSheet.symbols, activeSheet.wires);
+    const hasChanges = linked.some((w, idx) => {
+      const orig = activeSheet.wires[idx];
+      return orig && (w.startConnection !== orig.startConnection || w.endConnection !== orig.endConnection);
+    });
+    if (hasChanges) {
+      onUpdateProject((prev) => ({
+        ...prev,
+        schematic: {
+          ...prev.schematic,
+          sheets: prev.schematic.sheets.map((s) =>
+            s.id === activeSheet.id ? { ...s, wires: linked } : s
+          ),
+        },
+      }));
+    }
+  }, [activeSheet.symbols, activeSheet.id]);
+
+  // Responsive Canvas Resize Observer (detects sidebar toggle, right dock resize, window changes)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.parentElement) return;
+    const parent = canvas.parentElement;
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          const w = Math.round(width);
+          const h = Math.round(height);
+          setCanvasDimensions({ width: w, height: h });
+
+          if (!hasInitializedViewportRef.current) {
+            // First mount / open: calculate optimal zoom & centered pan
+            const fit = SchematicHelper.calculateSchematicFitView(w, h, activeSheet.symbols);
+            setZoom(fit.zoom);
+            setPan(fit.pan);
+            hasInitializedViewportRef.current = true;
+          } else if (prevDimensionsRef.current.width > 0 && prevDimensionsRef.current.height > 0) {
+            // Resizing window or toggling side panels: adjust pan to preserve viewport center
+            const deltaW = w - prevDimensionsRef.current.width;
+            const deltaH = h - prevDimensionsRef.current.height;
+            if (deltaW !== 0 || deltaH !== 0) {
+              setPan((p) => ({ x: p.x + deltaW / 2, y: p.y + deltaH / 2 }));
+            }
+          }
+          prevDimensionsRef.current = { width: w, height: h };
+        }
+      }
+    });
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [activeSheet.symbols]);
+
+  // Fit to Center handler for toolbar & shortcut
+  const handleFitToCenter = useCallback(() => {
+    const canvas = canvasRef.current;
+    const width = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
+    const height = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
+    const fit = SchematicHelper.calculateSchematicFitView(width, height, activeSheet.symbols);
+    setZoom(fit.zoom);
+    setPan(fit.pan);
+  }, [activeSheet.symbols, canvasDimensions]);
 
   const snapToGrid = (val: number, step = gridStep): number => {
     return Math.round(val / step) * step;
@@ -221,7 +273,13 @@ export const SchematicEditor: React.FC<Props> = ({
               ? {
                   ...s,
                   symbols: s.symbols.filter((sym) => !selectedIds.includes(sym.id)),
-                  wires: s.wires.filter((w) => !selectedIds.includes(w.id)),
+                  wires: s.wires.filter((w) => {
+                    if (selectedIds.includes(w.id)) return false;
+                    // Remove wires attached to deleted symbols so no orphaned wire stubs remain
+                    if (w.startConnection && selectedIds.includes(w.startConnection.symbolId)) return false;
+                    if (w.endConnection && selectedIds.includes(w.endConnection.symbolId)) return false;
+                    return true;
+                  }),
                   buses: (s.buses || []).filter((b) => !selectedIds.includes(b.id)),
                   busEntries: (s.busEntries || []).filter((be) => !selectedIds.includes(be.id)),
                   noConnects: (s.noConnects || []).filter((nc) => !selectedIds.includes(nc.id)),
@@ -236,6 +294,48 @@ export const SchematicEditor: React.FC<Props> = ({
 
     setSelectedIds([]);
     setHighlightedNetName(null);
+  }, [selectedIds, onUpdateProject]);
+
+  // Rotate selected symbol(s) 90 degrees clockwise and keep connected wires intact
+  const handleRotateSelected = useCallback(() => {
+    if (selectedIds.length === 0) return;
+
+    onUpdateProject((prev) => {
+      const sheet =
+        prev.schematic.sheets.find((s) => s.id === prev.schematic.activeSheetId) ||
+        prev.schematic.sheets[0];
+
+      let updatedSymbols = [...sheet.symbols];
+      let updatedWires = [...sheet.wires];
+
+      let anyRotated = false;
+      for (const sym of sheet.symbols) {
+        if (selectedIds.includes(sym.id)) {
+          const res = SchematicHelper.rotateSymbolWithWires(sym, updatedWires);
+          updatedSymbols = updatedSymbols.map((s) => (s.id === sym.id ? res.updatedSymbol : s));
+          updatedWires = res.updatedWires;
+          anyRotated = true;
+        }
+      }
+
+      if (!anyRotated) return prev;
+
+      return {
+        ...prev,
+        schematic: {
+          ...prev.schematic,
+          sheets: prev.schematic.sheets.map((s) =>
+            s.id === sheet.id
+              ? {
+                  ...s,
+                  symbols: updatedSymbols,
+                  wires: updatedWires,
+                }
+              : s
+          ),
+        },
+      };
+    }, 'Rotate Selected Symbol(s)');
   }, [selectedIds, onUpdateProject]);
 
   // Automatic Re-Annotation (R? -> R1, R2...)
@@ -288,21 +388,42 @@ export const SchematicEditor: React.FC<Props> = ({
   // Global keydown handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('input, textarea, select, [contenteditable="true"]'))
+      ) {
+        return;
+      }
 
-      if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.key === 'r' || e.key === 'R') {
+        if (armedSymbolDef) {
+          setPlacementRotation((prev) => ((prev + 90) % 360) as 0 | 90 | 180 | 270);
+          return;
+        }
+        if (selectedIds.length > 0) {
+          handleRotateSelected();
+          return;
+        }
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         handleDeleteSelected();
       } else if (e.key === 'Escape') {
         setActiveTool('select');
         setArmedSymbolDef(null);
         setWireStart(null);
+        setWireStartConnection(undefined);
         setBusStart(null);
         setSelectedIds([]);
         setIsSelectingBox(false);
       } else if (e.key.toLowerCase() === 'w') {
         setActiveTool('wire');
         setWireStart(null);
+        setWireStartConnection(undefined);
       } else if (e.key.toLowerCase() === 'b') {
         setActiveTool('bus');
         setBusStart(null);
@@ -323,7 +444,7 @@ export const SchematicEditor: React.FC<Props> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleDeleteSelected, onOpenSymbolChooser]);
+  }, [handleDeleteSelected, handleRotateSelected, armedSymbolDef, onOpenSymbolChooser, project.schematic, selectedIds]);
 
   // Arm placement of symbol
   const handleArmPlacement = (symDef: SymbolDefinition) => {
@@ -651,6 +772,12 @@ export const SchematicEditor: React.FC<Props> = ({
     }
 
     // 9. Render Symbols
+    const wiredPinKeys = new Set<string>();
+    activeSheet.wires.forEach((w) => {
+      wiredPinKeys.add(NetConnectivitySolver.ptKey(w.x1, w.y1));
+      wiredPinKeys.add(NetConnectivitySolver.ptKey(w.x2, w.y2));
+    });
+
     activeSheet.symbols.forEach((sym) => {
       const isSelected = selectedIds.includes(sym.id);
       const symScreen = worldToScreen(sym.x, sym.y);
@@ -658,6 +785,38 @@ export const SchematicEditor: React.FC<Props> = ({
       const bb = SchematicHelper.getSymbolBoundingBox(sym);
       if (bb.maxX < startWorld.x || bb.minX > endWorld.x || bb.maxY < startWorld.y || bb.minY > endWorld.y) {
         return;
+      }
+
+      // Selection Highlight Frame & Handles
+      if (isSelected) {
+        const p1 = worldToScreen(bb.minX, bb.minY);
+        const p2 = worldToScreen(bb.maxX, bb.maxY);
+        const boxMinX = Math.min(p1.x, p2.x) - 4;
+        const boxMinY = Math.min(p1.y, p2.y) - 4;
+        const boxW = Math.abs(p2.x - p1.x) + 8;
+        const boxH = Math.abs(p2.y - p1.y) + 8;
+
+        ctx.save();
+        // Subtle translucent selection glow (pins and shapes fully visible)
+        ctx.fillStyle = isLight ? 'rgba(15, 108, 189, 0.08)' : 'rgba(56, 189, 248, 0.09)';
+        ctx.fillRect(boxMinX, boxMinY, boxW, boxH);
+
+        // Thin professional selection outline
+        ctx.strokeStyle = colors.selectionBorder || (isLight ? '#0284c7' : '#38bdf8');
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(boxMinX, boxMinY, boxW, boxH);
+        ctx.setLineDash([]);
+
+        // Small corner selection handles
+        const handleSize = Math.max(3.5, Math.min(6, 1.2 * zoom));
+        const halfHandle = handleSize / 2;
+        ctx.fillStyle = colors.selectionBorder || (isLight ? '#0284c7' : '#38bdf8');
+        ctx.fillRect(boxMinX - halfHandle, boxMinY - halfHandle, handleSize, handleSize);
+        ctx.fillRect(boxMinX + boxW - halfHandle, boxMinY - halfHandle, handleSize, handleSize);
+        ctx.fillRect(boxMinX - halfHandle, boxMinY + boxH - halfHandle, handleSize, handleSize);
+        ctx.fillRect(boxMinX + boxW - halfHandle, boxMinY + boxH - halfHandle, handleSize, handleSize);
+        ctx.restore();
       }
 
       ctx.save();
@@ -733,29 +892,69 @@ export const SchematicEditor: React.FC<Props> = ({
         ctx.lineTo(endX, endY);
         ctx.stroke();
 
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(endX, endY, 2.5, 0, Math.PI * 2);
-        ctx.fill();
+        // Pin connection endpoint marker
+        const pinWorldPos = SchematicHelper.getSymbolPinWorldPosition(sym, pin);
+        const pinKey = NetConnectivitySolver.ptKey(pinWorldPos.x, pinWorldPos.y);
+        const isWired = wiredPinKeys.has(pinKey);
 
-        if (pin.visible && zoom > 2.2) {
+        if (!isWired) {
+          // Subtle, professional EDA unconnected pin terminal indicator
+          // Exactly centered on the pin endpoint (endX, endY) with zero offset
+          ctx.save();
+          ctx.fillStyle = isLight ? '#f59e0b' : '#fbbf24';
+          ctx.strokeStyle = isLight ? '#b45309' : '#78350f';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(endX, endY, Math.min(2.8, Math.max(1.8, 0.4 * zoom)), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (pin.visible && zoom > 0.7) {
+          ctx.save();
           ctx.fillStyle = colors.textMutedColor;
+          ctx.font = `${Math.max(9, 2.0 * zoom)}px 'JetBrains Mono', monospace`;
+
+          // Pin number label (near connection tip or lead)
           if (pinOrient === 180) {
+            ctx.textAlign = 'left';
             ctx.fillText(pin.number, endX + 3, endY - 3);
           } else if (pinOrient === 0) {
-            ctx.fillText(pin.number, endX - 14, endY - 3);
+            ctx.textAlign = 'right';
+            ctx.fillText(pin.number, endX - 3, endY - 3);
+          } else if (pinOrient === 270) {
+            ctx.textAlign = 'left';
+            ctx.fillText(pin.number, endX + 3, endY + 8);
+          } else if (pinOrient === 90) {
+            ctx.textAlign = 'left';
+            ctx.fillText(pin.number, endX + 3, endY - 4);
           } else {
-            ctx.fillText(pin.number, endX + 3, endY - 5);
+            ctx.textAlign = 'left';
+            ctx.fillText(pin.number, endX + 3, endY - 3);
           }
 
-          ctx.fillStyle = colors.textColor;
-          if (pinOrient === 180) {
-            ctx.fillText(pin.name, px + 5, py + 3);
-          } else if (pinOrient === 0) {
-            ctx.fillText(pin.name, px - 24, py + 3);
-          } else {
-            ctx.fillText(pin.name, px + 4, py - 4);
+          // Pin name label (inside component body near pin base)
+          if (pin.name && pin.name !== pin.number && pin.name !== '~') {
+            ctx.fillStyle = colors.textColor;
+            if (pinOrient === 180) {
+              ctx.textAlign = 'left';
+              ctx.fillText(pin.name, px + 5, py + 3);
+            } else if (pinOrient === 0) {
+              ctx.textAlign = 'right';
+              ctx.fillText(pin.name, px - 5, py + 3);
+            } else if (pinOrient === 270) {
+              ctx.textAlign = 'center';
+              ctx.fillText(pin.name, px, py + 10);
+            } else if (pinOrient === 90) {
+              ctx.textAlign = 'center';
+              ctx.fillText(pin.name, px, py - 6);
+            } else {
+              ctx.textAlign = 'left';
+              ctx.fillText(pin.name, px + 4, py - 4);
+            }
           }
+          ctx.restore();
         }
       });
 
@@ -796,6 +995,13 @@ export const SchematicEditor: React.FC<Props> = ({
           const sx = (shape.x || 0) * zoom;
           const sy = (shape.y || 0) * zoom;
           ctx.strokeRect(sx - (shape.width / 2) * zoom, sy - (shape.height / 2) * zoom, shape.width * zoom, shape.height * zoom);
+        } else if (shape.type === 'line' && shape.points && shape.points.length >= 2) {
+          ctx.beginPath();
+          ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
+          for (let i = 1; i < shape.points.length; i++) {
+            ctx.lineTo(shape.points[i].x * zoom, shape.points[i].y * zoom);
+          }
+          ctx.stroke();
         } else if (shape.type === 'polygon' && shape.points && shape.points.length >= 3) {
           ctx.beginPath();
           ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
@@ -804,6 +1010,10 @@ export const SchematicEditor: React.FC<Props> = ({
           }
           ctx.closePath();
           ctx.stroke();
+        } else if (shape.type === 'circle' && shape.radius) {
+          ctx.beginPath();
+          ctx.arc((shape.x || 0) * zoom, (shape.y || 0) * zoom, shape.radius * zoom, 0, Math.PI * 2);
+          ctx.stroke();
         }
       });
 
@@ -811,11 +1021,25 @@ export const SchematicEditor: React.FC<Props> = ({
         const px = pin.x * zoom;
         const py = pin.y * zoom;
         const rad = ((pin.orientation || 0) * Math.PI) / 180;
-        const len = (pin.length || 2.54) * zoom;
+        const len = (pin.length !== undefined ? pin.length : 2.54) * zoom;
+        const endX = px + Math.cos(rad) * len;
+        const endY = py + Math.sin(rad) * len;
         ctx.beginPath();
         ctx.moveTo(px, py);
-        ctx.lineTo(px + Math.cos(rad) * len, py + Math.sin(rad) * len);
+        ctx.lineTo(endX, endY);
         ctx.stroke();
+
+        // Pin connection dot
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.fillStyle = isLight ? '#f59e0b' : '#fbbf24';
+        ctx.strokeStyle = isLight ? '#b45309' : '#78350f';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(endX, endY, Math.min(2.8, Math.max(1.8, 0.4 * zoom)), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       });
 
       ctx.setLineDash([]);
@@ -842,19 +1066,27 @@ export const SchematicEditor: React.FC<Props> = ({
 
     // 12. In-Canvas ERC Error & Warning Markers
     ercViolations.forEach((v) => {
+      // Unconnected pin warnings (ERC002) are already indicated by clean pin terminal dots directly at the pin tips
+      if (v.code === 'ERC002') return;
+
       const sp = worldToScreen(v.x, v.y);
       const isError = v.severity === 'error';
 
+      // Professional EDA diamond marker centered EXACTLY at the error location (sp.x, sp.y)
+      const size = Math.min(5, Math.max(3, 0.6 * zoom));
+      ctx.save();
       ctx.fillStyle = isError ? colors.drcColor : colors.ercColor;
+      ctx.strokeStyle = isError ? '#991b1b' : '#92400e';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y - 12, 7, 0, Math.PI * 2);
+      ctx.moveTo(sp.x, sp.y - size);
+      ctx.lineTo(sp.x + size, sp.y);
+      ctx.lineTo(sp.x, sp.y + size);
+      ctx.lineTo(sp.x - size, sp.y);
+      ctx.closePath();
       ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 9px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(isError ? '✕' : '!', sp.x, sp.y - 12);
+      ctx.stroke();
+      ctx.restore();
     });
 
     // 13. Render Net Labels
@@ -990,20 +1222,50 @@ export const SchematicEditor: React.FC<Props> = ({
 
     // 2. Wire Tool
     if (activeTool === 'wire') {
+      const snapPin = magneticSnapPin || SchematicHelper.findClosestPin(wp, activeSheet.symbols, 2.5);
+      const targetPt = snapPin ? snapPin.worldPos : snapPoint;
+      const targetConn: WirePinConnection | undefined = snapPin
+        ? { symbolId: snapPin.symbol.id, pinNumber: snapPin.pin.number }
+        : undefined;
+
       if (!wireStart) {
-        const startPt = magneticSnapPin ? magneticSnapPin.worldPos : snapPoint;
-        setWireStart(startPt);
+        setWireStart(targetPt);
+        setWireStartConnection(targetConn);
       } else {
-        const endPt = magneticSnapPin ? magneticSnapPin.worldPos : snapPoint;
+        const endPt = targetPt;
+        const endConn = targetConn;
         if (wireStart.x === endPt.x && wireStart.y === endPt.y) return;
 
-        const newWire: SchematicWireSegment = {
-          id: `wire_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-          x1: wireStart.x,
-          y1: wireStart.y,
-          x2: endPt.x,
-          y2: endPt.y,
-        };
+        const newWires: SchematicWireSegment[] = [];
+        if (wireStart.x !== endPt.x && wireStart.y !== endPt.y) {
+          // Commit orthogonal segments (horizontal then vertical) matching preview
+          newWires.push({
+            id: `wire_${Date.now()}_1_${Math.random().toString(36).substr(2, 4)}`,
+            x1: wireStart.x,
+            y1: wireStart.y,
+            x2: endPt.x,
+            y2: wireStart.y,
+            startConnection: wireStartConnection,
+          });
+          newWires.push({
+            id: `wire_${Date.now()}_2_${Math.random().toString(36).substr(2, 4)}`,
+            x1: endPt.x,
+            y1: wireStart.y,
+            x2: endPt.x,
+            y2: endPt.y,
+            endConnection: endConn,
+          });
+        } else {
+          newWires.push({
+            id: `wire_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+            x1: wireStart.x,
+            y1: wireStart.y,
+            x2: endPt.x,
+            y2: endPt.y,
+            startConnection: wireStartConnection,
+            endConnection: endConn,
+          });
+        }
 
         onUpdateProject((prev) => {
           const sheet = prev.schematic.sheets.find((s) => s.id === prev.schematic.activeSheetId) || prev.schematic.sheets[0];
@@ -1012,16 +1274,18 @@ export const SchematicEditor: React.FC<Props> = ({
             schematic: {
               ...prev.schematic,
               sheets: prev.schematic.sheets.map((s) =>
-                s.id === sheet.id ? { ...s, wires: [...s.wires, newWire] } : s
+                s.id === sheet.id ? { ...s, wires: [...s.wires, ...newWires] } : s
               ),
             },
           };
         }, 'Draw Wire');
 
-        if (magneticSnapPin) {
+        if (snapPin) {
           setWireStart(null);
+          setWireStartConnection(undefined);
         } else {
           setWireStart(endPt);
+          setWireStartConnection(undefined);
         }
       }
       return;
@@ -1108,6 +1372,15 @@ export const SchematicEditor: React.FC<Props> = ({
         return;
       }
 
+      // Check ERC Violation Marker Click (non-ERC002)
+      const ercHit = ercViolations.find(
+        (v) => v.code !== 'ERC002' && Math.hypot(v.x - wp.x, v.y - wp.y) < 2.5
+      );
+      if (ercHit) {
+        setActiveViolationPopup(ercHit);
+        return;
+      }
+
       // Check Symbol Body Click
       const symHit = selectionFilter.symbols
         ? activeSheet.symbols.find((s) => {
@@ -1159,15 +1432,17 @@ export const SchematicEditor: React.FC<Props> = ({
         }
 
         const symMap = new Map<string, Point2D>();
-        const wireMap = new Map<string, { x1: number; y1: number; x2: number; y2: number }>();
+        const wireMap = new Map<string, SchematicWireSegment>();
         const busMap = new Map<string, { x1: number; y1: number; x2: number; y2: number }>();
         const lblMap = new Map<string, Point2D>();
 
         activeSheet.symbols.forEach((s) => {
           if (newSelected.includes(s.id)) symMap.set(s.id, { x: s.x, y: s.y });
         });
-        activeSheet.wires.forEach((w) => {
-          if (newSelected.includes(w.id)) wireMap.set(w.id, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 });
+        // Snapshot all wires with auto-linked pin connections so dragging computes without desync
+        const linkedWires = SchematicHelper.autoLinkWireConnections(activeSheet.symbols, activeSheet.wires);
+        linkedWires.forEach((w) => {
+          wireMap.set(w.id, { ...w });
         });
         activeSheet.buses?.forEach((b) => {
           if (newSelected.includes(b.id)) busMap.set(b.id, { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 });
@@ -1234,17 +1509,18 @@ export const SchematicEditor: React.FC<Props> = ({
           return orig ? { ...sym, x: snapToGrid(orig.x + deltaX), y: snapToGrid(orig.y + deltaY) } : sym;
         });
 
-        let updatedWires = sheet.wires.map((w) => {
-          const orig = dragStartSnapshot.wires.get(w.id);
-          return orig
-            ? {
-                ...w,
-                x1: snapToGrid(orig.x1 + deltaX),
-                y1: snapToGrid(orig.y1 + deltaY),
-                x2: snapToGrid(orig.x2 + deltaX),
-                y2: snapToGrid(orig.y2 + deltaY),
-              }
-            : w;
+        // Reconstruct from snapshot wires so drag calculation is 100% deterministic and accumulation-free
+        let updatedWires = Array.from(dragStartSnapshot.wires.values()).map((w) => {
+          if (selectedIds.includes(w.id)) {
+            return {
+              ...w,
+              x1: snapToGrid(w.x1 + deltaX),
+              y1: snapToGrid(w.y1 + deltaY),
+              x2: snapToGrid(w.x2 + deltaX),
+              y2: snapToGrid(w.y2 + deltaY),
+            };
+          }
+          return { ...w };
         });
 
         // Rubber-band stretch wires connected to moved symbols
@@ -1413,6 +1689,7 @@ export const SchematicEditor: React.FC<Props> = ({
               onClick={() => {
                 setActiveTool('wire');
                 setWireStart(null);
+                setWireStartConnection(undefined);
                 setActiveViolationPopup(null);
               }}
               title="Draw Wire (W)"
@@ -1555,10 +1832,7 @@ export const SchematicEditor: React.FC<Props> = ({
                 <ZoomOut size={13} />
               </button>
               <button
-                onClick={() => {
-                  setPan({ x: 340, y: 200 });
-                  setZoom(4.0);
-                }}
+                onClick={handleFitToCenter}
                 title="Fit to Center"
                 className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
               >

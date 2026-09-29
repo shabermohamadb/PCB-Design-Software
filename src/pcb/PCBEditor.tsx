@@ -19,6 +19,7 @@ import {
 import { RatsnestGenerator, RatsnestLine } from './ratsnest';
 import { InteractiveRouter, RouteSegment, RoutingMode } from '../router/router';
 import { ZoneEngine } from './zoneEngine';
+import { PCBViewportHelper } from './pcbViewportHelper';
 import { STANDARD_PCB_LAYERS, LayerManagerUtils } from './layers';
 import { AppearancePanel } from './AppearancePanel';
 import { BoardSetupModal } from './BoardSetupModal';
@@ -67,6 +68,49 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [canvasDimensions, setCanvasDimensions] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
 
+  // Viewport Transform & Top-Down 2D Camera Initialization
+  const initialFit = PCBViewportHelper.calculatePCBFitView(
+    typeof window !== 'undefined' ? Math.max(600, window.innerWidth - 650) : 800,
+    typeof window !== 'undefined' ? Math.max(400, window.innerHeight - 150) : 600,
+    project.pcb
+  );
+  const [zoom, setZoom] = useState<number>(initialFit.zoom);
+  const [pan, setPan] = useState<Point2D>(initialFit.pan);
+  const [activeTool, setActiveTool] = useState<PCBTool>('select');
+  const [activeLayer, setActiveLayer] = useState<PCBLayerId>('F.Cu');
+
+  const hasAutoFittedRef = useRef<boolean>(false);
+  const prevProjectIdRef = useRef<string>(project.metadata.id);
+
+  // Re-fit view handler (top-down view centered on board)
+  const handleFitToBoard = useCallback(() => {
+    const canvas = canvasRef.current;
+    const w = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
+    const h = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
+    if (w > 0 && h > 0) {
+      const fit = PCBViewportHelper.calculatePCBFitView(w, h, project.pcb);
+      setPan(fit.pan);
+      setZoom(fit.zoom);
+    }
+  }, [project.pcb, canvasDimensions.width, canvasDimensions.height]);
+
+  // Center-based Zoom In/Out handler for toolbar buttons
+  const handleZoomByFactor = useCallback((factor: number) => {
+    const canvas = canvasRef.current;
+    const w = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
+    const h = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
+    const centerX = w / 2;
+    const centerY = h / 2;
+    setZoom((prevZoom) => {
+      const newZoom = Math.max(1.5, Math.min(35.0, prevZoom * factor));
+      setPan((prevPan) => ({
+        x: centerX - (centerX - prevPan.x) * (newZoom / prevZoom),
+        y: centerY - (centerY - prevPan.y) * (newZoom / prevZoom),
+      }));
+      return newZoom;
+    });
+  }, [canvasDimensions.width, canvasDimensions.height]);
+
   // Responsive Canvas Resize Observer (detects sidebar toggle, right dock resize, window changes)
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -77,19 +121,43 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
-          setCanvasDimensions({ width: Math.round(width), height: Math.round(height) });
+          const w = Math.round(width);
+          const h = Math.round(height);
+
+          setCanvasDimensions((prev) => {
+            if (!hasAutoFittedRef.current) {
+              const fit = PCBViewportHelper.calculatePCBFitView(w, h, project.pcb);
+              setPan(fit.pan);
+              setZoom(fit.zoom);
+              hasAutoFittedRef.current = true;
+            } else if (prev.width > 0 && prev.height > 0) {
+              const deltaW = w - prev.width;
+              const deltaH = h - prev.height;
+              setPan((p) => ({ x: p.x + deltaW / 2, y: p.y + deltaH / 2 }));
+            }
+            return { width: w, height: h };
+          });
         }
       }
     });
     observer.observe(parent);
     return () => observer.disconnect();
-  }, []);
+  }, [project.pcb]);
 
-  // Viewport Transform
-  const [zoom, setZoom] = useState<number>(6.0); // 6 px per mm
-  const [pan, setPan] = useState<Point2D>({ x: 320, y: 260 });
-  const [activeTool, setActiveTool] = useState<PCBTool>('select');
-  const [activeLayer, setActiveLayer] = useState<PCBLayerId>('F.Cu');
+  // Re-fit view if project changes (e.g. project load, ECO forward sync)
+  useEffect(() => {
+    if (prevProjectIdRef.current !== project.metadata.id) {
+      prevProjectIdRef.current = project.metadata.id;
+      const canvas = canvasRef.current;
+      const w = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
+      const h = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
+      if (w > 0 && h > 0) {
+        const fit = PCBViewportHelper.calculatePCBFitView(w, h, project.pcb);
+        setPan(fit.pan);
+        setZoom(fit.zoom);
+      }
+    }
+  }, [project.metadata.id, project.pcb, canvasDimensions.width, canvasDimensions.height]);
 
   // Routing Configuration
   const [routingMode, setRoutingMode] = useState<RoutingMode>('45');
@@ -506,26 +574,88 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
         // Selection Highlight Frame
         if (isSelected) {
           const sp = worldToScreen(fp.x, fp.y);
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([4, 4]);
-          const cw = (fp.courtyard.maxX - fp.courtyard.minX) * zoom;
-          const ch = (fp.courtyard.maxY - fp.courtyard.minY) * zoom;
-          ctx.strokeRect(sp.x - cw / 2, sp.y - ch / 2, cw, ch);
+          ctx.save();
+          ctx.translate(sp.x, sp.y);
+          ctx.rotate(rad);
+
+          // Calculate tight bounding box covering courtyard and pads
+          let minX = fp.courtyard?.minX ?? -2;
+          let maxX = fp.courtyard?.maxX ?? 2;
+          let minY = fp.courtyard?.minY ?? -2;
+          let maxY = fp.courtyard?.maxY ?? 2;
+
+          if (fp.pads && fp.pads.length > 0) {
+            fp.pads.forEach((p) => {
+              const halfW = (p.width || 1) / 2;
+              const halfH = (p.height || 1) / 2;
+              minX = Math.min(minX, p.x - halfW);
+              maxX = Math.max(maxX, p.x + halfW);
+              minY = Math.min(minY, p.y - halfH);
+              maxY = Math.max(maxY, p.y + halfH);
+            });
+          }
+
+          // Subtle clearance padding (0.4mm in world units)
+          const padWorld = 0.4;
+          const boxX = (minX - padWorld) * zoom;
+          const boxY = (minY - padWorld) * zoom;
+          const boxW = (maxX - minX + padWorld * 2) * zoom;
+          const boxH = (maxY - minY + padWorld * 2) * zoom;
+
+          // 1. Subtle selection glow / background fill (translucent, never obscuring pads/traces)
+          ctx.fillStyle = isLight ? 'rgba(15, 108, 189, 0.08)' : 'rgba(56, 189, 248, 0.09)';
+          ctx.fillRect(boxX, boxY, boxW, boxH);
+
+          // 2. Clean selection outline (crisp thin border)
+          ctx.strokeStyle = isLight ? '#0284c7' : '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeRect(boxX, boxY, boxW, boxH);
           ctx.setLineDash([]);
+
+          // 3. Small corner selection handles (classic professional EDA style)
+          const handleSize = Math.max(3.5, Math.min(6, 1.2 * zoom));
+          ctx.fillStyle = isLight ? '#0284c7' : '#38bdf8';
+          const halfHandle = handleSize / 2;
+          ctx.fillRect(boxX - halfHandle, boxY - halfHandle, handleSize, handleSize);
+          ctx.fillRect(boxX + boxW - halfHandle, boxY - halfHandle, handleSize, handleSize);
+          ctx.fillRect(boxX - halfHandle, boxY + boxH - halfHandle, handleSize, handleSize);
+          ctx.fillRect(boxX + boxW - halfHandle, boxY + boxH - halfHandle, handleSize, handleSize);
+
+          ctx.restore();
         }
 
-        // Reference Label
+        // Reference & Value Labels
         const sp = worldToScreen(fp.x, fp.y);
+        const ch = (fp.courtyard?.maxY - fp.courtyard?.minY || 4) * zoom;
         ctx.fillStyle = isLight ? '#0284c7' : '#38bdf8';
         ctx.font = `600 ${Math.max(9, 2.2 * zoom)}px Inter, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(fp.reference, sp.x, sp.y - 12 * (zoom / 6));
+        ctx.fillText(fp.reference, sp.x, sp.y - Math.max(12, ch / 2 + 10));
+
+        if (fp.value) {
+          ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
+          ctx.font = `500 ${Math.max(8, 1.8 * zoom)}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(fp.value, sp.x, sp.y + Math.max(14, ch / 2 + 12));
+        }
       });
     }
 
     // 11. Interactive In-Progress Route Preview (45° / 90° / Free)
     if (routeStart && activeTool === 'route') {
+      // Source Pad Indicator Halo
+      const spStart = worldToScreen(routeStart.x, routeStart.y);
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(spStart.x, spStart.y, Math.max(5, 1.2 * zoom), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fill();
+      ctx.restore();
+
       const targetPos = hoverPad ? hoverPad.worldPos : { x: snapToGrid(hoverPos.x), y: snapToGrid(hoverPos.y) };
       const segments = InteractiveRouter.computePath(routeStart, targetPos, routingMode, routingPosture);
 
@@ -646,6 +776,73 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
   ]);
 
   // -----------------------------------------------------------------
+  // ROUTING & COMPONENT INTERACTION HELPERS
+  // -----------------------------------------------------------------
+  const startRoutingFootprint = useCallback((selectedFp: PCBFootprintInstance) => {
+    if (!selectedFp || !selectedFp.pads || selectedFp.pads.length === 0) return;
+
+    const rad = (selectedFp.rotation * Math.PI) / 180;
+    const cosR = Math.cos(rad);
+    const sinR = Math.sin(rad);
+
+    const padDetails = selectedFp.pads.map((pad) => {
+      const rx = pad.x * cosR - pad.y * sinR;
+      const ry = pad.x * sinR + pad.y * cosR;
+      const worldPos = { x: selectedFp.x + rx, y: selectedFp.y + ry };
+      const distToMouse = Math.hypot(worldPos.x - hoverPos.x, worldPos.y - hoverPos.y);
+
+      // Check if this pad has unrouted connections in ratsnestLines
+      const hasUnrouted = ratsnestLines.some(
+        (rl) =>
+          rl.netName === pad.netName &&
+          (Math.hypot(rl.x1 - worldPos.x, rl.y1 - worldPos.y) < 1.0 ||
+            Math.hypot(rl.x2 - worldPos.x, rl.y2 - worldPos.y) < 1.0)
+      );
+
+      return { pad, worldPos, distToMouse, hasUnrouted };
+    });
+
+    let chosenPad = padDetails.find(
+      (p) => hoverPad && hoverPad.footprint.id === selectedFp.id && hoverPad.pad.id === p.pad.id
+    );
+
+    if (!chosenPad) {
+      const closePad = padDetails
+        .filter((p) => p.distToMouse < 3.5)
+        .sort((a, b) => a.distToMouse - b.distToMouse)[0];
+      if (closePad) {
+        chosenPad = closePad;
+      }
+    }
+
+    if (!chosenPad) {
+      const unroutedPads = padDetails.filter((p) => p.hasUnrouted);
+      if (unroutedPads.length > 0) {
+        unroutedPads.sort((a, b) => a.distToMouse - b.distToMouse);
+        chosenPad = unroutedPads[0];
+      }
+    }
+
+    if (!chosenPad) {
+      const sorted = [...padDetails].sort((a, b) => a.distToMouse - b.distToMouse);
+      chosenPad = sorted[0];
+    }
+
+    if (chosenPad) {
+      setActiveTool('route');
+      setRouteStart(chosenPad.worldPos);
+      setRouteStartPad({
+        footprint: selectedFp,
+        pad: chosenPad.pad,
+        worldPos: chosenPad.worldPos,
+        netName: chosenPad.pad.netName || 'Default',
+      });
+      setRouteNetName(chosenPad.pad.netName || 'Default');
+      setRouteError(null);
+    }
+  }, [hoverPos, hoverPad, ratsnestLines]);
+
+  // -----------------------------------------------------------------
   // MOUSE & INTERACTION EVENT HANDLERS
   // -----------------------------------------------------------------
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -674,13 +871,37 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
     }
 
     if (activeTool === 'select') {
-      const hitFp = pcb.footprints.find((fp) => Math.hypot(fp.x - wp.x, fp.y - wp.y) < 8);
+      const hitFp = pcb.footprints.find((fp) => {
+        if (Math.hypot(fp.x - wp.x, fp.y - wp.y) < 8) return true;
+        const rad = (fp.rotation * Math.PI) / 180;
+        const cosR = Math.cos(-rad);
+        const sinR = Math.sin(-rad);
+        const dx = wp.x - fp.x;
+        const dy = wp.y - fp.y;
+        const localX = dx * cosR - dy * sinR;
+        const localY = dx * sinR + dy * cosR;
+        if (
+          fp.courtyard &&
+          localX >= fp.courtyard.minX - 0.5 &&
+          localX <= fp.courtyard.maxX + 0.5 &&
+          localY >= fp.courtyard.minY - 0.5 &&
+          localY <= fp.courtyard.maxY + 0.5
+        ) {
+          return true;
+        }
+        return fp.pads?.some((p) => {
+          const pdx = localX - p.x;
+          const pdy = localY - p.y;
+          return Math.abs(pdx) <= (p.width / 2 + 0.5) && Math.abs(pdy) <= (p.height / 2 + 0.5);
+        });
+      });
 
       if (hitFp) {
         setSelectedFootprintId(hitFp.id);
         setSelectedTrackId(null);
         setSelectedViaId(null);
         setSelectedZoneId(null);
+        setMultiSelectedFootprintIds([]);
         setIsDragging(true);
         setDragOffset({ x: wp.x - hitFp.x, y: wp.y - hitFp.y });
         eventBus.emit('SELECT_FOOTPRINT', { footprintId: hitFp.id, reference: hitFp.reference });
@@ -709,6 +930,20 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
       } else {
         // Target endpoint
         const targetPos = hitPad ? hitPad.worldPos : snapped;
+
+        // If clicking another pad on the SAME starting component, allow re-anchoring start pad
+        if (
+          hitPad &&
+          routeStartPad &&
+          hitPad.footprint.id === routeStartPad.footprint.id &&
+          hitPad.pad.id !== routeStartPad.pad.id
+        ) {
+          setRouteStart(hitPad.worldPos);
+          setRouteStartPad(hitPad);
+          setRouteNetName(hitPad.netName);
+          setRouteError(null);
+          return;
+        }
 
         // SHORT CIRCUIT DETECTION
         if (hitPad) {
@@ -752,6 +987,7 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
         if (hitPad) {
           setRouteStart(null);
           setRouteStartPad(null);
+          setActiveTool('select');
         } else {
           setRouteStart(snapped);
         }
@@ -883,23 +1119,43 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
     setZoom(newZoom);
   };
 
-  // Keyboard Shortcuts (X = Route, V = Via / Layer Switch, R = Rotate, F = Flip, B = Refill Zones, \ = Posture)
+  // Keyboard Shortcuts (R = Rotate Footprint, X = Route Tool, V = Via / Layer Switch, F = Flip, B = Refill Zones, \ = Posture)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('input, textarea, select, [contenteditable="true"]'))
+      ) {
+        return;
+      }
+
+      if (e.key === 'Home') {
+        e.preventDefault();
+        handleFitToBoard();
+        return;
+      }
 
       if (e.key === 'r' || e.key === 'R') {
-        if (selectedFootprintId) {
+        const idsToRotate = selectedFootprintId
+          ? [selectedFootprintId, ...multiSelectedFootprintIds.filter((id) => id !== selectedFootprintId)]
+          : multiSelectedFootprintIds;
+        if (idsToRotate.length > 0) {
           onUpdateProject((prev) => ({
             ...prev,
             pcb: {
               ...prev.pcb,
               footprints: prev.pcb.footprints.map((fp) =>
-                fp.id === selectedFootprintId ? { ...fp, rotation: (fp.rotation + 90) % 360 } : fp
+                idsToRotate.includes(fp.id) ? { ...fp, rotation: (fp.rotation + 90) % 360 } : fp
               ),
             },
           }), 'Rotate Footprint');
         }
+        return;
       } else if (e.key === 'f' || e.key === 'F') {
         if (selectedFootprintId) {
           onUpdateProject((prev) => ({
@@ -1031,6 +1287,8 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
         } else {
           setActiveTool('select');
           setRouteStart(null);
+          setRouteStartPad(null);
+          setRouteError(null);
           setMeasureStart(null);
           setContextMenu(null);
         }
@@ -1054,7 +1312,21 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
     onUpdateProject,
     getActiveTrackWidth,
     snapToGrid,
+    multiSelectedFootprintIds,
   ]);
+
+  // EventBus cross-probing selection
+  useEffect(() => {
+    const unsub1 = eventBus.on('SELECT_FOOTPRINT', (data) => {
+      if (data?.footprintId) {
+        setSelectedFootprintId(data.footprintId);
+      }
+    });
+
+    return () => {
+      unsub1();
+    };
+  }, []);
 
   return (
     <div
@@ -1286,18 +1558,23 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
 
           <div className="h-3.5 w-px bg-cad-border" />
 
-          <button onClick={() => setZoom((z) => Math.min(35, z * 1.2))} className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast">
+          <button
+            onClick={() => handleZoomByFactor(1.2)}
+            title="Zoom In (+)"
+            className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
+          >
             <ZoomIn size={13} />
           </button>
-          <button onClick={() => setZoom((z) => Math.max(1.5, z * 0.8))} className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast">
+          <button
+            onClick={() => handleZoomByFactor(0.8)}
+            title="Zoom Out (-)"
+            className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
+          >
             <ZoomOut size={13} />
           </button>
           <button
-            onClick={() => {
-              setPan({ x: 320, y: 260 });
-              setZoom(6.0);
-            }}
-            title="Zoom to Fit Board"
+            onClick={handleFitToBoard}
+            title="Zoom to Fit Board (Home)"
             className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
           >
             <Maximize2 size={13} />
