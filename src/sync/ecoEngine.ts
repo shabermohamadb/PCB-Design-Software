@@ -12,6 +12,8 @@ import {
 } from '../core/types';
 import { BUILTIN_FOOTPRINTS } from '../library/footprintLibrary';
 import { NetConnectivitySolver } from '../schematic/connectivity';
+import { FootprintSynthesizer } from '../pcb/footprintSynthesizer';
+import { AutoPlacer } from '../pcb/autoPlacer';
 
 export interface ECOChange {
   type: 'ADD_FOOTPRINT' | 'REMOVE_FOOTPRINT' | 'CHANGE_FOOTPRINT' | 'CHANGE_VALUE' | 'UPDATE_NETS';
@@ -109,40 +111,44 @@ export class ECOEngine {
     // Filter out deleted footprints
     const survivingFootprints = currentFootprints.filter((fp) => schematicRefMap.has(fp.reference));
 
-    // Staging coordinates for new footprints
-    let stagingX = 10;
-    let stagingY = 65; // Place below 55mm board outline
-    const spacing = 15;
+    // Use FootprintSynthesizer for 100% pin-to-pad data integrity
+    const boardOutline = project.pcb.boardOutline || [];
+    let boardMinX = 10, boardMaxX = 75, boardMinY = 10, boardMaxY = 55;
+    if (boardOutline.length >= 3) {
+      boardMinX = Math.min(...boardOutline.map((p) => p.x));
+      boardMaxX = Math.max(...boardOutline.map((p) => p.x));
+      boardMinY = Math.min(...boardOutline.map((p) => p.y));
+      boardMaxY = Math.max(...boardOutline.map((p) => p.y));
+    }
 
-    // Helper map of built-in footprint definitions
-    const fpDefMap = new Map(BUILTIN_FOOTPRINTS.map((f) => [f.id, f]));
+    // Staging coordinates inside board bounds
+    let stagingX = boardMinX + 8;
+    let stagingY = boardMinY + 12;
+    const spacing = 16;
 
     schematicPhysicalSymbols.forEach((sym) => {
       const existingIdx = survivingFootprints.findIndex((fp) => fp.reference === sym.reference);
 
       if (existingIdx >= 0) {
-        // Update existing footprint definition if changed
+        // Update existing footprint definition if changed or if pin count mismatch
         const existingFp = survivingFootprints[existingIdx];
-        if (sym.footprint && existingFp.footprintDefId !== sym.footprint) {
-          const newDef = fpDefMap.get(sym.footprint);
-          if (newDef) {
-            survivingFootprints[existingIdx] = {
-              ...existingFp,
-              footprintDefId: newDef.id,
-              value: sym.value,
-              pads: JSON.parse(JSON.stringify(newDef.pads)),
-              shapes: JSON.parse(JSON.stringify(newDef.shapes)),
-              courtyard: { ...newDef.courtyard },
-              model3D: newDef.model3D ? { ...newDef.model3D } : undefined,
-            };
-          }
+        if ((sym.footprint && existingFp.footprintDefId !== sym.footprint) || existingFp.pads.length < sym.pins.length) {
+          const newDef = FootprintSynthesizer.resolveOrSynthesizeFootprint(sym);
+          survivingFootprints[existingIdx] = {
+            ...existingFp,
+            footprintDefId: newDef.id,
+            value: sym.value,
+            pads: JSON.parse(JSON.stringify(newDef.pads)),
+            shapes: JSON.parse(JSON.stringify(newDef.shapes)),
+            courtyard: { ...newDef.courtyard },
+            model3D: newDef.model3D ? { ...newDef.model3D } : undefined,
+          };
         } else {
           survivingFootprints[existingIdx].value = sym.value;
         }
       } else {
-        // Instantiate new footprint
-        const targetFpId = sym.footprint || 'Resistor_SMD:R_0805_2012Metric';
-        const fpDef = fpDefMap.get(targetFpId) || BUILTIN_FOOTPRINTS[0];
+        // Instantiate new footprint with real pin-to-pad synthesis
+        const fpDef = FootprintSynthesizer.resolveOrSynthesizeFootprint(sym);
 
         const newFp: PCBFootprintInstance = {
           id: `pcb_${sym.reference.toLowerCase()}_${Date.now()}`,
@@ -162,8 +168,8 @@ export class ECOEngine {
         survivingFootprints.push(newFp);
 
         stagingX += spacing;
-        if (stagingX > 70) {
-          stagingX = 10;
+        if (stagingX > boardMaxX - 10) {
+          stagingX = boardMinX + 8;
           stagingY += spacing;
         }
       }
@@ -212,7 +218,7 @@ export class ECOEngine {
       };
     });
 
-    return {
+    let finalProject: ApexProject = {
       ...project,
       pcb: {
         ...project.pcb,
@@ -220,5 +226,12 @@ export class ECOEngine {
       },
       netGraph: updatedNetGraph,
     };
+
+    // If no board outline exists yet, generate a clean board outline with mounting holes
+    if (!finalProject.pcb.boardOutline || finalProject.pcb.boardOutline.length < 3) {
+      finalProject = AutoPlacer.placeComponents(finalProject);
+    }
+
+    return finalProject;
   }
 }

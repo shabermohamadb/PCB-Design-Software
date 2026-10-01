@@ -439,7 +439,13 @@ export const AppShell: React.FC = () => {
   // Modals & Dialogs
   const [showSymbolChooser, setShowSymbolChooser] = useState<boolean>(false);
   const [showFootprintAssignment, setShowFootprintAssignment] = useState<boolean>(false);
+  const [footprintAssignmentSymbolId, setFootprintAssignmentSymbolId] = useState<string | undefined>(undefined);
   const [showLibraryManager, setShowLibraryManager] = useState<boolean>(false);
+
+  const handleOpenFootprintAssignment = useCallback((symbolId?: string) => {
+    setFootprintAssignmentSymbolId(symbolId);
+    setShowFootprintAssignment(true);
+  }, []);
   const [showMfgModal, setShowMfgModal] = useState<boolean>(false);
   const [showAboutModal, setShowAboutModal] = useState<boolean>(false);
   const [aboutTab, setAboutTab] = useState<AboutTabId>('about-eca');
@@ -1504,6 +1510,7 @@ export const AppShell: React.FC = () => {
                 setRightPanel('drc');
                 setRightPanelCollapsed(false);
               }}
+              onSwitchTo3D={() => navigateToTab('3d')}
               theme={theme}
             />
           )}
@@ -1546,6 +1553,7 @@ export const AppShell: React.FC = () => {
                 selectedSymbolId={selectedSymbolId}
                 selectedFootprintId={selectedFootprintId}
                 onUpdateProject={updateProject}
+                onOpenFootprintAssignment={handleOpenFootprintAssignment}
               />
             )}
             {rightPanel === 'erc' && (
@@ -1654,6 +1662,7 @@ export const AppShell: React.FC = () => {
         isOpen={showFootprintAssignment}
         onClose={() => setShowFootprintAssignment(false)}
         onUpdateProject={updateProject}
+        initialSymbolId={footprintAssignmentSymbolId}
       />
 
       <LibraryManager

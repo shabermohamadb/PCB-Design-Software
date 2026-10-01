@@ -23,7 +23,11 @@ import {
   Lock,
   Unlock,
   RotateCw,
+  CheckCircle2,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
+import { footprintLibrary } from '../library/footprintLibrary';
 
 interface Props {
   project: ApexProject;
@@ -34,6 +38,7 @@ interface Props {
   selectedZoneId?: string;
   selectedWireId?: string;
   onUpdateProject: (updater: (prev: ApexProject) => ApexProject, actionName?: string) => void;
+  onOpenFootprintAssignment?: (symbolId?: string) => void;
 }
 
 export const PropertiesPanel: React.FC<Props> = ({
@@ -45,6 +50,7 @@ export const PropertiesPanel: React.FC<Props> = ({
   selectedZoneId,
   selectedWireId,
   onUpdateProject,
+  onOpenFootprintAssignment,
 }) => {
   const activeSheet =
     project.schematic.sheets.find((s) => s.id === project.schematic.activeSheetId) ||
@@ -645,6 +651,111 @@ export const PropertiesPanel: React.FC<Props> = ({
                   }}
                   className="w-full bg-cad-inputBg border border-cad-inputBorder rounded px-2.5 py-1 text-cad-inputText font-mono text-xs focus:outline-none focus:border-blue-500"
                 />
+              </div>
+
+              {/* Footprint Assignment & Pad Mapping */}
+              <div className="pt-2 border-t border-cad-border space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-medium text-cad-textMuted flex items-center gap-1.5">
+                    <Layers size={13} className="text-amber-500" />
+                    <span>PCB Footprint</span>
+                  </label>
+                  {onOpenFootprintAssignment && (
+                    <button
+                      onClick={() => onOpenFootprintAssignment(selectedSymbol.id)}
+                      className="text-[10px] text-blue-500 hover:text-blue-400 font-medium flex items-center gap-1 hover:underline"
+                      title="Open Footprint Assignment Dialog"
+                    >
+                      <span>Change Footprint</span>
+                      <ExternalLink size={10} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="bg-cad-inputBg border border-cad-inputBorder rounded p-2 text-xs font-mono space-y-1.5">
+                  <div className="text-[11px] text-cad-text font-semibold break-all">
+                    {selectedSymbol.footprint || (
+                      <span className="text-amber-500 italic">None (Auto-synthesized)</span>
+                    )}
+                  </div>
+
+                  {/* Pad to Pin Integrity Status */}
+                  {(() => {
+                    const assignedFp = selectedSymbol.footprint
+                      ? footprintLibrary.getFootprint(selectedSymbol.footprint)
+                      : undefined;
+                    const padCount = assignedFp?.pads?.length ?? 0;
+                    const pinCount = selectedSymbol.pins?.length ?? 0;
+
+                    if (assignedFp) {
+                      const isFullyMapped = padCount >= pinCount;
+                      return (
+                        <div className="flex items-center justify-between text-[10px] pt-1 border-t border-cad-border">
+                          <span className="text-cad-textMuted">
+                            {pinCount} Pins ↔ {padCount} Pads
+                          </span>
+                          <span
+                            className={`flex items-center gap-1 ${
+                              isFullyMapped ? 'text-emerald-500' : 'text-amber-500'
+                            }`}
+                          >
+                            {isFullyMapped ? (
+                              <>
+                                <CheckCircle2 size={11} />
+                                <span>Valid Match</span>
+                              </>
+                            ) : (
+                              <>
+                                <AlertTriangle size={11} />
+                                <span>Pad Mismatch</span>
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
+                </div>
+
+                {onOpenFootprintAssignment && (
+                  <button
+                    onClick={() => onOpenFootprintAssignment(selectedSymbol.id)}
+                    className="w-full py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                  >
+                    <Layers size={13} />
+                    <span>Change Footprint...</span>
+                  </button>
+                )}
+
+                {/* Pin-to-Pad Mapping Table */}
+                {selectedSymbol.pins && selectedSymbol.pins.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="text-[10px] uppercase font-mono text-cad-textMuted tracking-wider">
+                      Pin Configuration ({selectedSymbol.pins.length})
+                    </div>
+                    <div className="border border-cad-border rounded max-h-28 overflow-y-auto font-mono text-[10px] bg-cad-panel">
+                      <table className="w-full text-left">
+                        <thead className="bg-cad-subpanel text-cad-textMuted border-b border-cad-border sticky top-0">
+                          <tr>
+                            <th className="px-1.5 py-0.5 font-medium">Pin</th>
+                            <th className="px-1.5 py-0.5 font-medium">Name</th>
+                            <th className="px-1.5 py-0.5 font-medium">Pad</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-cad-border">
+                          {selectedSymbol.pins.map((pin) => (
+                            <tr key={pin.id} className="hover:bg-cad-surfaceHover">
+                              <td className="px-1.5 py-0.5 font-bold text-cad-textHeading">{pin.number}</td>
+                              <td className="px-1.5 py-0.5 text-cad-text">{pin.name}</td>
+                              <td className="px-1.5 py-0.5 text-blue-500 font-semibold">Pad {pin.number}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
