@@ -6,12 +6,13 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@core': path.resolve(__dirname, './src/core'),
-      '@features': path.resolve(__dirname, './src/features'),
-      '@services': path.resolve(__dirname, './src/services'),
-    },
+    alias: [
+      { find: '@core', replacement: path.resolve(__dirname, './src/core') },
+      { find: '@features', replacement: path.resolve(__dirname, './src/features') },
+      { find: '@services', replacement: path.resolve(__dirname, './src/services') },
+      { find: /^@\//, replacement: path.resolve(__dirname, './src') + '/' },
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+    ],
   },
   server: {
     port: 5173,
