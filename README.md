@@ -5,6 +5,6 @@ With
 - Schematic
 - PCB Layout 
 - 3d Board Viewer
-- Garbage Calculator
-- ...
+- ERC / DRC Rule checker
+- more tools...
   
