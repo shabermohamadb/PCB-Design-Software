@@ -6,5 +6,7 @@ With
 - PCB Layout 
 - 3d Board Viewer
 - ERC / DRC Rule checker
+- Floz Ai
+- Components 
 - more tools...
   
