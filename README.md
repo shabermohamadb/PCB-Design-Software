@@ -3,6 +3,7 @@
 An AI BASED PCP DESIGNING SOFTWARE
 With
 - Schematic
+- Foot Print Assignment 
 - PCB Layout 
 - 3d Board Viewer
 - ERC / DRC Rule checker
