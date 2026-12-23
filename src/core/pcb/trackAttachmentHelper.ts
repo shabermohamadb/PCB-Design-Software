@@ -81,7 +81,8 @@ export class PCBTrackAttachmentHelper {
     return this.transform([footprintId], flipFootprint, footprints, tracks, vias, 0.5, (pad) => pad.type === 'through_hole');
   }
 
-  private static transform(
+  /** Changes footprints in any way, taking the copper on their pads along */
+  public static transform(
     ids: string[],
     change: (fp: PCBFootprintInstance) => PCBFootprintInstance,
     footprints: PCBFootprintInstance[],
