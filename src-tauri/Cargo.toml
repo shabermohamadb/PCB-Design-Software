@@ -2,7 +2,7 @@
 name = "floz-eca"
 version = "1.0.0"
 description = "FloZ ECA — Electronic Circuit Architect"
-authors = ["FloZ Engineering Team"]
+authors = ["Shaber Mohamad B (FLOZ Tech)", "FloZ Engineering Team"]
 edition = "2021"
 
 [build-dependencies]

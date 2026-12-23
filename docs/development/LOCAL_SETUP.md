@@ -1,8 +1,8 @@
 # QUICK START
 
 ```bash
-git clone https://github.com/nrnnaveen/PCP-Design-Software.git
-cd PCP-Design-Software
+git clone https://github.com/shabermohamadb/PCB-Design-Software.git
+cd PCB-Design-Software
 npm run setup
 npm run dev
 ```
@@ -38,8 +38,8 @@ Before starting, ensure you have the following installed on your system:
 Clone the project repository to your local machine using Git:
 
 ```bash
-git clone https://github.com/nrnnaveen/PCP-Design-Software.git
-cd PCP-Design-Software
+git clone https://github.com/shabermohamadb/PCB-Design-Software.git
+cd PCB-Design-Software
 ```
 
 *(Or navigate into your extracted project directory if downloaded as a ZIP file).*
@@ -213,8 +213,8 @@ Open the preview URL printed in the terminal (usually `http://localhost:4173`).
 2. Open **PowerShell**, **Windows Terminal**, or **Command Prompt**.
 3. Run:
    ```powershell
-   git clone https://github.com/nrnnaveen/PCP-Design-Software.git
-   cd PCP-Design-Software
+   git clone https://github.com/shabermohamadb/PCB-Design-Software.git
+   cd PCB-Design-Software
    npm run setup
    npm run dev
    ```
@@ -234,8 +234,8 @@ Open the preview URL printed in the terminal (usually `http://localhost:4173`).
    ```
 2. Clone and start:
    ```bash
-   git clone https://github.com/nrnnaveen/PCP-Design-Software.git
-   cd PCP-Design-Software
+   git clone https://github.com/shabermohamadb/PCB-Design-Software.git
+   cd PCB-Design-Software
    npm run setup
    npm run dev
    ```
@@ -247,8 +247,8 @@ Open the preview URL printed in the terminal (usually `http://localhost:4173`).
    ```
 2. Clone and start:
    ```bash
-   git clone https://github.com/nrnnaveen/PCP-Design-Software.git
-   cd PCP-Design-Software
+   git clone https://github.com/shabermohamadb/PCB-Design-Software.git
+   cd PCB-Design-Software
    npm run setup
    npm run dev
    ```

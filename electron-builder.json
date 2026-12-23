@@ -1,7 +1,7 @@
 {
   "appId": "com.floz.pcbeditor",
   "productName": "FloZ AI PCB Editor",
-  "copyright": "Copyright © 2026 FloZ EDA",
+  "copyright": "Copyright © 2026 Shaber Mohamad B / FLOZ Tech",
   "directories": {
     "output": "release",
     "buildResources": "assets"

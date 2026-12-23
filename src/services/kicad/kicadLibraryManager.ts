@@ -123,7 +123,6 @@ export class KiCadLibraryManager {
         const possibleRoots = [
           path.resolve(process.cwd(), 'Kicad/kicad-footprints-master'),
           path.resolve(process.cwd(), '../Kicad/kicad-footprints-master'),
-          '/home/shaber/.gemini/antigravity/scratch/PCP-Design-Software/Kicad/kicad-footprints-master',
         ];
 
             for (const root of possibleRoots) {

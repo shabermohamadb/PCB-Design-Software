@@ -39,7 +39,7 @@ export const siteConfig: SiteConfig = {
   siteDescription:
     'FloZ ECA is an AI-integrated electronic design automation platform built to make PCB design more accessible, practical, and less intimidating.',
   version: '1.0.0',
-  author: 'FloZ AI Hardware Studio',
+  author: 'Shaber Mohamad B — FLOZ Tech',
   companyName: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_COMPANY_NAME) || 'FloZ EDA',
   contactEmail: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CONTACT_EMAIL)
     ? String(import.meta.env.VITE_CONTACT_EMAIL)
@@ -56,7 +56,7 @@ export const siteConfig: SiteConfig = {
   social: {
     github: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GITHUB_URL)
       ? String(import.meta.env.VITE_GITHUB_URL)
-      : 'https://github.com/FloZ-Official',
+      : 'https://github.com/shabermohamadb/PCB-Design-Software',
     linkedin: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_LINKEDIN_URL)
       ? String(import.meta.env.VITE_LINKEDIN_URL)
       : 'https://www.linkedin.com/company/flozhub/',

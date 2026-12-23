@@ -2,8 +2,16 @@
   "name": "floz-eca",
   "private": true,
   "version": "1.0.0",
-  "description": "FloZ ECA — Electronic Circuit Architect",
-  "author": "FloZ EDA Engineering Team",
+  "description": "FloZ ECA — Electronic Circuit Architect (PCB Design Software)",
+  "author": "Shaber Mohamad B <FLOZ Tech>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shabermohamadb/PCB-Design-Software.git"
+  },
+  "homepage": "https://github.com/shabermohamadb/PCB-Design-Software#readme",
+  "bugs": {
+    "url": "https://github.com/shabermohamadb/PCB-Design-Software/issues"
+  },
   "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {
