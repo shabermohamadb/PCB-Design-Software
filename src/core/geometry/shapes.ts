@@ -134,6 +134,21 @@ export function shapeToPolygonDistance(shape: CopperShape, polygon: Point2D[]): 
   return shapeToOutlineDistance(shape, polygon);
 }
 
+/** True when a shape overlaps a filled polygon or comes within `tolerance` of it. Same answer as the
+ * distance would give, but only looks at the polygon edges next to the shape. */
+export function shapeTouchesPolygon(shape: CopperShape, polygon: Point2D[], tolerance = 0): boolean {
+  const box = shapeBounds(shape, tolerance);
+  const edges = coreEdges(shape.core);
+  const reach = shape.radius + tolerance;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const c = polygon[j];
+    const d = polygon[i];
+    if ((c.x < box.minX && d.x < box.minX) || (c.x > box.maxX && d.x > box.maxX) || (c.y < box.minY && d.y < box.minY) || (c.y > box.maxY && d.y > box.maxY)) continue;
+    for (const [a, b] of edges) if (segmentToSegmentDistance(a, b, c, d) <= reach) return true;
+  }
+  return pointInPolygon(shape.core[0], polygon) || (shape.core.length >= 3 && pointInPolygon(polygon[0], shape.core));
+}
+
 /** Distance from a shape to the boundary line of a polygon, whichever side the shape is on */
 export function shapeToOutlineDistance(shape: CopperShape, polygon: Point2D[]): number {
   let best = Infinity;

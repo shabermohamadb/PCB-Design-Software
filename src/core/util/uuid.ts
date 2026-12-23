@@ -1,4 +1,4 @@
-/** FLOZ ECA - Repeatable UUIDs, so that exporting the same design twice gives the same file */
+/** FLOZ ECA - Identifiers. Repeatable UUIDs make exporting the same design twice give the same file. */
 
 /** 32-bit FNV-1a with a final mix */
 function hash(text: string, seed: number): number {
@@ -12,4 +12,12 @@ function hash(text: string, seed: number): number {
 export function stableUuid(text: string): string {
   const hex = [1, 2, 3, 4].map((seed) => hash(text, seed * 0x9e3779b9).toString(16).padStart(8, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((parseInt(hex[16], 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20)}`;
+}
+
+let lastId = 0;
+
+/** Short id for a new item, unique also when many are made in the same moment */
+export function newId(prefix: string): string {
+  lastId = Math.max(lastId + 1, Date.now());
+  return `${prefix}_${lastId.toString(36)}${Math.floor(Math.random() * 1296).toString(36).padStart(2, '0')}`;
 }

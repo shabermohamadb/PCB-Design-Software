@@ -4,6 +4,7 @@
  */
 
 import { SymbolDefinition } from '@core/types';
+import { CONNECTOR_SYMBOLS } from './connectorSymbols';
 
 export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
   // --- PASSIVES ---
@@ -857,5 +858,6 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
       },
     ],
   },
+  ...CONNECTOR_SYMBOLS,
 ];
 

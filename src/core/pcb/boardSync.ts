@@ -103,7 +103,7 @@ export function syncBoard(project: ApexProject): BoardSyncResult {
   const partByRef = new Map(parts.map((p) => [p.reference, p]));
   const existingByRef = new Map<string, PCBFootprintInstance>();
   project.pcb.footprints.forEach((fp) => {
-    if (!existingByRef.has(fp.reference)) existingByRef.set(fp.reference, fp);
+    if (!fp.boardOnly && !existingByRef.has(fp.reference)) existingByRef.set(fp.reference, fp);
   });
 
   const solved = NetConnectivitySolver.solveProject(project.schematic);
@@ -124,6 +124,10 @@ export function syncBoard(project: ApexProject): BoardSyncResult {
   project.pcb.footprints.forEach((fp) => {
     const part = partByRef.get(fp.reference);
     if (part && existingByRef.get(fp.reference) === fp) return;
+    if (fp.boardOnly) {
+      footprints.push(fp);
+      return;
+    }
     changes.push({
       type: 'REMOVE_FOOTPRINT',
       reference: fp.reference,

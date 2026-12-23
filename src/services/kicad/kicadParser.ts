@@ -190,7 +190,7 @@ function mapPadShape(shapeStr: string): PadShape {
 
 const KICAD_LAYER_NAMES: Record<string, PCBLayerId> = {
   'f.cu': 'F.Cu', top: 'F.Cu', 'b.cu': 'B.Cu', bottom: 'B.Cu',
-  'in1.cu': 'In1.Cu', 'in2.cu': 'In2.Cu', 'in3.cu': 'In3.Cu', 'in4.cu': 'In4.Cu',
+  'in1.cu': 'In1.Cu', 'in2.cu': 'In2.Cu', 'in3.cu': 'In3.Cu', 'in4.cu': 'In4.Cu', 'in5.cu': 'In5.Cu', 'in6.cu': 'In6.Cu',
   'f.silks': 'F.Silkscreen', 'f.silkscreen': 'F.Silkscreen', 'f.silk': 'F.Silkscreen',
   'b.silks': 'B.Silkscreen', 'b.silkscreen': 'B.Silkscreen', 'b.silk': 'B.Silkscreen',
   'f.mask': 'F.Mask', 'b.mask': 'B.Mask', 'f.paste': 'F.Paste', 'b.paste': 'B.Paste',

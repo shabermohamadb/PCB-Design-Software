@@ -8,7 +8,7 @@
 
 import { PCBData, PCBZone, Point2D } from '../types';
 import { CopperItem, collectCopperItems, normalizeNet } from './boardItems';
-import { SpatialGrid, boundsOverlap, shapeDistance, shapeToPolygonDistance } from '../geometry/shapes';
+import { SpatialGrid, boundsOverlap, pointInPolygon, shapeDistance, shapeTouchesPolygon } from '../geometry/shapes';
 
 /** Copper closer than this is treated as touching. Below any fabrication tolerance. */
 export const TOUCH_TOLERANCE = 1e-4;
@@ -98,7 +98,7 @@ export class CopperConnectivity {
       for (const i of grid.query(island.bounds, TOUCH_TOLERANCE)) {
         const item = items[i];
         if (item.netName !== island.netName || !item.layers.includes(island.zone.layer)) continue;
-        if (shapeToPolygonDistance(item.shape, island.polygon) <= TOUCH_TOLERANCE) set.union(i, items.length + k);
+        if (set.find(i) !== set.find(items.length + k) && shapeTouchesPolygon(item.shape, island.polygon, TOUCH_TOLERANCE)) set.union(i, items.length + k);
       }
       // Overlapping zones of the same net on the same layer are one conductor
       for (let m = 0; m < k; m++) {
@@ -132,7 +132,7 @@ export class CopperConnectivity {
 function shapesTouch(a: Point2D[], b: Point2D[]): boolean {
   for (let i = 0; i < a.length; i++) {
     const seg = { core: [a[i], a[(i + 1) % a.length]], radius: 0 };
-    if (shapeToPolygonDistance(seg, b) <= TOUCH_TOLERANCE) return true;
+    if (shapeTouchesPolygon(seg, b, TOUCH_TOLERANCE)) return true;
   }
-  return shapeToPolygonDistance({ core: [b[0]], radius: 0 }, a) <= TOUCH_TOLERANCE;
+  return pointInPolygon(b[0], a);
 }

@@ -233,6 +233,8 @@ export type PCBLayerId =
   | 'In2.Cu'
   | 'In3.Cu'
   | 'In4.Cu'
+  | 'In5.Cu'
+  | 'In6.Cu'
   | 'B.Cu'
   | 'F.Silkscreen'
   | 'B.Silkscreen'
@@ -350,6 +352,8 @@ export interface PCBFootprintInstance {
   y: number;
   rotation: number; // in degrees 0, 45, 90, 180, etc.
   locked?: boolean;
+  /** Belongs to the board alone, such as a mounting hole; synchronizing with the schematic keeps it */
+  boardOnly?: boolean;
   pads: PCBPad[];
   shapes: FootprintGraphicShape[];
   courtyard: BoundingBox2D;

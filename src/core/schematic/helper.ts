@@ -364,9 +364,9 @@ export class SchematicHelper {
    */
   public static getNextReference(
     prefix: string,
-    existingSymbols: SchematicSymbolInstance[]
+    existingSymbols: Pick<SchematicSymbolInstance, 'reference'>[]
   ): string {
-    const cleanPrefix = (prefix || 'U').replace(/[^a-zA-Z]/g, '') || 'U';
+    const cleanPrefix = /^#?[a-zA-Z]+/.exec(prefix || '')?.[0] || 'U';
     const usedNumbers = new Set<number>();
 
     const regex = new RegExp(`^${cleanPrefix}(\\d+)$`);

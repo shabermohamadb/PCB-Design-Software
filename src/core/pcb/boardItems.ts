@@ -95,7 +95,7 @@ export function padWorldShape(fp: Placement, pad: PCBPad, grow = 0): CopperShape
 // Layers
 // ---------------------------------------------------------------------------
 
-const ALL_COPPER: PCBLayerId[] = ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'B.Cu'];
+const ALL_COPPER: PCBLayerId[] = ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'In5.Cu', 'In6.Cu', 'B.Cu'];
 
 /** Copper layers of this board from top to bottom, as defined by its stackup */
 export function boardCopperLayers(pcb: Pick<PCBData, 'stackup'>): PCBLayerId[] {

@@ -17,7 +17,7 @@ import {
   requiredClearance,
   CopperItem,
 } from './boardItems';
-import { boundsOverlap, circleShape, pointInPolygon, shapeToPolygon, shapeToPolygonDistance } from '../geometry/shapes';
+import { boundsOverlap, circleShape, pointInPolygon, shapeToPolygon, shapeTouchesPolygon } from '../geometry/shapes';
 import { PolygonSet, fracturePolygon } from '../geometry/polygonOps';
 import { TOUCH_TOLERANCE, polygonBounds } from './copperConnectivity';
 
@@ -126,7 +126,7 @@ export class ZoneEngine {
 
     // 4. Thermal spokes, only where they land on the fill and keep every clearance
     const spokes: ThermalSpoke[] = [];
-    const spokePolys: Point2D[][] = [];
+    const candidates: Array<{ quad: Point2D[]; spoke: ThermalSpoke; area: number }> = [];
     const solid = fill.polygons();
     const inFill = (p: Point2D) => solid.some((s) => pointInPolygon(p, s.outer) && !s.holes.some((h) => pointInPolygon(p, h)));
     thermalPads.forEach((item) => {
@@ -150,11 +150,15 @@ export class ZoneEngine {
           { x: end.x - nx, y: end.y - ny },
           { x: item.anchor.x - nx, y: item.anchor.y - ny },
         ];
-        const poly = PolygonSet.of([quad]);
-        if (poly.intersect(allowed).area() < length * width * 0.999) continue;
-        spokePolys.push(quad);
-        spokes.push({ x1: item.anchor.x, y1: item.anchor.y, x2: end.x, y2: end.y, width });
+        candidates.push({ quad, spoke: { x1: item.anchor.x, y1: item.anchor.y, x2: end.x, y2: end.y, width }, area: length * width });
       }
+    });
+    const spokePolys: Point2D[][] = [];
+    const forbidden = PolygonSet.of(candidates.map((c) => c.quad)).subtract(allowed);
+    candidates.forEach(({ quad, spoke, area }) => {
+      if (!forbidden.isEmpty && PolygonSet.of([quad]).intersect(forbidden).area() > area * 0.001) return;
+      spokePolys.push(quad);
+      spokes.push(spoke);
     });
     if (spokePolys.length > 0) fill = fill.union(PolygonSet.of(spokePolys));
 
@@ -164,7 +168,7 @@ export class ZoneEngine {
       islands = islands.filter(({ outline }) => {
         const bounds = polygonBounds(outline);
         return sameNet.some(
-          (item) => boundsOverlap(item.bounds, bounds, TOUCH_TOLERANCE) && shapeToPolygonDistance(item.shape, outline) <= TOUCH_TOLERANCE
+          (item) => boundsOverlap(item.bounds, bounds, TOUCH_TOLERANCE) && shapeTouchesPolygon(item.shape, outline, TOUCH_TOLERANCE)
         );
       });
     }
