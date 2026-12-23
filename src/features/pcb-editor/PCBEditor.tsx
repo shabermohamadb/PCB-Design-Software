@@ -1090,7 +1090,8 @@ export const PCBEditor: React.FC<Props> = ({
         </div>
       )}
 
-      <BoardSetupModal project={project} isOpen={showBoardSetup} onClose={() => setShowBoardSetup(false)} onSave={onUpdateProject} />
+      {/* Opened anew every time, so that it starts from the project as it is now */}
+      {showBoardSetup && <BoardSetupModal project={project} onClose={() => setShowBoardSetup(false)} onSave={onUpdateProject} />}
     </div>
   );
 };

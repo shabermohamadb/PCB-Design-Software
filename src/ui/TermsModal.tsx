@@ -3,9 +3,10 @@
  * Software licensing, engineering warranty disclaimer, and intellectual property terms.
  */
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { X, AlertTriangle, Scale } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
+import { Dialog } from './Dialog';
 
 interface Props {
   isOpen: boolean;
@@ -13,25 +14,10 @@ interface Props {
 }
 
 export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="terms-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop p-4 select-none"
-    >
+    <Dialog labelledBy="terms-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[680px] max-w-full max-h-[85vh] rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between shrink-0">
@@ -258,6 +244,6 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

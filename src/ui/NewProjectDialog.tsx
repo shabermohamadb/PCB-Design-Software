@@ -2,12 +2,13 @@
  * FLOZ ECA - New project: name, number of layers and a starting point
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { ApexProject } from '../core/types';
 import { ProjectMigrationAdapter } from '../core/migrationAdapter';
 import { createBlankProject, createDemoProject } from '../examples/demoProject';
 import { kicadTemplateRegistry } from '../services/kicad/kicadTemplateRegistry';
+import { Dialog } from './Dialog';
 
 interface Props {
   author: string;
@@ -37,17 +38,11 @@ export const NewProjectDialog: React.FC<Props> = ({ author, onCreate, onClose })
   const templates = kicadTemplateRegistry.getAllTemplates();
   const template = templates.find((t) => t.id === start);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const field =
     'w-full bg-cad-inputBg border border-cad-inputBorder rounded-md px-3 py-1.5 text-xs text-cad-inputText focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors';
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="new-project-title" className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop p-4">
+    <Dialog labelledBy="new-project-title" onClose={onClose}>
       <div className="bg-cad-panel border border-cad-border w-full max-w-sm rounded-lg shadow-xl p-5 space-y-4 text-cad-text">
         <div className="border-b border-cad-border pb-2 flex items-start justify-between">
           <div>
@@ -116,6 +111,6 @@ export const NewProjectDialog: React.FC<Props> = ({ author, onCreate, onClose })
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 };

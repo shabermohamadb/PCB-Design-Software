@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { ProjectSession } from '../core/models/projectSession';
 import { createBlankProject } from '../examples/demoProject';
+import { libraryRegistry } from '../services/libraries/libraryRegistry';
 import { Autosave } from '../services/storage/autosave';
 import { projectStore } from '../services/storage/projectStore';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -19,6 +20,11 @@ interface Loaded {
 
 async function load(): Promise<Loaded> {
   const notices = await projectStore.importLegacy();
+  try {
+    await libraryRegistry.load();
+  } catch (err) {
+    notices.push(`Your imported libraries could not be read: ${err instanceof Error ? err.message : String(err)}`);
+  }
   let last = null;
   try {
     last = await projectStore.loadLast();

@@ -55,9 +55,11 @@ export const TextField: React.FC<TextProps> = ({ label, value, onCommit, check, 
   };
   return (
     <div>
-      <label htmlFor={id} className="text-[10px] text-cad-textMuted block mb-0.5">
-        {label}
-      </label>
+      {label && (
+        <label htmlFor={id} className="text-[10px] text-cad-textMuted block mb-0.5">
+          {label}
+        </label>
+      )}
       <input
         id={id}
         value={text}
@@ -69,6 +71,8 @@ export const TextField: React.FC<TextProps> = ({ label, value, onCommit, check, 
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
           if (e.key === 'Escape') {
+            // The first Escape takes the change back, the next one closes the dialog
+            if (text !== value) e.preventDefault();
             setText(value);
             setError(null);
           }

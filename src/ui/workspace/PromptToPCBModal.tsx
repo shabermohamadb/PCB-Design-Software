@@ -6,6 +6,7 @@
 
 import React, { useState } from 'react';
 import { AlertTriangle, Sparkles, X } from 'lucide-react';
+import { Dialog } from '../Dialog';
 
 interface Props {
   /** Adds the circuit and returns a message for the user. Throws when nothing fits the description. */
@@ -34,13 +35,7 @@ export const PromptToPCBModal: React.FC<Props> = ({ onGenerate, onClose }) => {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="prompt-title"
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop p-4 animate-in fade-in duration-150"
-    >
+    <Dialog labelledBy="prompt-title" onClose={onClose}>
       <div className="bg-cad-panel border border-cad-border w-full max-w-lg rounded-xl shadow-2xl p-5 space-y-4 animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between border-b border-cad-border pb-3">
           <div className="flex items-center gap-2">
@@ -110,6 +105,6 @@ export const PromptToPCBModal: React.FC<Props> = ({ onGenerate, onClose }) => {
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 };

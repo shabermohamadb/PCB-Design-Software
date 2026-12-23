@@ -3,7 +3,7 @@
  * Displays real-time health checks across 8 design pillars.
  */
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ApexProject } from '@core/types';
 import { ProjectHealthEvaluator } from '../../validation/projectHealth';
 import { AutoFixEngine } from '../../validation/autoFixEngine';
@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   project: ApexProject;
@@ -30,23 +31,24 @@ export const ProjectHealthModal: React.FC<Props> = ({
   onClose,
   onUpdateProject,
 }) => {
+  const health = useMemo(() => ProjectHealthEvaluator.evaluate(project), [project]);
+  const [outcome, setOutcome] = useState<string[] | null>(null);
+  const [working, setWorking] = useState(false);
   if (!isOpen) return null;
 
-  const health = ProjectHealthEvaluator.evaluate(project);
-
   const handleAutoFix = () => {
-    onUpdateProject((prev) => {
-      return AutoFixEngine.autoFixProject(prev).updatedProject;
-    }, 'Auto-Fix Diagnostics');
+    setWorking(true);
+    // Lets the button show that work is going on, because routing can take a few seconds
+    setTimeout(() => {
+      const result = AutoFixEngine.autoFixProject(project);
+      if (result.fixedCount > 0) onUpdateProject(() => result.updatedProject, 'Auto-Fix Diagnostics');
+      setOutcome(result.appliedFixes.length > 0 ? result.appliedFixes : ['Nothing could be fixed automatically. The checks below say what is left.']);
+      setWorking(false);
+    }, 30);
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="health-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 bg-theme-modalBackdrop flex items-center justify-center z-50 p-4 select-none"
-    >
+    <Dialog labelledBy="health-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-full max-w-2xl rounded-sm shadow-xl overflow-hidden flex flex-col max-h-[85vh] text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 px-3.5 bg-cad-header border-b border-cad-border flex items-center justify-between">
@@ -98,13 +100,13 @@ export const ProjectHealthModal: React.FC<Props> = ({
               <div>
                 <div className="font-semibold text-xs text-cad-textHeading">
                   {health.readyForExport
-                    ? 'Project is Clean & Ready for Fabrication'
+                    ? 'Ready to export'
                     : `${health.criticalIssuesCount} Critical Issue(s), ${health.warningsCount} Warning(s) Detected`}
                 </div>
                 <div className="text-[11px] text-cad-textMuted">
                   {health.readyForExport
-                    ? 'All 8 design pillars passed electrical, layout, and manufacturing validation.'
-                    : 'Resolve issues or run Auto-Fix to achieve production-ready state.'}
+                    ? 'ERC and DRC found no errors, every connection is routed, and the board matches the schematic.'
+                    : 'Auto-Fix assigns missing footprints, routes open connections and refills copper zones.'}
                 </div>
               </div>
             </div>
@@ -112,13 +114,22 @@ export const ProjectHealthModal: React.FC<Props> = ({
             {!health.readyForExport && (
               <button
                 onClick={handleAutoFix}
+                disabled={working}
                 className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xs text-xs flex items-center gap-1.5 shadow-xs transition-colors duration-fast shrink-0 focus-visible:outline-none"
               >
                 <Wrench size={12} />
-                <span>Auto-Fix</span>
+                <span>{working ? 'Working…' : 'Auto-Fix'}</span>
               </button>
             )}
           </div>
+
+          {outcome && (
+            <ul className="p-2.5 bg-cad-subpanel border border-cad-border rounded-xs space-y-0.5 max-h-32 overflow-y-auto" role="status">
+              {outcome.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
 
           {/* 8 Health Pillars Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -145,7 +156,7 @@ export const ProjectHealthModal: React.FC<Props> = ({
                       {check.status}
                     </span>
                   </div>
-                  <p className="text-[11px] text-cad-textMuted truncate mt-0.5">{check.details}</p>
+                  <p className="text-[11px] text-cad-textMuted mt-0.5">{check.details}</p>
                 </div>
               </div>
             ))}
@@ -162,6 +173,6 @@ export const ProjectHealthModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

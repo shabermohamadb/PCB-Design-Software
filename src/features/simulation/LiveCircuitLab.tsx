@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   project: ApexProject;
@@ -234,12 +235,7 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="circuit-lab-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-4"
-    >
+    <Dialog labelledBy="circuit-lab-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[940px] max-w-full h-[620px] max-h-full rounded-sm shadow-xl overflow-hidden flex flex-col text-cad-text font-sans animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
@@ -460,6 +456,6 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

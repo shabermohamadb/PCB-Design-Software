@@ -10,6 +10,7 @@ import { AlertTriangle, Box, Compass, Eye, EyeOff, Layers, RotateCcw } from 'luc
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { MASK_COLORS } from '@core/pcb/boardColors';
 import { PCBData } from '@core/types';
 import { AppThemeId, getCanvasColors } from '../../theme/themeManager';
 import { BoardGeometry, buildBoardGeometry, disposeBoardGeometry } from './boardGeometry';
@@ -24,14 +25,6 @@ interface Props {
 type Toggle = 'components' | 'silkscreen' | 'mask' | 'copper' | 'xray';
 type ViewName = 'fit' | 'top' | 'bottom';
 
-const MASK_COLORS = [
-  { name: 'Green', color: '#15803d' },
-  { name: 'Black', color: '#18181b' },
-  { name: 'Blue', color: '#1d4ed8' },
-  { name: 'Red', color: '#b91c1c' },
-  { name: 'Purple', color: '#6b21a8' },
-  { name: 'White', color: '#e2e8f0' },
-];
 const LAMINATE = '#6f6941';
 const FLEX = '#c2791b';
 const FINISH = '#d9a441';

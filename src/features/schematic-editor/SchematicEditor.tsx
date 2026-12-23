@@ -71,6 +71,13 @@ import { SymbolLibrarySidebar } from './SymbolLibrarySidebar';
 
 export type EditorTool = 'select' | 'pan' | 'wire' | 'bus' | 'bus_entry' | 'no_connect' | 'junction' | 'label' | 'power' | 'text' | 'place_symbol';
 
+export interface PlacingSymbol {
+  symbol: SymbolDefinition;
+  unit?: number;
+  /** Go on until every unit of the part is placed */
+  allUnits?: boolean;
+}
+
 interface Props {
   project: ApexProject;
   onUpdateProject: (updater: (prev: ApexProject) => ApexProject, actionName?: string) => void;
@@ -80,8 +87,8 @@ interface Props {
   onSelect: (items: SelectedItem[]) => void;
   focus: FocusRequest | null;
   /** Symbol that follows the cursor until it is placed */
-  placing: { symbol: SymbolDefinition; unit?: number } | null;
-  onPlaceSymbol: (placing: { symbol: SymbolDefinition; unit?: number } | null) => void;
+  placing: PlacingSymbol | null;
+  onPlaceSymbol: (placing: PlacingSymbol | null) => void;
   onOpenSymbolChooser: () => void;
   notify: (text: string, kind?: 'info' | 'error') => void;
   theme: AppThemeId;
@@ -407,6 +414,9 @@ export const SchematicEditor: React.FC<Props> = ({
     const created = createSymbol(symbol, at, allSymbols(project), { ...turn, unit });
     edit((s) => ({ ...s, symbols: [...s.symbols, created] }), `Place ${created.reference}`);
     onSelect([{ kind: 'symbol', id: created.id }]);
+    const placed = new Set([created, ...allSymbols(project)].filter((s) => s.reference === created.reference).map((s) => s.unit));
+    const unitsLeft = placing?.allUnits && (symbol.units ?? []).some((u) => u.unit > 0 && !placed.has(u.unit));
+    if (unitsLeft) return;
     if (!keep) onPlaceSymbol(null);
     else if (unit !== undefined) onPlaceSymbol({ symbol });
   };

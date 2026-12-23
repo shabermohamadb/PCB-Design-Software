@@ -35,6 +35,7 @@ import {
   DiscordIcon,
   InstagramIcon,
 } from '../components/common/SocialIcons';
+import { Dialog } from './Dialog';
 
 export type AboutTabId =
   | 'about-eca'
@@ -68,16 +69,6 @@ export const AboutModal: React.FC<Props> = ({
     }
   }, [initialTab, isOpen]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const TABS = [
@@ -103,12 +94,7 @@ export const AboutModal: React.FC<Props> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="about-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3 sm:p-4"
-    >
+    <Dialog labelledBy="about-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[860px] max-w-full h-[85vh] max-h-[700px] rounded-lg shadow-2xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="h-12 bg-cad-header border-b border-cad-border px-4 flex items-center justify-between shrink-0">
@@ -817,6 +803,6 @@ export const AboutModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

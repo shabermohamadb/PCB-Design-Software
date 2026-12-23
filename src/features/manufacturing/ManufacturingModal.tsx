@@ -7,6 +7,7 @@ import { GerberGenerator } from './gerberGenerator';
 import { buildFabricationZip, packageName } from './fabricationPackage';
 import { ManufacturingReportGenerator } from './manufacturingReport';
 import { Download, Package, X, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   project: ApexProject;
@@ -39,12 +40,7 @@ export const ManufacturingModal: React.FC<Props> = ({ project, isOpen, onClose }
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="mfg-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3"
-    >
+    <Dialog labelledBy="mfg-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[580px] max-w-full rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between">
@@ -132,6 +128,6 @@ export const ManufacturingModal: React.FC<Props> = ({ project, isOpen, onClose }
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

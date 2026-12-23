@@ -15,6 +15,7 @@ import {
   EyeOff,
   X,
 } from 'lucide-react';
+import { Dialog } from '../ui/Dialog';
 
 interface Props {
   isOpen?: boolean;
@@ -57,12 +58,7 @@ export const AISettingsModal: React.FC<Props> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="ai-settings-title"
-      aria-modal="true"
-      className="fixed inset-0 bg-theme-modalBackdrop z-50 flex items-center justify-center p-4 select-none"
-    >
+    <Dialog labelledBy="ai-settings-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border rounded-sm shadow-xl w-full max-w-lg overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 text-cad-text">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between">
@@ -280,6 +276,6 @@ export const AISettingsModal: React.FC<Props> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

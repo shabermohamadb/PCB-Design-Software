@@ -57,6 +57,7 @@ import { AuthService, User } from '../core/auth';
 import { CloudProjectService } from '../core/cloudProjects';
 import { CommandId, commandDefinition, commandForKey } from '../core/commands';
 import { eventBus } from '../core/eventBus';
+import { readableInk } from '../core/pcb/boardColors';
 import { ProjectSession } from '../core/models/projectSession';
 import { FocusRequest, isBoardItem, SelectedItem } from '../core/selection';
 import { SEOEngine } from '../core/seo';
@@ -73,7 +74,7 @@ import { BOMGenerator, PickAndPlaceGenerator } from '../features/manufacturing/b
 import { packageName } from '../features/manufacturing/fabricationPackage';
 import { ManufacturingModal } from '../features/manufacturing/ManufacturingModal';
 import { PCBEditor } from '../features/pcb-editor/PCBEditor';
-import { SchematicEditor } from '../features/schematic-editor/SchematicEditor';
+import { PlacingSymbol, SchematicEditor } from '../features/schematic-editor/SchematicEditor';
 import { LiveCircuitLab } from '../features/simulation/LiveCircuitLab';
 import { SimulationPanel } from '../features/simulation/SimulationPanel';
 import { Dashboard } from '../pages/Dashboard';
@@ -81,7 +82,7 @@ import { Landing } from '../pages/Landing';
 import { Login } from '../pages/auth/Login';
 import { FloZProjectFile, platform } from '../platform';
 import { AssetResolver } from '../services/libraries/assetResolver';
-import { ImportAnalysisSummary, LibraryImportAnalyzer } from '../services/libraries/importAnalyzer';
+import { describeImport, ImportAnalysisSummary, LibraryImportAnalyzer } from '../services/libraries/importAnalyzer';
 import { Autosave } from '../services/storage/autosave';
 import { projectStore } from '../services/storage/projectStore';
 import { PROJECT_FILE_EXTENSIONS } from '../core/projectFiles';
@@ -181,7 +182,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
 
   const [selection, setSelection] = useState<SelectedItem[]>([]);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
-  const [placing, setPlacing] = useState<{ symbol: SymbolDefinition; unit?: number } | null>(null);
+  const [placing, setPlacing] = useState<PlacingSymbol | null>(null);
   const [activeLayer, setActiveLayer] = useState<PCBLayerId>('F.Cu');
 
   // ----- Messages -----
@@ -211,13 +212,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
 
   const changeMaskColor = useCallback(
     (solderMaskColor: string) =>
-      updateProject((p) => {
-        // White ink cannot be seen on white mask, so such a board is printed in black
-        const pale = solderMaskColor === '#e2e8f0';
-        const ink = p.pcb.silkscreenColor ?? '#ffffff';
-        const silkscreenColor = pale && ink === '#ffffff' ? '#18181b' : !pale && ink === '#18181b' ? '#ffffff' : ink;
-        return { ...p, pcb: { ...p.pcb, solderMaskColor, silkscreenColor } };
-      }, 'Change solder mask colour'),
+      updateProject((p) => ({ ...p, pcb: { ...p.pcb, solderMaskColor, silkscreenColor: readableInk(solderMaskColor, p.pcb.silkscreenColor) } }), 'Change solder mask colour'),
     [updateProject]
   );
 
@@ -756,7 +751,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
           onClose={close}
           onSelectSymbol={(symbol, unitIndex) => {
             close();
-            setPlacing({ symbol, unit: unitIndex === undefined ? undefined : symbol.units?.[unitIndex]?.unit });
+            setPlacing({ symbol, unit: typeof unitIndex === 'number' ? symbol.units?.[unitIndex]?.unit : undefined, allUnits: unitIndex === 'all' });
           }}
         />
       )}
@@ -765,7 +760,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
       {dialog === 'health' && <ProjectHealthModal isOpen onClose={close} project={project} onUpdateProject={updateProject} onNavigateTab={openTab} />}
       {dialog === 'assets' && <MissingAssetsModal isOpen onClose={close} project={project} onUpdateProject={updateProject} />}
       {importAnalysis && (
-        <ImportPreviewModal analysis={importAnalysis} isOpen onClose={() => setImportAnalysis(null)} onImportComplete={(s) => notify(`Imported ${s.importedCount} items`)} />
+        <ImportPreviewModal analysis={importAnalysis} isOpen onClose={() => setImportAnalysis(null)} onImportComplete={(result) => notify(describeImport(result), result.storageError ? 'error' : undefined)} />
       )}
       <div className="fixed bottom-8 right-5 z-[60] flex flex-col items-end gap-1.5 pointer-events-none" aria-live="polite">
         {toasts.map((t) => (

@@ -3,7 +3,7 @@
  * Everything is drawn in mm; the caller's zoom and pan are set on the context.
  */
 
-import { ApexProject, Point2D, SchematicPin, SchematicSheet, SchematicSymbolInstance, SymbolGraphicShape } from '@core/types';
+import { ApexProject, Point2D, SchematicPin, SchematicSheet, SchematicSymbolInstance, SymbolDefinition, SymbolGraphicShape } from '@core/types';
 import { APP_NAME } from '@core/appInfo';
 import { SelectedItem } from '@core/selection';
 import { NetConnectivitySolver } from '@core/schematic/connectivity';
@@ -24,9 +24,12 @@ export const FRAME = { minX: 10, minY: 10, maxX: 287, maxY: 200 };
 /** Graphics of the unit a symbol shows, including those shared by all its units */
 export function symbolShapes(symbol: Pick<SchematicSymbolInstance, 'symbolDefId' | 'unit'>): SymbolGraphicShape[] {
   const def = libraryRegistry.getSymbolById(symbol.symbolDefId);
-  if (!def) return [];
+  return def ? unitShapes(def, symbol.unit) : [];
+}
+
+export function unitShapes(def: Pick<SymbolDefinition, 'shapes' | 'units'>, unit?: number): SymbolGraphicShape[] {
   const units = def.units ?? [];
-  const own = units.find((u) => u.unit === symbol.unit)?.shapes ?? [];
+  const own = units.find((u) => u.unit === unit)?.shapes ?? [];
   if (own.length === 0) return def.shapes;
   const shared = units.find((u) => u.unit === 0)?.shapes ?? [];
   return [...shared.filter((s) => !own.includes(s)), ...own];
@@ -117,8 +120,8 @@ function drawPinText(ctx: CanvasRenderingContext2D, sym: SchematicSymbolInstance
   else text(ctx, pin.name, base.x - dx * 0.8, base.y, { align: dx > 0 ? 'right' : 'left' });
 }
 
-export function drawSymbol(ctx: CanvasRenderingContext2D, sym: SchematicSymbolInstance, colors: CanvasColors, zoom: number, options: { selected?: boolean; ghost?: boolean } = {}): void {
-  const shapes = symbolShapes(sym);
+export function drawSymbol(ctx: CanvasRenderingContext2D, sym: SchematicSymbolInstance, colors: CanvasColors, zoom: number, options: { selected?: boolean; ghost?: boolean; shapes?: SymbolGraphicShape[] } = {}): void {
+  const shapes = options.shapes ?? symbolShapes(sym);
   const color = options.selected || options.ghost ? colors.selectionBorder : colors.isLight ? '#1e293b' : '#e2e8f0';
   ctx.save();
   if (options.ghost) ctx.globalAlpha = 0.65;
