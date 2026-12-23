@@ -218,8 +218,17 @@ export class ProjectMigrationAdapter {
       designRules.customNetClasses[name] = withDefaults({ ...designRules.defaultNetClass, name, description: '' }, netClass);
     });
 
+    const bounds = (b: unknown) => isObject(b) && ['minX', 'minY', 'maxX', 'maxY'].every((k) => isNumber(b[k]));
+    const named = (i: Raw) => typeof i.id === 'string' && typeof i.name === 'string';
+    const own: Raw = isObject(source.library) ? source.library : {};
+    const library = {
+      symbols: list(own.symbols, 'library symbols', (i) => named(i) && Array.isArray(i.pins) && i.pins.every(isPoint) && Array.isArray(i.shapes) && i.shapes.every(shape)),
+      footprints: list(own.footprints, 'library footprints', (i) => named(i) && Array.isArray(i.pads) && i.pads.every(isPoint) && Array.isArray(i.shapes) && i.shapes.every(shape) && bounds(i.courtyard)),
+    };
+
     const project = {
       ...source,
+      library: library.symbols.length + library.footprints.length > 0 ? library : undefined,
       metadata: { ...metadata, schemaVersion: this.CURRENT_SCHEMA_VERSION },
       schematic: { ...(isObject(source.schematic) ? source.schematic : {}), sheets, activeSheetId },
       pcb,

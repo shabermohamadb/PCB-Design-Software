@@ -5,6 +5,7 @@
  */
 
 import { ApexProject } from '../types';
+import { libraryRegistry } from '../../services/libraries/libraryRegistry';
 import { TransactionManager } from './transaction';
 
 export interface SessionState {
@@ -31,6 +32,7 @@ export class ProjectSession {
   constructor(project: ApexProject, options: { modified?: boolean } = {}) {
     this.savedProject = options.modified ? null : project;
     this.state = { project, modified: options.modified === true };
+    libraryRegistry.useProjectLibrary(project);
   }
 
   public getState = (): SessionState => this.state;
@@ -101,6 +103,7 @@ export class ProjectSession {
     this.history.clear();
     this.pendingBase = null;
     this.savedProject = file.modified ? null : project;
+    libraryRegistry.useProjectLibrary(project);
     this.state = { ...this.state, filePath: file.filePath, fileName: file.fileName };
     this.publish(project);
   };

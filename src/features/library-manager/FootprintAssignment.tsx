@@ -6,6 +6,7 @@
 import React, { useState, useMemo } from 'react';
 import { ApexProject, SchematicSymbolInstance } from '@core/types';
 import { libraryRegistry, ApexFootprintDef } from '@services/libraries/libraryRegistry';
+import { ComponentRegistry } from '@services/libraries/componentRegistry';
 import { kicadLibraryManager } from '@services/kicad/kicadLibraryManager';
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
 import {
@@ -16,6 +17,7 @@ import {
   AlertCircle,
   CheckCircle2,
 } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   project: ApexProject;
@@ -44,25 +46,29 @@ export const FootprintAssignment: React.FC<Props> = ({
     }
   }, [initialSymbolId]);
 
-  const activeSheet =
-    project.schematic.sheets.find((s) => s.id === project.schematic.activeSheetId) ||
-    project.schematic.sheets[0];
-
+  // One entry per part of the whole project: units share a footprint and power symbols have none
   const schematicSymbols = useMemo(() => {
-    if (!activeSheet) return [];
-    return activeSheet.symbols;
-  }, [activeSheet]);
+    const parts = new Map<string, SchematicSymbolInstance>();
+    project.schematic.sheets.forEach((sheet) =>
+      sheet.symbols.forEach((sym) => {
+        if (sym.reference.startsWith('#')) return;
+        const known = parts.get(sym.reference);
+        parts.set(sym.reference, known ? { ...known, footprint: known.footprint || sym.footprint, pins: [...known.pins, ...sym.pins] } : sym);
+      })
+    );
+    return [...parts.values()].sort((a, b) => a.reference.localeCompare(b.reference, undefined, { numeric: true }));
+  }, [project.schematic.sheets]);
 
-  const activeSymbol = schematicSymbols.find((s) => s.id === selectedSymId) || schematicSymbols[0];
+  // The dialog may be opened for a second unit, which the list shows under its first one
+  const wantedReference = project.schematic.sheets.flatMap((s) => s.symbols).find((s) => s.id === selectedSymId)?.reference;
+  const activeSymbol = schematicSymbols.find((s) => s.id === selectedSymId || s.reference === wantedReference) || schematicSymbols[0];
 
   // Auto-select currently assigned footprint for preview
   React.useEffect(() => {
     if (activeSymbol?.footprint) {
       const fp = libraryRegistry.getFootprintById(activeSymbol.footprint);
-      if (fp) {
-        setSelectedFootprint(fp);
-      }
-    }
+      setSelectedFootprint(fp);
+    } else setSelectedFootprint(undefined);
   }, [activeSymbol?.id, activeSymbol?.footprint]);
 
   const categories = useMemo(() => {
@@ -84,41 +90,38 @@ export const FootprintAssignment: React.FC<Props> = ({
   }, [filteredFootprints, displayLimit]);
 
   const handleAssignFootprint = (fpId: string) => {
-    if (!selectedSymId && !activeSymbol) return;
-    const targetSymId = selectedSymId || activeSymbol?.id;
-
-    onUpdateProject((prev) => {
-      return {
+    if (!activeSymbol) return;
+    const { reference } = activeSymbol;
+    onUpdateProject(
+      (prev) => ({
         ...prev,
         schematic: {
           ...prev.schematic,
-          sheets: prev.schematic.sheets.map((sheet) => ({
-            ...sheet,
-            symbols: sheet.symbols.map((sym) =>
-              sym.id === targetSymId ? { ...sym, footprint: fpId } : sym
-            ),
-          })),
+          sheets: prev.schematic.sheets.map((sheet) =>
+            sheet.symbols.some((sym) => sym.reference === reference && sym.footprint !== fpId)
+              ? { ...sheet, symbols: sheet.symbols.map((sym) => (sym.reference === reference ? { ...sym, footprint: fpId } : sym)) }
+              : sheet
+          ),
         },
-      };
-    }, 'Assign Footprint');
+      }),
+      `Assign footprint to ${reference}`
+    );
   };
+
+  // Every pin needs a pad with its number; the count of pads alone says nothing
+  const missingPads = activeSymbol && selectedFootprint ? ComponentRegistry.verifyPinPadCompatibility(activeSymbol.pins, selectedFootprint).missingPads : [];
 
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="footprint-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3"
-    >
+    <Dialog labelledBy="fp-assign-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[1050px] max-w-full h-[660px] max-h-full rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <Layers size={15} className="text-amber-600 dark:text-amber-400" />
             <h2 id="fp-assign-title" className="text-xs sm:text-sm font-semibold text-cad-textHeading flex items-center gap-2">
-              <span>Assign PCB Footprints to Schematic Symbols</span>
+              <span>Assign PCB Footprints to Parts</span>
               <span className="text-[10px] font-mono font-medium px-1.5 py-0.2 bg-amber-500/15 text-amber-600 dark:text-amber-400 rounded-xs border border-amber-500/30">
                 {filteredFootprints.length} Available
               </span>
@@ -138,11 +141,11 @@ export const FootprintAssignment: React.FC<Props> = ({
           {/* Left Pane: Schematic Symbols List */}
           <div className="w-[280px] border-r border-cad-border flex flex-col bg-cad-subpanel">
             <div className="p-2 bg-cad-header border-b border-cad-border text-[11px] font-semibold text-cad-textMuted uppercase font-mono">
-              Schematic Symbols ({schematicSymbols.length})
+              Parts ({schematicSymbols.length})
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
               {schematicSymbols.map((sym) => {
-                const isSelected = sym.id === (selectedSymId || activeSymbol?.id);
+                const isSelected = sym.id === activeSymbol?.id;
                 const hasFp = Boolean(sym.footprint && sym.footprint.trim() !== '');
 
                 return (
@@ -205,23 +208,18 @@ export const FootprintAssignment: React.FC<Props> = ({
                         {selectedFootprint.name}
                       </span>
                       <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium flex items-center gap-1 ${
-                          selectedFootprint.pads.length >= activeSymbol.pins.length
-                            ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                            : 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium flex items-center gap-1 shrink-0 ${
+                          missingPads.length === 0
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
                         }`}
                       >
-                        {selectedFootprint.pads.length >= activeSymbol.pins.length ? (
-                          <>
-                            <CheckCircle2 size={11} />
-                            <span>Pads Match ({selectedFootprint.pads.length} Pads)</span>
-                          </>
-                        ) : (
-                          <>
-                            <AlertCircle size={11} />
-                            <span>Pad Mismatch ({selectedFootprint.pads.length} vs {activeSymbol.pins.length})</span>
-                          </>
-                        )}
+                        {missingPads.length === 0 ? <CheckCircle2 size={11} /> : <AlertCircle size={11} />}
+                        <span>
+                          {missingPads.length === 0
+                            ? 'Every pin has a pad'
+                            : `No pad for pin ${missingPads.slice(0, 4).join(', ')}${missingPads.length > 4 ? ` and ${missingPads.length - 4} more` : ''}`}
+                        </span>
                       </span>
                     </div>
                     <div className="h-40 min-h-[140px]">
@@ -374,6 +372,6 @@ export const FootprintAssignment: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

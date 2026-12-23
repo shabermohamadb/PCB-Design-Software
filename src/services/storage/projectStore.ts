@@ -8,6 +8,7 @@
 import { ApexProject } from '@core/types';
 import { boardCopperLayers } from '@core/pcb/boardItems';
 import { ProjectSerializer } from '@core/models/serialization';
+import { libraryRegistry } from '@services/libraries/libraryRegistry';
 import { ProjectMigrationAdapter } from './migrationAdapter';
 
 export interface ProjectSummary {
@@ -142,7 +143,7 @@ export class ProjectStore {
 
   public async save(record: StoredProject): Promise<void> {
     const backend = await this.connect();
-    await backend.put(record.project.metadata.id, summarize(record.project), record);
+    await backend.put(record.project.metadata.id, summarize(record.project), { ...record, project: libraryRegistry.withProjectLibrary(record.project) });
     if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_PROJECT_KEY, record.project.metadata.id);
   }
 

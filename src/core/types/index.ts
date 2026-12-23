@@ -680,6 +680,11 @@ export interface ProjectSettings {
   autoSaveIntervalSec: number;
 }
 
+export interface ProjectLibrary {
+  symbols: SymbolDefinition[];
+  footprints: FootprintDefinition[];
+}
+
 export interface ApexProject {
   metadata: ProjectMetadata;
   schematic: SchematicData;
@@ -691,4 +696,6 @@ export interface ApexProject {
   simConfig: SimulationConfig;
   mfgConfig: ManufacturingConfig;
   settings: ProjectSettings;
+  /** Imported symbols and footprints the project uses, so that it opens on a device without them */
+  library?: ProjectLibrary;
 }

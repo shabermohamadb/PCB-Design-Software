@@ -6,13 +6,14 @@
 
 import { ApexProject } from '../types';
 import { PROJECT_FILE_EXTENSION } from '../projectFiles';
+import { libraryRegistry } from '../../services/libraries/libraryRegistry';
 import { MigrationReport, ProjectMigrationAdapter } from '../migrationAdapter';
 
 
 export class ProjectSerializer {
   public static serialize(project: ApexProject, pretty = true): string {
     const data: ApexProject = {
-      ...project,
+      ...libraryRegistry.withProjectLibrary(project),
       metadata: { ...project.metadata, schemaVersion: ProjectMigrationAdapter.CURRENT_SCHEMA_VERSION },
     };
     return JSON.stringify(data, null, pretty ? 2 : undefined);

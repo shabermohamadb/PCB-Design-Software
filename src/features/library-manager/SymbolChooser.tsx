@@ -8,11 +8,13 @@ import { libraryRegistry, ApexSymbolDef } from '@services/libraries/libraryRegis
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
 import { SymbolVectorPreview } from '@features/schematic-editor/SymbolVectorPreview';
 import { Search, Cpu, X } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSelectSymbol: (symbol: ApexSymbolDef, unitIndex?: number) => void;
+  /** 'all' places the units of the part one after the other */
+  onSelectSymbol: (symbol: ApexSymbolDef, unitIndex?: number | 'all') => void;
 }
 
 export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol }) => {
@@ -43,12 +45,7 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="symbol-chooser-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3"
-    >
+    <Dialog labelledBy="symbol-chooser-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[940px] max-w-full h-[640px] max-h-full rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
@@ -285,8 +282,7 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
           <button
             onClick={() => {
               if (selectedSymbol) {
-                const uIdx = typeof selectedUnitIndex === 'number' ? selectedUnitIndex : 0;
-                onSelectSymbol(selectedSymbol, uIdx);
+                onSelectSymbol(selectedSymbol, selectedSymbol.units && selectedSymbol.units.length > 1 ? selectedUnitIndex : undefined);
                 onClose();
               }
             }}
@@ -294,10 +290,12 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
           >
             {selectedSymbol?.units && selectedSymbol.units.length > 1 && typeof selectedUnitIndex === 'number'
               ? `Place Unit ${selectedSymbol.units[selectedUnitIndex]?.name || selectedUnitIndex + 1}`
+              : selectedUnitIndex === 'all' && (selectedSymbol?.units?.length ?? 0) > 1
+              ? 'Place All Units'
               : 'Place Symbol'}
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

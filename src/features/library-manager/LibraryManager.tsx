@@ -10,7 +10,7 @@ import {
   ApexSymbolDef,
   ApexFootprintDef,
 } from '@services/libraries/libraryRegistry';
-import { LibraryImportAnalyzer } from '@services/libraries/importAnalyzer';
+import { describeImport, ImportAnalysisSummary, LibraryImportAnalyzer } from '@services/libraries/importAnalyzer';
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
 import { ImportPreviewModal } from './ImportPreviewModal';
 import {
@@ -18,6 +18,7 @@ import {
   Upload,
   FolderOpen,
   Cpu,
+  AlertTriangle,
   CheckCircle2,
   Trash2,
   X,
@@ -26,7 +27,7 @@ import {
   Search,
 } from 'lucide-react';
 import { kicadEcosystemManager } from '@services/kicad/kicadEcosystemManager';
-import { kicadUnifiedIndex } from '@services/kicad/kicadUnifiedIndex';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   isOpen: boolean;
@@ -45,12 +46,11 @@ export const LibraryManager: React.FC<Props> = ({
   const [selectedLibId, setSelectedLibId] = useState<string>(libraries[0]?.id || '');
   const [selectedSymbol, setSelectedSymbol] = useState<ApexSymbolDef | undefined>();
   const [selectedFootprint, setSelectedFootprint] = useState<ApexFootprintDef | undefined>();
-  const [activeCategory, setActiveCategory] = useState<'All' | 'Official' | 'System' | 'Imported' | 'Project'>('All');
+  const [activeCategory, setActiveCategory] = useState<'All' | 'System' | 'Imported' | 'Project'>('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const [statusNotification, setStatusNotification] = useState<string | null>(null);
-  const [importAnalysis, setImportAnalysis] = useState<any | null>(null);
-  const [isLoadingLib, setIsLoadingLib] = useState(false);
+  const [status, setStatus] = useState<{ text: string; failed: boolean } | null>(null);
+  const [importAnalysis, setImportAnalysis] = useState<ImportAnalysisSummary | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -72,16 +72,10 @@ export const LibraryManager: React.FC<Props> = ({
 
   const filteredLibraries = libraries.filter((lib) => {
     if (activeCategory === 'All') return true;
-    if (activeCategory === 'Official') {
-      return lib.category === 'System' || lib.id.startsWith('kicad_') || lib.id.startsWith('system_');
-    }
     return lib.category === activeCategory;
   });
 
-  const showStatus = (msg: string) => {
-    setStatusNotification(msg);
-    setTimeout(() => setStatusNotification(null), 3000);
-  };
+  const showStatus = (text: string, failed = false) => setStatus({ text, failed });
 
   const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -92,15 +86,15 @@ export const LibraryManager: React.FC<Props> = ({
     );
 
     if (symModFiles.length === 0) {
-      alert('Please select .kicad_sym or .kicad_mod library files.');
+      showStatus('There is no KiCad library file (.kicad_sym or .kicad_mod) among the chosen files.', true);
       return;
     }
 
     try {
       const analysis = await LibraryImportAnalyzer.analyzeFiles(symModFiles);
       setImportAnalysis(analysis);
-    } catch (err: any) {
-      alert(`Error reading library files: ${err.message}`);
+    } catch (err) {
+      showStatus(`The library files could not be read: ${err instanceof Error ? err.message : String(err)}`, true);
     }
   };
 
@@ -121,27 +115,25 @@ export const LibraryManager: React.FC<Props> = ({
     }
   };
 
-  const handleRemoveLib = (libId: string) => {
-    if (confirm('Are you sure you want to remove this library?')) {
-      libraryRegistry.unregisterLibrary(libId);
-      showStatus('Library removed.');
-      if (selectedLibId === libId) {
-        const remaining = libraries.filter((l) => l.id !== libId);
-        setSelectedLibId(remaining[0]?.id || '');
-      }
+  const handleRemoveLib = async (lib: ApexLibrary) => {
+    if (!confirm(`Remove the library "${lib.name}"? Parts that a project already uses stay in that project.`)) return;
+    libraryRegistry.removeLibrary(lib.id);
+    setSelectedLibId('');
+    setSelectedSymbol(undefined);
+    setSelectedFootprint(undefined);
+    try {
+      await libraryRegistry.persist(lib.id);
+      showStatus(`${lib.name} was removed.`);
+    } catch (err) {
+      showStatus(`${lib.name} could not be deleted from this device: ${err instanceof Error ? err.message : String(err)}`, true);
     }
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="lib-manager-title"
-      aria-modal="true"
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3 ${isDraggingOver ? 'ring-2 ring-blue-500/50' : ''}`}
+    <Dialog labelledBy="libmanager-dialog-title" onClose={onClose} className={`select-none ${isDraggingOver ? 'ring-2 ring-blue-500/50' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
+      onDrop={handleDrop}>
       <div className="bg-cad-panel border border-cad-border w-[1080px] max-w-full h-[680px] max-h-full rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-10 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
@@ -164,21 +156,15 @@ export const LibraryManager: React.FC<Props> = ({
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={async () => {
-                setIsLoadingLib(true);
-                try {
-                  const summary = await kicadEcosystemManager.refreshLibraries();
-                  showStatus(summary.message);
-                } finally {
-                  setIsLoadingLib(false);
-                }
+              onClick={() => {
+                const check = kicadEcosystemManager.checkLibraries();
+                showStatus(check.message, check.damaged.length > 0);
               }}
-              title="Refresh Official KiCad Libraries"
-              disabled={isLoadingLib}
-              className="px-2.5 py-1 bg-cad-subpanel hover:bg-cad-surfaceHover text-cad-text border border-cad-border rounded-xs text-xs font-medium flex items-center gap-1.5 transition-colors duration-fast focus-visible:outline-none"
+              title="Read every packed KiCad part and report what cannot be used"
+              className="px-2.5 py-1 bg-cad-subpanel hover:bg-cad-surfaceHover text-cad-text border border-cad-border rounded-xs text-xs font-medium flex items-center gap-1.5 transition-colors duration-fast"
             >
-              <RefreshCw size={12} className={isLoadingLib ? 'animate-spin text-blue-500' : 'text-blue-500'} />
-              <span>Refresh KiCad</span>
+              <RefreshCw size={12} className="text-blue-500" />
+              <span>Check Libraries</span>
             </button>
 
             <button
@@ -210,8 +196,12 @@ export const LibraryManager: React.FC<Props> = ({
               type="file"
               ref={fileInputRef}
               multiple
-              accept=".kicad_sym,.kicad_mod,.step,.stp,.glb,.gltf"
-              onChange={(e) => handleFilesSelected(e.target.files)}
+              accept=".kicad_sym,.kicad_mod"
+              onChange={(e) => {
+                void handleFilesSelected(e.target.files);
+                // Choosing the same file again must work too
+                e.target.value = '';
+              }}
               className="hidden"
             />
             <input
@@ -221,7 +211,11 @@ export const LibraryManager: React.FC<Props> = ({
               webkitdirectory=""
               directory=""
               multiple
-              onChange={(e) => handleFilesSelected(e.target.files)}
+              onChange={(e) => {
+                void handleFilesSelected(e.target.files);
+                // Choosing the same file again must work too
+                e.target.value = '';
+              }}
               className="hidden"
             />
           </div>
@@ -234,9 +228,18 @@ export const LibraryManager: React.FC<Props> = ({
           </div>
         )}
 
-        {statusNotification && (
-          <div className="bg-emerald-500/15 border-b border-emerald-500/40 py-1.5 px-4 text-xs text-emerald-700 dark:text-emerald-300 font-mono flex items-center gap-2">
-            <CheckCircle2 size={13} /> {statusNotification}
+        {status && (
+          <div
+            role={status.failed ? 'alert' : 'status'}
+            className={`border-b py-1.5 px-4 text-xs font-mono flex items-center gap-2 ${
+              status.failed ? 'bg-red-500/10 border-red-500/40 text-red-700 dark:text-red-300' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {status.failed ? <AlertTriangle size={13} className="shrink-0" /> : <CheckCircle2 size={13} className="shrink-0" />}
+            <span className="flex-1">{status.text}</span>
+            <button onClick={() => setStatus(null)} aria-label="Dismiss">
+              <X size={12} />
+            </button>
           </div>
         )}
 
@@ -246,7 +249,7 @@ export const LibraryManager: React.FC<Props> = ({
           <div className="w-60 border-r border-cad-border flex flex-col bg-cad-subpanel">
             {/* Category Filter Tabs */}
             <div className="p-2 bg-cad-header border-b border-cad-border flex items-center gap-1 overflow-x-auto">
-              {(['All', 'Official', 'System', 'Imported', 'Project'] as const).map((cat) => (
+              {(['All', 'System', 'Imported', 'Project'] as const).map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setActiveCategory(cat)}
@@ -294,8 +297,8 @@ export const LibraryManager: React.FC<Props> = ({
                     </div>
 
                     <div className="text-[10px] text-cad-textMuted mt-0.5 flex items-center gap-2 font-mono">
-                      {symCount > 0 && <span>{symCount} Syms</span>}
-                      {fpCount > 0 && <span>{fpCount} FPs</span>}
+                      {symCount > 0 && <span>{symCount} symbols</span>}
+                      {fpCount > 0 && <span>{fpCount} footprints</span>}
                     </div>
                   </div>
                 );
@@ -315,9 +318,9 @@ export const LibraryManager: React.FC<Props> = ({
                     </span>
                   </div>
 
-                  {selectedLibrary.category !== 'System' && (
+                  {(selectedLibrary.category === 'Imported' || selectedLibrary.category === 'Custom') && (
                     <button
-                      onClick={() => handleRemoveLib(selectedLibrary.id)}
+                      onClick={() => void handleRemoveLib(selectedLibrary)}
                       title="Remove Library"
                       className="p-1 hover:bg-red-500/15 hover:text-red-500 rounded text-cad-textMuted transition-colors"
                     >
@@ -350,13 +353,6 @@ export const LibraryManager: React.FC<Props> = ({
 
                 {/* Symbols & Footprints List */}
                 <div className="flex-1 overflow-y-auto p-2 space-y-3">
-                  {isLoadingLib && (
-                    <div className="p-8 flex flex-col items-center justify-center text-cad-textMuted text-xs font-mono space-y-2">
-                      <RefreshCw size={18} className="animate-spin text-blue-500" />
-                      <span>Loading library components...</span>
-                    </div>
-                  )}
-
                   {(() => {
                     const filteredSymbols = selectedLibrary.symbols.filter((s) =>
                       !searchTerm ||
@@ -453,7 +449,7 @@ export const LibraryManager: React.FC<Props> = ({
 
                         {filteredSymbols.length === 0 && filteredFootprints.length === 0 && (
                           <div className="p-4 text-center text-xs text-cad-textMuted font-mono">
-                            No symbols or footprints matching "{searchTerm}"
+                            {searchTerm ? `No symbol or footprint matches "${searchTerm}"` : 'This library is empty.'}
                           </div>
                         )}
                       </>
@@ -537,7 +533,7 @@ export const LibraryManager: React.FC<Props> = ({
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-cad-textMuted text-xs font-mono space-y-1.5">
                 <Info size={22} className="opacity-40" />
-                <span>Select a symbol or footprint to view vector geometry.</span>
+                <span>Select a symbol or footprint to see it.</span>
               </div>
             )}
           </div>
@@ -545,7 +541,7 @@ export const LibraryManager: React.FC<Props> = ({
 
         {/* Footer */}
         <div className="h-11 bg-cad-header border-t border-cad-border px-5 flex items-center justify-between text-xs text-cad-textMuted font-mono">
-          <span>{libraries.length} Libraries Loaded ({libraryRegistry.getAllSymbols().length} Symbols, {libraryRegistry.getAllFootprints().length} Footprints)</span>
+          <span>{libraries.length} Libraries ({libraryRegistry.getAllSymbols().length} Symbols, {libraries.reduce((n, l) => n + l.footprints.length, 0)} Footprints)</span>
           <button
             onClick={onClose}
             className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium shadow-sm transition-colors focus-visible:outline-none"
@@ -561,11 +557,9 @@ export const LibraryManager: React.FC<Props> = ({
           analysis={importAnalysis}
           isOpen={Boolean(importAnalysis)}
           onClose={() => setImportAnalysis(null)}
-          onImportComplete={(summary) => {
-            showStatus(`Successfully imported ${summary.importedCount} items into FLOZ ECA.`);
-          }}
+          onImportComplete={(result) => showStatus(describeImport(result), Boolean(result.storageError))}
         />
       )}
-    </div>
+    </Dialog>
   );
 };

@@ -42,6 +42,9 @@ export class KiCadLibraryManager {
   private static instance: KiCadLibraryManager | null = null;
 
   private memoryCache: Map<string, FootprintDefinition> = new Map();
+  /** Imported footprints and those that came with the open project, by library id and by name */
+  private userById: Map<string, FootprintDefinition> = new Map();
+  private userByName: Map<string, FootprintDefinition> = new Map();
   private indexMap: Map<string, KiCadFootprintIndexEntry> = new Map();
   private libraries: KiCadLibraryMeta[] = OFFICIAL_KICAD_LIBRARIES;
 
@@ -102,6 +105,10 @@ export class KiCadLibraryManager {
     if (!idOrName) return undefined;
     const cleanKey = resolveFootprintAlias(idOrName.trim()).toLowerCase();
 
+    // An imported footprint with exactly this id goes before a packed one
+    const own = this.userById.get(idOrName.trim().toLowerCase());
+    if (own) return own;
+
     // 1. Check memory cache
     if (this.memoryCache.has(cleanKey)) {
       return this.memoryCache.get(cleanKey);
@@ -117,7 +124,13 @@ export class KiCadLibraryManager {
       }
     }
 
-    return undefined;
+    return this.userByName.get(cleanKey);
+  }
+
+  /** Sets the footprints that do not ship with the application; later ones win */
+  public setUserFootprints(footprints: FootprintDefinition[]): void {
+    this.userById = new Map(footprints.map((fp) => [fp.id.toLowerCase(), fp]));
+    this.userByName = new Map(footprints.map((fp) => [fp.name.toLowerCase(), fp]));
   }
 
   /**

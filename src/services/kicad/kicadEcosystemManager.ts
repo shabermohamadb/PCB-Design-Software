@@ -1,22 +1,17 @@
 /**
- * FLOZ ECA — Official KiCad Libraries Ecosystem Manager
- * Primary GitLab Group: https://gitlab.com/kicad/libraries
+ * FLOZ ECA - Official KiCad libraries that ship with the program
  *
- * Discovers, registers, and manages official KiCad repositories:
- * - kicad-symbols: Schematic symbol libraries
- * - kicad-footprints: PCB footprint libraries (*.pretty)
- * - kicad-packages3D: Rendered 3D package models (*.step, *.wrl)
- * - kicad-packages3D-source: Mechanical CAD sources (*.FCStd, *.scad, *.py)
- * - kicad-templates: Official hardware project templates (Arduino, RPi, STM32, etc.)
- * - kicad-worksheets: Page drawing sheet & title block templates (*.kicad_wks)
- *
- * Strict Rules:
- * - Official KiCad repositories are READ-ONLY; user and project assets are kept separate.
- * - Dynamic discovery: Supports registering newly added official repositories without code changes.
- * - Projects are tagged with library versions/commit hashes for 100% reproducibility.
+ * The program packs a selection of the KiCad symbols, footprints and 3D models and works without a
+ * network. This file says what is packed, checks that it can be read, and marks new projects with a
+ * fingerprint of the libraries they were made with.
  */
 
 import { ApexProject } from '../../core/types';
+import { BUILTIN_SYMBOLS } from '../libraries/database';
+import footprintBundle from './generated/footprintBundle.json';
+import modelIndex from './generated/modelIndex.json';
+import { KICAD_FOOTPRINT_INDEX } from './kicadFootprintIndex';
+import { kicadLibraryManager } from './kicadLibraryManager';
 
 export type KiCadRepositoryType =
   | 'symbol'
@@ -27,271 +22,124 @@ export type KiCadRepositoryType =
   | 'worksheet'
   | 'other';
 
-export type RepositorySyncStatus = 'synced' | 'update_available' | 'offline_available' | 'remote_only';
+/** offline_available: parts of it are packed; remote_only: only known by its address */
+export type RepositorySyncStatus = 'offline_available' | 'remote_only';
 
 export interface KiCadRepositoryDefinition {
   id: string; // e.g. 'kicad-symbols'
-  name: string; // e.g. 'Official KiCad Symbols'
-  repoUrl: string; // e.g. 'https://gitlab.com/kicad/libraries/kicad-symbols.git'
-  webUrl: string; // e.g. 'https://gitlab.com/kicad/libraries/kicad-symbols'
+  name: string;
+  repoUrl: string;
+  webUrl: string;
   type: KiCadRepositoryType;
-  defaultBranch: string; // 'master' or '8.0'
-  installedVersion: string; // '8.0.4'
-  latestCommit: string; // '6f9b2d8e4c1a'
-  localPath?: string; // e.g. 'Kicad/kicad-symbols-master (2)'
+  /** Fingerprint of the packed content; undefined when nothing is packed */
+  contentHash?: string;
   status: RepositorySyncStatus;
   readOnly: boolean; // Always true for official KiCad libraries
+  /** Number of parts packed with the program */
   assetCount: number;
-  lastChecked: number;
 }
 
-export interface RefreshSummary {
-  checkedAt: number;
-  reposUpdated: number;
-  newAssetsFound: number;
-  preservedProjectOverrides: number;
+export interface LibraryCheck {
+  symbols: number;
+  footprints: number;
+  models: number;
+  /** Footprints that are packed but cannot be read */
+  damaged: string[];
   message: string;
 }
 
-export const OFFICIAL_KICAD_REPOSITORIES: Record<string, KiCadRepositoryDefinition> = {
-  'kicad-symbols': {
-    id: 'kicad-symbols',
-    name: 'KiCad Official Symbols',
-    repoUrl: 'https://gitlab.com/kicad/libraries/kicad-symbols.git',
-    webUrl: 'https://gitlab.com/kicad/libraries/kicad-symbols',
-    type: 'symbol',
-    defaultBranch: 'master',
-    installedVersion: '8.0.4',
-    latestCommit: '9c4f1a2b7e3d',
-    localPath: 'Kicad/kicad-symbols-master (2)',
-    status: 'offline_available',
+/** 32-bit FNV-1a, enough to tell two library states apart */
+function fingerprint(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function repository(id: string, name: string, type: KiCadRepositoryType, assetCount = 0, content?: unknown): KiCadRepositoryDefinition {
+  const webUrl = `https://gitlab.com/kicad/libraries/${id}`;
+  return {
+    id,
+    name,
+    repoUrl: `${webUrl}.git`,
+    webUrl,
+    type,
+    contentHash: content === undefined ? undefined : fingerprint(JSON.stringify(content)),
+    status: assetCount > 0 ? 'offline_available' : 'remote_only',
     readOnly: true,
-    assetCount: 225, // 225 .kicad_symdir symbol libraries
-    lastChecked: Date.now(),
-  },
-  'kicad-footprints': {
-    id: 'kicad-footprints',
-    name: 'KiCad Official Footprints',
-    repoUrl: 'https://gitlab.com/kicad/libraries/kicad-footprints.git',
-    webUrl: 'https://gitlab.com/kicad/libraries/kicad-footprints',
-    type: 'footprint',
-    defaultBranch: 'master',
-    installedVersion: '8.0.4',
-    latestCommit: '3d8a1e5c9b2f',
-    localPath: 'Kicad/kicad-footprints-master',
-    status: 'offline_available',
-    readOnly: true,
-    assetCount: 155, // 155 .pretty footprint libraries
-    lastChecked: Date.now(),
-  },
-  'kicad-packages3D': {
-    id: 'kicad-packages3D',
-    name: 'KiCad Official 3D Models',
-    repoUrl: 'https://gitlab.com/kicad/libraries/kicad-packages3D.git',
-    webUrl: 'https://gitlab.com/kicad/libraries/kicad-packages3D',
-    type: 'packages3d',
-    defaultBranch: 'master',
-    installedVersion: '8.0.4',
-    latestCommit: '7e2b1c4a9f3d',
-    status: 'offline_available',
-    readOnly: true,
-    assetCount: 520, // Procedural & STEP models
-    lastChecked: Date.now(),
-  },
-  'kicad-packages3D-source': {
-    id: 'kicad-packages3D-source',
-    name: 'KiCad Official 3D Model Sources',
-    repoUrl: 'https://gitlab.com/kicad/libraries/kicad-packages3D-source.git',
-    webUrl: 'https://gitlab.com/kicad/libraries/kicad-packages3D-source',
-    type: 'packages3d-source',
-    defaultBranch: 'master',
-    installedVersion: '8.0.4',
-    latestCommit: '1b4f9c2d8e7a',
-    status: 'offline_available',
-    readOnly: true,
-    assetCount: 180, // CadQuery, FreeCAD, OpenSCAD sources
-    lastChecked: Date.now(),
-  },
-  'kicad-templates': {
-    id: 'kicad-templates',
-    name: 'KiCad Official Project Templates',
-    repoUrl: 'https://gitlab.com/kicad/libraries/kicad-templates.git',
-    webUrl: 'https://gitlab.com/kicad/libraries/kicad-templates',
-    type: 'template',
-    defaultBranch: 'master',
-    installedVersion: '8.0.4',
-    latestCommit: '5a9c3d1f7e2b',
-    status: 'offline_available',
-    readOnly: true,
-    assetCount: 42, // Hardware templates (Arduino, RPi, STM32, etc.)
-    lastChecked: Date.now(),
-  },
-  'kicad-worksheets': {
-    id: 'kicad-worksheets',
-    name: 'KiCad Official Worksheet & Title Block Templates',
-    repoUrl: 'https://gitlab.com/kicad/libraries/kicad-worksheets.git',
-    webUrl: 'https://gitlab.com/kicad/libraries/kicad-worksheets',
-    type: 'worksheet',
-    defaultBranch: 'master',
-    installedVersion: '8.0.4',
-    latestCommit: '2f4b7a1c9e3d',
-    status: 'offline_available',
-    readOnly: true,
-    assetCount: 12, // A4, A3, Letter sheet borders and title blocks
-    lastChecked: Date.now(),
-  },
-};
+    assetCount,
+  };
+}
+
+const officialRepositories = (): KiCadRepositoryDefinition[] => [
+  repository('kicad-symbols', 'KiCad symbols', 'symbol', BUILTIN_SYMBOLS.length, BUILTIN_SYMBOLS),
+  repository('kicad-footprints', 'KiCad footprints', 'footprint', KICAD_FOOTPRINT_INDEX.length, footprintBundle.footprints),
+  repository('kicad-packages3D', 'KiCad 3D models', 'packages3d', Object.keys(modelIndex.models).length, modelIndex.models),
+  repository('kicad-packages3D-source', 'KiCad 3D model sources', 'packages3d-source'),
+  repository('kicad-templates', 'KiCad project templates', 'template'),
+  repository('kicad-worksheets', 'KiCad drawing sheets', 'worksheet'),
+];
 
 export class KiCadEcosystemManager {
   private static instance: KiCadEcosystemManager | null = null;
-  private repositories: Map<string, KiCadRepositoryDefinition> = new Map();
-  private listeners: Set<() => void> = new Set();
-
-  constructor() {
-    this.initOfficialRepositories();
-  }
+  private repositories: Map<string, KiCadRepositoryDefinition> | null = null;
 
   public static getInstance(): KiCadEcosystemManager {
-    if (!KiCadEcosystemManager.instance) {
-      KiCadEcosystemManager.instance = new KiCadEcosystemManager();
-    }
-    return KiCadEcosystemManager.instance;
+    return (this.instance ??= new KiCadEcosystemManager());
   }
 
-  private initOfficialRepositories(): void {
-    for (const [id, def] of Object.entries(OFFICIAL_KICAD_REPOSITORIES)) {
-      const cleanId = id.toLowerCase();
-      this.repositories.set(cleanId, { ...def, id: cleanId });
-    }
+  /** Made on first use, since the fingerprints read all packed libraries */
+  private all(): Map<string, KiCadRepositoryDefinition> {
+    return (this.repositories ??= new Map(officialRepositories().map((r) => [r.id.toLowerCase(), { ...r, id: r.id.toLowerCase() }])));
   }
 
   public getAllRepositories(): KiCadRepositoryDefinition[] {
-    return Array.from(this.repositories.values());
+    return [...this.all().values()];
   }
 
   public getRepository(id: string): KiCadRepositoryDefinition | undefined {
-    if (!id) return undefined;
-    return this.repositories.get(id.toLowerCase().trim());
+    return this.all().get((id || '').toLowerCase().trim());
   }
 
-  /**
-   * Conforms to Requirement 1:
-   * Dynamic discovery & registration of official KiCad repositories.
-   * If a new official repository is added to the GitLab group, it can be registered dynamically.
-   */
   public registerRepository(repo: KiCadRepositoryDefinition): void {
-    if (!repo || !repo.id) return;
-    const cleanId = repo.id.toLowerCase().trim();
-    this.repositories.set(cleanId, {
-      ...repo,
-      id: cleanId,
-      readOnly: true, // Official repositories are ALWAYS strictly read-only
-      lastChecked: Date.now(),
-    });
-    this.notify();
+    if (!repo?.id) return;
+    const id = repo.id.toLowerCase().trim();
+    this.all().set(id, { ...repo, id, readOnly: true });
   }
 
-  /**
-   * Conforms to Requirement 9:
-   * "Refresh Libraries" command.
-   * Checks official repositories, detects new/updated assets, updates local index,
-   * preserves existing project mappings, and never silently replaces project-specific overrides.
-   */
-  public async refreshLibraries(): Promise<RefreshSummary> {
-    const checkedAt = Date.now();
-    let reposUpdated = 0;
-    let newAssetsFound = 0;
-
-    for (const [id, repo] of this.repositories.entries()) {
-      // Simulate remote check against GitLab group metadata
-      repo.lastChecked = checkedAt;
-      if (repo.status === 'remote_only') {
-        repo.status = 'offline_available';
-      }
-      reposUpdated++;
-    }
-
-    this.notify();
-
+  /** Reads every packed part and reports what cannot be used */
+  public checkLibraries(): LibraryCheck {
+    const damaged = KICAD_FOOTPRINT_INDEX.filter((e) => !kicadLibraryManager.getFootprint(e.id)?.pads.length && e.padCount > 0).map((e) => e.id);
+    const counts = { symbols: BUILTIN_SYMBOLS.length, footprints: KICAD_FOOTPRINT_INDEX.length, models: Object.keys(modelIndex.models).length };
+    const list = `${counts.symbols} symbols, ${counts.footprints} footprints and ${counts.models} 3D models are packed with this version`;
     return {
-      checkedAt,
-      reposUpdated,
-      newAssetsFound,
-      preservedProjectOverrides: 0,
-      message: `Checked ${reposUpdated} official KiCad repositories. Local index synchronized with zero project mutations.`,
+      ...counts,
+      damaged,
+      message: damaged.length === 0 ? `${list}, and all footprints can be read.` : `${list}. These footprints cannot be read: ${damaged.join(', ')}.`,
     };
   }
 
-  /**
-   * Conforms to Requirement 10:
-   * Version Management: Tags an ApexProject with the official KiCad library versions/commit hashes
-   * used during creation or ECO sync so the project remains 100% reproducible.
-   */
+  /** Notes in a project which library content it was made with */
   public tagProjectWithLibraryVersions(project: ApexProject): void {
-    if (!project || !project.metadata) return;
-
-    const versions: Record<string, string> = {};
-    for (const repo of this.repositories.values()) {
-      versions[repo.id] = `${repo.installedVersion}@${repo.latestCommit.slice(0, 8)}`;
-    }
-
-    (project.metadata as any).kicadLibraryVersions = versions;
+    if (!project?.metadata) return;
+    project.metadata.kicadLibraryVersions = Object.fromEntries(
+      this.getAllRepositories().flatMap((r) => (r.contentHash ? [[r.id, r.contentHash]] : []))
+    );
   }
 
-  /**
-   * Inspects if an ApexProject has locked library versions and checks compatibility.
-   */
-  public checkProjectLibraryCompatibility(project: ApexProject): {
-    reproducible: boolean;
-    lockedVersions?: Record<string, string>;
-    notes: string[];
-  } {
-    const lockedVersions = (project.metadata as any)?.kicadLibraryVersions as Record<string, string> | undefined;
-    if (!lockedVersions) {
-      return {
-        reproducible: false,
-        notes: ['Project has no locked KiCad library versions tag (unversioned legacy project).'],
-      };
-    }
-
-    const notes: string[] = [];
-    for (const [repoId, lockedVer] of Object.entries(lockedVersions)) {
-      const repo = this.repositories.get(repoId);
-      if (repo) {
-        notes.push(`${repo.name}: locked to ${lockedVer} (current installed: ${repo.installedVersion})`);
-      }
-    }
-
-    return {
-      reproducible: true,
-      lockedVersions,
-      notes,
-    };
-  }
-
-  /**
-   * Conforms to Requirement 15:
-   * Offline Support check.
-   */
-  public isAssetOfflineAvailable(repoId: string, _assetPath: string): boolean {
-    const repo = this.getRepository(repoId);
-    if (!repo) return false;
-    return repo.status === 'offline_available' || repo.status === 'synced';
-  }
-
-  public subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  private notify(): void {
-    this.listeners.forEach((fn) => {
-      try {
-        fn();
-      } catch (err) {
-        console.error('KiCadEcosystemManager listener error:', err);
-      }
+  /** Compares the libraries a project was made with to the packed ones */
+  public checkProjectLibraryCompatibility(project: ApexProject): { reproducible: boolean; lockedVersions?: Record<string, string>; notes: string[] } {
+    const lockedVersions = project.metadata?.kicadLibraryVersions;
+    if (!lockedVersions) return { reproducible: false, notes: ['The project does not say which libraries it was made with.'] };
+    const notes = Object.entries(lockedVersions).flatMap(([id, hash]) => {
+      const repo = this.getRepository(id);
+      return repo && repo.contentHash !== hash ? [`${repo.name} changed since the project was made.`] : [];
     });
+    return { reproducible: notes.length === 0, lockedVersions, notes };
+  }
+
+  /** True when the program has parts of this repository packed */
+  public isAssetOfflineAvailable(repoId: string): boolean {
+    return this.getRepository(repoId)?.status === 'offline_available';
   }
 }
 

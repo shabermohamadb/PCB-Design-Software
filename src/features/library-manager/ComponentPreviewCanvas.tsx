@@ -1,13 +1,16 @@
 /**
- * FLOZ ECA - Scalable Vector Component Preview Canvas
- * High-resolution vector preview renderer for schematic symbols and PCB footprints.
- * Supports multi-unit symbols (e.g. 4010, 4539, 7400, LM358) with single-unit and grid views.
+ * FLOZ ECA - Preview of a symbol or footprint
+ * Uses the drawing code of the two editors, so a part looks the same here as on the sheet or board.
  */
 
-import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { SymbolDefinition, FootprintDefinition, SymbolUnitDefinition, SchematicPin, SymbolGraphicShape } from '@core/types';
-import { ZoomIn, ZoomOut, Maximize2, Grid, Layers } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Grid, Layers, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { BoundingBox2D, FootprintDefinition, PCBData, PCBFootprintInstance, SchematicSymbolInstance, SymbolDefinition, SymbolGraphicShape } from '@core/types';
+import { footprintWorldBounds } from '@core/pcb/boardItems';
+import { drawBoard } from '../pcb-editor/drawBoard';
+import { drawSymbol, unitShapes } from '../schematic-editor/drawSheet';
 import { AppThemeId, getCanvasColors } from '../../theme/themeManager';
+import { drawGrid, prepareCanvas, useCanvasView } from '../../ui/canvas/useCanvasView';
 
 interface Props {
   symbol?: SymbolDefinition;
@@ -18,516 +21,233 @@ interface Props {
   className?: string;
 }
 
-export const ComponentPreviewCanvas: React.FC<Props> = ({
-  symbol,
-  footprint,
-  activeUnitIndex: controlledUnitIndex,
-  onSelectUnitIndex,
-  theme = 'dark',
-  className,
-}) => {
+const LIMITS = { minZoom: 0.5, maxZoom: 120 };
+/** Small parts do not fill the whole preview */
+const LARGEST_FIT = 28;
+const GRID_MM = 1.27;
+const FOOTPRINT_LAYERS = ['F.Cu', 'B.Cu', 'F.Silkscreen', 'B.Silkscreen', 'F.Courtyard', 'B.Courtyard', 'F.Fab'];
+
+interface PlacedUnit {
+  instance: SchematicSymbolInstance;
+  shapes: SymbolGraphicShape[];
+}
+
+function union(boxes: BoundingBox2D[]): BoundingBox2D {
+  return {
+    minX: Math.min(...boxes.map((b) => b.minX)),
+    minY: Math.min(...boxes.map((b) => b.minY)),
+    maxX: Math.max(...boxes.map((b) => b.maxX)),
+    maxY: Math.max(...boxes.map((b) => b.maxY)),
+  };
+}
+
+function unitBounds(pins: SymbolDefinition['pins'], shapes: SymbolGraphicShape[]): BoundingBox2D {
+  const box = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const add = (x: number, y: number) => Object.assign(box, union([box, { minX: x, minY: y, maxX: x, maxY: y }]));
+  pins.forEach((pin) => {
+    const rad = ((pin.orientation || 0) * Math.PI) / 180;
+    add(pin.x, pin.y);
+    add(pin.x + Math.cos(rad) * (pin.length ?? 2.54), pin.y + Math.sin(rad) * (pin.length ?? 2.54));
+  });
+  shapes.forEach((s) => {
+    const x = s.x || 0;
+    const y = s.y || 0;
+    const w = s.radius ?? (s.width || 0) / 2;
+    const h = s.radius ?? (s.height || 0) / 2;
+    if (w || h) {
+      add(x - w, y - h);
+      add(x + w, y + h);
+    }
+    s.points?.forEach((p) => add(p.x, p.y));
+  });
+  // Room for the reference above and the value below
+  return { minX: box.minX - 1, minY: box.minY - 4, maxX: box.maxX + 1, maxY: box.maxY + 4 };
+}
+
+/** The chosen units of a symbol, side by side */
+function layOutUnits(symbol: SymbolDefinition, active: number | 'all'): { units: PlacedUnit[]; bounds: BoundingBox2D } {
+  const all = symbol.units && symbol.units.length > 1 ? symbol.units : null;
+  const wanted = !all ? [null] : active === 'all' ? all : [all[active] ?? all[0]];
+  const columns = Math.ceil(Math.sqrt(wanted.length));
+  const parts = wanted.map((unit) => {
+    const shapes = unitShapes(symbol, unit?.unit);
+    const pins = unit?.pins ?? symbol.pins;
+    return { unit, shapes, pins, box: unitBounds(pins, shapes) };
+  });
+  const cellW = Math.max(...parts.map((p) => p.box.maxX - p.box.minX)) + 4;
+  const cellH = Math.max(...parts.map((p) => p.box.maxY - p.box.minY)) + 2;
+  const boxes: BoundingBox2D[] = [];
+  const units = parts.map(({ unit, shapes, pins, box }, i) => {
+    const x = parts.length === 1 ? 0 : (i % columns) * cellW;
+    const y = parts.length === 1 ? 0 : Math.floor(i / columns) * cellH;
+    boxes.push({ minX: box.minX + x, minY: box.minY + y, maxX: box.maxX + x, maxY: box.maxY + y });
+    const instance: SchematicSymbolInstance = {
+      id: `preview_${i}`,
+      symbolDefId: symbol.id,
+      reference: `${symbol.defaultPrefix || 'U'}?`,
+      value: symbol.name,
+      footprint: '',
+      x,
+      y,
+      rotation: 0,
+      mirrorX: false,
+      unit: unit?.unit ?? 1,
+      unitSuffix: unit ? unit.name || String(unit.unit) : undefined,
+      fields: {},
+      pins,
+    };
+    return { instance, shapes };
+  });
+  return { units, bounds: union(boxes) };
+}
+
+/** A board with nothing but this footprint on it */
+function boardWith(footprint: FootprintDefinition): PCBData {
+  const instance: PCBFootprintInstance = {
+    id: 'preview',
+    footprintDefId: footprint.id,
+    reference: 'REF',
+    value: footprint.name,
+    layer: 'F.Cu',
+    x: 0,
+    y: 0,
+    rotation: 0,
+    locked: false,
+    pads: footprint.pads,
+    // The text for the value is the long footprint name, which would cover the drawing
+    shapes: footprint.shapes.filter((s) => !(s.type === 'text' && s.text?.includes('${VALUE}'))),
+    courtyard: footprint.courtyard,
+  };
+  return {
+    boardOutline: [],
+    stackup: [
+      { id: 'top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035 },
+      { id: 'bottom', name: 'B.Cu', type: 'copper', thicknessMm: 0.035 },
+    ],
+    footprints: [instance],
+    tracks: [],
+    vias: [],
+    zones: [],
+    keepouts: [],
+    graphics: [],
+    texts: [],
+    dimensions: [],
+  };
+}
+
+const button = 'p-1 hover:bg-cad-surfaceHover rounded text-cad-text transition-colors';
+const unitButton = (active: boolean) =>
+  `px-2 py-0.5 rounded text-[10px] font-mono font-semibold transition-colors whitespace-nowrap ${active ? 'bg-blue-600 text-white shadow-sm' : 'bg-cad-subpanel text-cad-text hover:bg-cad-surfaceHover'}`;
+
+export const ComponentPreviewCanvas: React.FC<Props> = ({ symbol, footprint, activeUnitIndex, onSelectUnitIndex, theme, className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [zoom, setZoom] = useState<number>(6.0); // scale factor
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [showGrid, setShowGrid] = useState<boolean>(true);
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [internalUnitIndex, setInternalUnitIndex] = useState<number | 'all'>(0);
+  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const [showGrid, setShowGrid] = useState(true);
+  const [ownUnit, setOwnUnit] = useState<number | 'all'>(0);
+  const activeUnit = activeUnitIndex ?? ownUnit;
+  const units = symbol?.units && symbol.units.length > 1 ? symbol.units : null;
 
-  const activeUnit = controlledUnitIndex !== undefined ? controlledUnitIndex : internalUnitIndex;
+  const symbolScene = useMemo(() => (symbol ? layOutUnits(symbol, activeUnit) : null), [symbol, activeUnit]);
+  const board = useMemo(() => (footprint && !symbol ? boardWith(footprint) : null), [footprint, symbol]);
+  const bounds = useMemo<BoundingBox2D>(
+    () => symbolScene?.bounds ?? (board ? footprintWorldBounds(board.footprints[0]) : { minX: -5, minY: -5, maxX: 5, maxY: 5 }),
+    [symbolScene, board]
+  );
+  const { containerRef, view, size, setView, zoomBy, fit } = useCanvasView(LIMITS, () => bounds, LARGEST_FIT);
 
-  const handleUnitChange = (u: number | 'all') => {
-    setInternalUnitIndex(u);
-    onSelectUnitIndex?.(u);
-    setPan({ x: 0, y: 0 });
-    setZoom(u === 'all' ? 2.8 : (symbol ? 4.5 : 8.0));
+  useEffect(() => setOwnUnit(0), [symbol?.id]);
+  useEffect(() => fit(bounds, LARGEST_FIT), [bounds, fit]);
+
+  useEffect(() => {
+    if (!canvasRef.current || size.width === 0) return;
+    const ctx = prepareCanvas(canvasRef.current, size.width, size.height);
+    if (!ctx) return;
+    const colors = getCanvasColors(theme);
+    ctx.fillStyle = colors.canvasBg;
+    ctx.fillRect(0, 0, size.width, size.height);
+    if (showGrid) drawGrid(ctx, view, size.width, size.height, GRID_MM, colors.gridColor);
+    if (board) {
+      drawBoard(ctx, {
+        pcb: board,
+        selection: [],
+        colors,
+        view,
+        size,
+        activeLayer: 'F.Cu',
+        dimInactive: false,
+        layerVisible: (layer) => FOOTPRINT_LAYERS.includes(layer),
+        objects: {},
+        highlightedNet: null,
+        ratsnest: [],
+      });
+    }
+    if (symbolScene) {
+      ctx.save();
+      ctx.translate(view.panX, view.panY);
+      ctx.scale(view.zoom, view.zoom);
+      symbolScene.units.forEach(({ instance, shapes }) => drawSymbol(ctx, instance, colors, view.zoom, { shapes }));
+      ctx.restore();
+    }
+  }, [board, symbolScene, view, size, showGrid, theme]);
+
+  const chooseUnit = (unit: number | 'all') => {
+    setOwnUnit(unit);
+    onSelectUnitIndex?.(unit);
   };
 
-  const hasMultipleUnits = Boolean(symbol?.units && symbol.units.length > 1);
-
-  // Auto-fit to center when component changes
-  useEffect(() => {
-    setInternalUnitIndex(0);
-    setZoom(symbol ? (hasMultipleUnits ? 4.5 : 4.5) : 8.0);
-    setPan({ x: 0, y: 0 });
-  }, [symbol?.id, footprint?.id]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const width = canvas.parentElement?.clientWidth || 400;
-    const height = canvas.parentElement?.clientHeight || 300;
-    canvas.width = width;
-    canvas.height = height;
-
-    const centerX = width / 2 + pan.x;
-    const centerY = height / 2 + pan.y;
-
-    const colors = getCanvasColors(theme);
-    const isLight = colors.isLight;
-
-    // 1. CAD Background
-    ctx.fillStyle = colors.canvasBg;
-    ctx.fillRect(0, 0, width, height);
-
-    // 2. Dot Grid
-    if (showGrid) {
-      ctx.fillStyle = colors.gridColor;
-      const gridSpacing = 2.54 * zoom;
-      const startX = (centerX % gridSpacing) - gridSpacing;
-      const startY = (centerY % gridSpacing) - gridSpacing;
-
-      for (let x = startX; x < width + gridSpacing; x += gridSpacing) {
-        for (let y = startY; y < height + gridSpacing; y += gridSpacing) {
-          ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
-        }
-      }
-    }
-
-    ctx.save();
-    ctx.translate(centerX, centerY);
-
-    // Helper to render a specific symbol unit's shapes and pins
-    const renderUnitShapesAndPins = (
-      shapes: SymbolGraphicShape[],
-      pins: SchematicPin[],
-      offsetX = 0,
-      offsetY = 0,
-      unitLabel?: string
-    ) => {
-      ctx.save();
-      ctx.translate(offsetX * zoom, offsetY * zoom);
-
-      // Unit background card if rendering in grid mode
-      if (unitLabel) {
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1;
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.35)';
-        ctx.strokeRect(-18 * zoom, -14 * zoom, 36 * zoom, 28 * zoom);
-        ctx.fillRect(-18 * zoom, -14 * zoom, 36 * zoom, 28 * zoom);
-
-        // Unit Title
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = `bold ${Math.max(10, 2.4 * zoom)}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillText(unitLabel, 0, -15 * zoom);
-      }
-
-      // Shapes
-      ctx.strokeStyle = isLight ? '#1e293b' : '#e2e8f0';
-      ctx.fillStyle = isLight ? '#f1f5f9' : '#1e293b';
-      ctx.lineWidth = Math.max(1.5, 0.3 * zoom);
-
-      shapes.forEach((shape) => {
-        if (shape.type === 'rectangle' && shape.width && shape.height) {
-          const sx = (shape.x || 0) * zoom;
-          const sy = (shape.y || 0) * zoom;
-          const w = shape.width * zoom;
-          const h = shape.height * zoom;
-          ctx.beginPath();
-          ctx.rect(sx - w / 2, sy - h / 2, w, h);
-          if (shape.filled) ctx.fill();
-          ctx.stroke();
-        } else if (shape.type === 'line' && shape.points && shape.points.length >= 2) {
-          ctx.beginPath();
-          ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
-          for (let i = 1; i < shape.points.length; i++) {
-            ctx.lineTo(shape.points[i].x * zoom, shape.points[i].y * zoom);
-          }
-          ctx.stroke();
-        } else if (shape.type === 'circle' && shape.radius) {
-          ctx.beginPath();
-          ctx.arc((shape.x || 0) * zoom, (shape.y || 0) * zoom, shape.radius * zoom, 0, Math.PI * 2);
-          if (shape.filled) ctx.fill();
-          ctx.stroke();
-        } else if (shape.type === 'polygon' && shape.points && shape.points.length >= 3) {
-          ctx.beginPath();
-          ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
-          for (let i = 1; i < shape.points.length; i++) {
-            ctx.lineTo(shape.points[i].x * zoom, shape.points[i].y * zoom);
-          }
-          ctx.closePath();
-          if (shape.filled) {
-            ctx.fillStyle = isLight ? '#cbd5e1' : '#94a3b8';
-            ctx.fill();
-          }
-          ctx.stroke();
-        } else if (shape.type === 'arc' && shape.radius) {
-          ctx.beginPath();
-          ctx.arc(
-            (shape.x || 0) * zoom,
-            (shape.y || 0) * zoom,
-            shape.radius * zoom,
-            shape.startAngle || 0,
-            shape.endAngle || Math.PI,
-            shape.counterclockwise
-          );
-          if (shape.filled) ctx.fill();
-          ctx.stroke();
-        } else if (shape.type === 'bezier' && shape.points && shape.points.length >= 4) {
-          ctx.beginPath();
-          ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
-          ctx.bezierCurveTo(
-            shape.points[1].x * zoom,
-            shape.points[1].y * zoom,
-            shape.points[2].x * zoom,
-            shape.points[2].y * zoom,
-            shape.points[3].x * zoom,
-            shape.points[3].y * zoom
-          );
-          ctx.stroke();
-        } else if (shape.type === 'text' && shape.text) {
-          ctx.save();
-          ctx.translate((shape.x || 0) * zoom, (shape.y || 0) * zoom);
-          if (shape.rotation) ctx.rotate((shape.rotation * Math.PI) / 180);
-          ctx.font = `${Math.max(8, (shape.fontSize || 1.27) * 2.0 * zoom)}px 'Inter', sans-serif`;
-          ctx.fillStyle = isLight ? '#334155' : '#cbd5e1';
-          ctx.fillText(shape.text, 0, 0);
-          ctx.restore();
-        }
-      });
-
-      // Pins
-      ctx.strokeStyle = isLight ? '#dc2626' : '#e05638';
-      ctx.lineWidth = Math.max(1.5, 0.25 * zoom);
-
-      pins.forEach((pin) => {
-        const px = pin.x * zoom;
-        const py = pin.y * zoom;
-        const pinOrient = pin.orientation || 0;
-        const rad = (pinOrient * Math.PI) / 180;
-        const len = (pin.length !== undefined ? pin.length : 2.54) * zoom;
-        const endX = px + Math.cos(rad) * len;
-        const endY = py + Math.sin(rad) * len;
-
-        // Pin lead
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(endX, endY);
-        ctx.stroke();
-
-        // Pin Inversion Bubble if applicable
-        if (pin.graphicStyle === 'inverted' || pin.graphicStyle === 'inverted_clock') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(px + Math.cos(rad) * 1.2 * zoom, py + Math.sin(rad) * 1.2 * zoom, 1.0 * zoom, 0, Math.PI * 2);
-          ctx.fillStyle = isLight ? '#f8fafc' : '#111418';
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Pin Clock Triangle if applicable
-        if (pin.graphicStyle === 'clock' || pin.graphicStyle === 'inverted_clock') {
-          ctx.save();
-          const normRad = rad + Math.PI / 2;
-          const tipX = px + Math.cos(rad) * 1.8 * zoom;
-          const tipY = py + Math.sin(rad) * 1.8 * zoom;
-          const pLeftX = px + Math.cos(normRad) * 1.2 * zoom;
-          const pLeftY = py + Math.sin(normRad) * 1.2 * zoom;
-          const pRightX = px - Math.cos(normRad) * 1.2 * zoom;
-          const pRightY = py - Math.sin(normRad) * 1.2 * zoom;
-          ctx.beginPath();
-          ctx.moveTo(pLeftX, pLeftY);
-          ctx.lineTo(tipX, tipY);
-          ctx.lineTo(pRightX, pRightY);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Pin red connection dot
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(endX, endY, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Pin Number and Name
-        ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
-        ctx.font = `${Math.max(9, 2.0 * zoom)}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'left';
-        if (pinOrient === 180) {
-          ctx.fillText(pin.number, endX + 3, endY - 3);
-          ctx.fillStyle = isLight ? '#0f172a' : '#ffffff';
-          ctx.fillText(pin.name, px + 5, py + 3);
-        } else if (pinOrient === 0) {
-          ctx.fillText(pin.number, endX - 14, endY - 3);
-          ctx.fillStyle = isLight ? '#0f172a' : '#ffffff';
-          ctx.fillText(pin.name, px - 24, py + 3);
-        } else if (pinOrient === 270) {
-          ctx.fillText(pin.number, endX + 3, endY + 10);
-          ctx.fillStyle = isLight ? '#0f172a' : '#ffffff';
-          ctx.fillText(pin.name, px + 4, py + 12);
-        } else {
-          ctx.fillText(pin.number, endX + 3, endY - 5);
-          ctx.fillStyle = isLight ? '#0f172a' : '#ffffff';
-          ctx.fillText(pin.name, px + 4, py - 4);
-        }
-      });
-
-      // Origin crosshair
-      ctx.strokeStyle = isLight ? '#0284c7' : '#3b82f6';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-5, 0);
-      ctx.lineTo(5, 0);
-      ctx.moveTo(0, -5);
-      ctx.lineTo(0, 5);
-      ctx.stroke();
-
-      ctx.restore();
-    };
-
-    // ==========================================
-    // Render Schematic Symbol
-    // ==========================================
-    if (symbol) {
-      if (hasMultipleUnits && symbol.units) {
-        if (activeUnit === 'all') {
-          // Render All Units in a clean grid
-          const units = symbol.units;
-          const cols = units.length <= 4 ? units.length : Math.ceil(Math.sqrt(units.length));
-          const rows = Math.ceil(units.length / cols);
-          const spacingX = 42;
-          const spacingY = 38;
-
-          units.forEach((u, idx) => {
-            const col = idx % cols;
-            const row = Math.floor(idx / cols);
-            const ox = (col - (cols - 1) / 2) * spacingX;
-            const oy = (row - (rows - 1) / 2) * spacingY;
-            const label = `Unit ${u.name || u.unit} (${u.pins.length} pins)`;
-
-            renderUnitShapesAndPins(u.shapes, u.pins, ox, oy, label);
-          });
-        } else {
-          // Render Single Selected Unit
-          const uIdx = typeof activeUnit === 'number' ? activeUnit : 0;
-          const targetUnit = symbol.units[uIdx] || symbol.units[0];
-          renderUnitShapesAndPins(targetUnit.shapes, targetUnit.pins, 0, 0);
-
-          // Top label for single unit view
-          ctx.fillStyle = isLight ? '#0284c7' : '#38bdf8';
-          ctx.font = 'bold 12px "JetBrains Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText(
-            `Unit ${targetUnit.name || targetUnit.unit} — ${targetUnit.pins.length} Pins (${targetUnit.pins.map((p) => p.name).join(', ') || 'None'})`,
-            0,
-            -18 * (zoom / 4.5)
-          );
-        }
-      } else {
-        // Single Unit Symbol
-        renderUnitShapesAndPins(symbol.shapes, symbol.pins, 0, 0);
-      }
-    }
-
-    // ==========================================
-    // Render PCB Footprint
-    // ==========================================
-    if (footprint) {
-      // Courtyard Bounds
-      if (footprint.courtyard) {
-        ctx.strokeStyle = isLight ? '#64748b' : '#94a3b8';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 3]);
-        const cw = (footprint.courtyard.maxX - footprint.courtyard.minX) * zoom;
-        const ch = (footprint.courtyard.maxY - footprint.courtyard.minY) * zoom;
-        ctx.strokeRect(-cw / 2, -ch / 2, cw, ch);
-        ctx.setLineDash([]);
-      }
-
-      // Silkscreen Graphics
-      ctx.strokeStyle = isLight ? '#0f172a' : '#f8fafc';
-      ctx.lineWidth = Math.max(1, 0.15 * zoom);
-
-      footprint.shapes.forEach((shape) => {
-        if (shape.type === 'rect' && shape.width && shape.height) {
-          ctx.strokeRect(
-            ((shape.x || 0) - shape.width / 2) * zoom,
-            ((shape.y || 0) - shape.height / 2) * zoom,
-            shape.width * zoom,
-            shape.height * zoom
-          );
-        } else if (shape.type === 'line' && shape.points && shape.points.length >= 2) {
-          ctx.beginPath();
-          ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
-          for (let i = 1; i < shape.points.length; i++) {
-            ctx.lineTo(shape.points[i].x * zoom, shape.points[i].y * zoom);
-          }
-          ctx.stroke();
-        } else if (shape.type === 'circle' && shape.radius) {
-          ctx.beginPath();
-          ctx.arc((shape.x || 0) * zoom, (shape.y || 0) * zoom, shape.radius * zoom, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (shape.type === 'arc' && shape.radius) {
-          ctx.beginPath();
-          ctx.arc(
-            (shape.x || 0) * zoom,
-            (shape.y || 0) * zoom,
-            shape.radius * zoom,
-            shape.startAngle || 0,
-            shape.endAngle || Math.PI
-          );
-          ctx.stroke();
-        } else if (shape.type === 'polygon' && shape.points && shape.points.length >= 3) {
-          ctx.beginPath();
-          ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
-          for (let i = 1; i < shape.points.length; i++) {
-            ctx.lineTo(shape.points[i].x * zoom, shape.points[i].y * zoom);
-          }
-          ctx.closePath();
-          ctx.stroke();
-        } else if (shape.type === 'text' && shape.text) {
-          ctx.save();
-          ctx.font = `${Math.max(7, (shape.fontSize || 1.0) * 1.5 * zoom)}px "Inter", sans-serif`;
-          ctx.fillStyle = isLight ? '#475569' : '#cbd5e1';
-          ctx.fillText(shape.text, (shape.x || 0) * zoom, (shape.y || 0) * zoom);
-          ctx.restore();
-        }
-      });
-
-      // Copper Pads
-      footprint.pads.forEach((pad) => {
-        const px = pad.x * zoom;
-        const py = pad.y * zoom;
-        const pw = pad.width * zoom;
-        const ph = pad.height * zoom;
-
-        ctx.fillStyle = pad.type === 'through_hole' ? '#22c55e' : '#e05638';
-
-        if (pad.shape === 'roundrect' || pad.shape === 'rect') {
-          ctx.fillRect(px - pw / 2, py - ph / 2, pw, ph);
-        } else {
-          ctx.beginPath();
-          ctx.arc(px, py, pw / 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Drill hole for through-hole pads
-        if (pad.type === 'through_hole' && pad.drillDiameter) {
-          ctx.fillStyle = isLight ? '#f8fafc' : '#111418';
-          ctx.beginPath();
-          ctx.arc(px, py, (pad.drillDiameter / 2) * zoom, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Pad Number
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 10px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pad.number, px, py);
-      });
-
-      // Center Origin
-      ctx.strokeStyle = isLight ? '#0284c7' : '#3b82f6';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-8, 0);
-      ctx.lineTo(8, 0);
-      ctx.moveTo(0, -8);
-      ctx.lineTo(0, 8);
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }, [symbol, footprint, zoom, pan, showGrid, activeUnit, hasMultipleUnits, theme]);
-
   return (
-    <div className={`relative w-full h-full bg-cad-bg rounded-lg overflow-hidden border border-cad-border flex flex-col ${className || ''}`}>
-      {/* Unit Selector Toolbar for Multi-Unit Symbols */}
-      {hasMultipleUnits && symbol?.units && (
+    <div className={`relative w-full bg-cad-bg rounded-lg overflow-hidden border border-cad-border ${className || 'h-full'}`}>
+      {units && (
         <div className="absolute top-2 left-2 flex items-center space-x-1 bg-cad-panel p-1 rounded-md border border-cad-border z-10 max-w-[calc(100%-140px)] overflow-x-auto shadow-sm">
           <span className="text-[10px] font-mono text-cad-textMuted px-1.5 flex items-center gap-1">
             <Layers size={11} className="text-blue-600 dark:text-blue-400" />
             Unit:
           </span>
-
-          {symbol.units.map((u, idx) => (
-            <button
-              key={u.unit}
-              onClick={() => handleUnitChange(idx)}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold transition-colors whitespace-nowrap ${
-                activeUnit === idx
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-cad-subpanel text-cad-text hover:bg-cad-surfaceHover hover:text-cad-textHeading'
-              }`}
-            >
-              Unit {u.name || u.unit}
+          {units.map((u, i) => (
+            <button key={u.unit} onClick={() => chooseUnit(i)} className={unitButton(activeUnit === i)}>
+              {u.name || u.unit}
             </button>
           ))}
-
-          <button
-            onClick={() => handleUnitChange('all')}
-            className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold transition-colors whitespace-nowrap ${
-              activeUnit === 'all'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-cad-subpanel text-emerald-600 dark:text-emerald-400 hover:bg-cad-surfaceHover'
-            }`}
-          >
-            All Units (Grid)
+          <button onClick={() => chooseUnit('all')} className={unitButton(activeUnit === 'all')}>
+            All
           </button>
         </div>
       )}
 
-      {/* Viewport Controls */}
       <div className="absolute top-2 right-2 flex items-center space-x-1 bg-cad-panel p-1 rounded-md border border-cad-border z-10 shadow-sm">
-        <button
-          onClick={() => setShowGrid(!showGrid)}
-          title="Toggle Grid"
-          className={`p-1 rounded text-xs transition-colors ${showGrid ? 'text-blue-600 dark:text-blue-400 bg-cad-subpanel' : 'text-cad-text hover:bg-cad-surfaceHover'}`}
-        >
+        <button onClick={() => setShowGrid(!showGrid)} title="Grid" aria-label="Grid" aria-pressed={showGrid} className={showGrid ? 'p-1 rounded text-blue-600 dark:text-blue-400 bg-cad-subpanel' : button}>
           <Grid size={13} />
         </button>
-        <button
-          onClick={() => setZoom((z) => Math.min(30, z * 1.2))}
-          title="Zoom In"
-          className="p-1 hover:bg-cad-surfaceHover rounded text-cad-text transition-colors"
-        >
+        <button onClick={() => zoomBy(1.25)} title="Zoom in" aria-label="Zoom in" className={button}>
           <ZoomIn size={13} />
         </button>
-        <button
-          onClick={() => setZoom((z) => Math.max(0.5, z * 0.8))}
-          title="Zoom Out"
-          className="p-1 hover:bg-cad-surfaceHover rounded text-cad-text transition-colors"
-        >
+        <button onClick={() => zoomBy(0.8)} title="Zoom out" aria-label="Zoom out" className={button}>
           <ZoomOut size={13} />
         </button>
-        <button
-          onClick={() => {
-            setPan({ x: 0, y: 0 });
-            setZoom(activeUnit === 'all' ? 2.8 : (symbol ? 4.5 : 8.0));
-          }}
-          title="Fit to Center"
-          className="p-1 hover:bg-cad-surfaceHover rounded text-cad-text transition-colors"
-        >
+        <button onClick={() => fit(bounds, LARGEST_FIT)} title="Fit" aria-label="Fit" className={button}>
           <Maximize2 size={13} />
         </button>
       </div>
 
-      <canvas
-        ref={canvasRef}
-        onMouseDown={(e) => {
-          setIsDragging(true);
-          setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
-        }}
-        onMouseMove={(e) => {
-          if (isDragging) {
-            setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
-          }
-        }}
-        onMouseUp={() => setIsDragging(false)}
-        onWheel={(e) => {
-          e.preventDefault();
-          const factor = e.deltaY < 0 ? 1.15 : 0.85;
-          setZoom((z) => Math.max(0.5, Math.min(40.0, z * factor)));
-        }}
-        className="flex-1 w-full h-full cursor-grab active:cursor-grabbing"
-      />
+      <div ref={containerRef} className="absolute inset-0">
+        <canvas
+          ref={canvasRef}
+          style={{ width: size.width, height: size.height }}
+          className="block cursor-grab active:cursor-grabbing"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            dragRef.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerMove={(e) => {
+            const from = dragRef.current;
+            if (!from) return;
+            dragRef.current = { x: e.clientX, y: e.clientY };
+            setView((v) => ({ ...v, panX: v.panX + e.clientX - from.x, panY: v.panY + e.clientY - from.y }));
+          }}
+          onPointerUp={() => (dragRef.current = null)}
+          onPointerCancel={() => (dragRef.current = null)}
+        />
+      </div>
     </div>
   );
 };
-

@@ -730,7 +730,8 @@ export class KiCadSymbolParser {
         }
 
         const symbolDef: SymbolDefinition = {
-          id: `sym_${libName}_${symName}_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+          // The same symbol keeps its id on every device and after importing it again
+          id: `${libName}:${symName}`,
           name: symName,
           library: libName,
           description: description || `Imported symbol ${symName}`,

@@ -2,7 +2,7 @@
  * FLOZ ECA - Footprint library
  *
  * Every footprint comes from the official KiCad library data that is packed with the application
- * (see scripts/build/bundle-footprints.mjs), or from a .kicad_mod file the user imported.
+ * (see scripts/build/bundle-footprints.mjs), or from a .kicad_mod file the user imported (see libraryRegistry.ts).
  */
 
 import { FootprintDefinition } from '../../core/types';
