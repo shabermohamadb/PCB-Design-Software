@@ -1,5 +1,5 @@
 /**
- * Apex EDA - Global Cross-Probing Event Bus
+ * FLOZ ECA - Global Cross-Probing Event Bus
  * Synchronizes selection, focus, navigation, and cross-probing across editors.
  */
 

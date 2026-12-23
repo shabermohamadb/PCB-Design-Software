@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Local Ollama Provider Client (Phase 2)
+ * FLOZ ECA - Local Ollama Provider Client (Phase 2)
  * Connects to local Ollama daemon for private offline LLM inference with AbortSignal cancellation.
  */
 
@@ -66,7 +66,7 @@ export class OllamaProvider implements IAIProvider {
     abortSignal?: AbortSignal
   ): Promise<ProviderResponse> {
     const contextText = ContextBuilder.formatContextPrompt(context);
-    const systemPrompt = `You are FloZ AI, a professional electronic design automation (EDA) assistant for FloZ ECA.
+    const systemPrompt = `You are FLOZ AI, a professional electronic design automation (EDA) assistant for FLOZ ECA.
 Always format engineering answers with standard headers:
 ## Finding
 (Concise summary)

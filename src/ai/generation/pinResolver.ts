@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Pin Resolver
+ * FLOZ ECA - Pin Resolver
  * Authoritative pin lookup on real symbol definitions, preventing pinout hallucinations.
  */
 

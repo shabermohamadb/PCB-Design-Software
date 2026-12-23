@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - PCB Layout Top-Down View & Viewport Centering Test Suite
+ * FLOZ ECA - PCB Layout Top-Down View & Viewport Centering Test Suite
  * Automated verification for:
  * 1. Top-down 2D camera viewport initialization & centering
  * 2. Board outline bounding box calculation
@@ -18,7 +18,7 @@ import { createDemoProject } from '../../src/examples/demoProject';
 import { PCBViewportHelper } from '../../src/pcb/pcbViewportHelper';
 import { Point2D, PCBData } from '../../src/core/types';
 
-describe('FloZ EDA — PCB Layout Top-Down View & Viewport Auto-Centering Suite', () => {
+describe('FLOZ ECA — PCB Layout Top-Down View & Viewport Auto-Centering Suite', () => {
   const project = createDemoProject();
   const pcb = project.pcb;
 

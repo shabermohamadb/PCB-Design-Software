@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Authentication: Sign Up
+ * FLOZ ECA — Authentication: Sign Up
  * Uses the unified animated auth flow with signup mode as default.
  */
 

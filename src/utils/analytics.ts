@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Analytics & Telemetry Engine
+ * FLOZ ECA — Analytics & Telemetry Engine
  * Privacy-first, consent-respecting analytics abstraction.
  * Only initializes if VITE_ANALYTICS_ID is provided and user has consented.
  */

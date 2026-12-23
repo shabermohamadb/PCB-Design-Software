@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Scalable Vector Component Preview Canvas
+ * FLOZ ECA - Scalable Vector Component Preview Canvas
  * High-resolution vector preview renderer for schematic symbols and PCB footprints.
  * Supports multi-unit symbols (e.g. 4010, 4539, 7400, LM358) with single-unit and grid views.
  */

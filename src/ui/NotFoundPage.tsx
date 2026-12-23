@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — 404 Page Not Found Component
+ * FLOZ ECA — 404 Page Not Found Component
  * Professional, branded fallback for unknown routes with fast navigation recovery.
  */
 
@@ -23,7 +23,7 @@ export const NotFoundPage: React.FC<Props> = ({ onNavigateHome, onNavigateTab })
   useEffect(() => {
     SEOEngine.updateMeta({
       title: 'Page Not Found (404)',
-      description: 'The requested page or EDA design resource could not be found. Return to FloZ ECA dashboard or launch your CAD workspace.',
+      description: 'The requested page or EDA design resource could not be found. Return to FLOZ ECA dashboard or launch your CAD workspace.',
       noIndex: true,
       canonicalPath: '/404',
     });

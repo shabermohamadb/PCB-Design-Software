@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Central Site & Application Configuration
+ * FLOZ ECA — Central Site & Application Configuration
  * All production business information, URLs, and telemetry IDs are environment-driven.
  * If a value is not provided via environment variables, it defaults to undefined
  * and is gracefully omitted from the UI and metadata.
@@ -34,13 +34,13 @@ const envSiteUrl = typeof import.meta !== 'undefined' && import.meta.env?.VITE_S
 
 export const siteConfig: SiteConfig = {
   siteUrl: envSiteUrl,
-  siteName: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SITE_NAME) || 'FloZ ECA',
-  siteTitle: 'FloZ — AI PCB Design Software | Prompt to Circuit Board',
+  siteName: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SITE_NAME) || 'FLOZ ECA',
+  siteTitle: 'FLOZ — AI PCB Design Software | Prompt to Circuit Board',
   siteDescription:
-    'FloZ ECA is an AI-integrated electronic design automation platform built to make PCB design more accessible, practical, and less intimidating.',
+    'FLOZ ECA is an AI-integrated electronic design automation platform built to make PCB design more accessible, practical, and less intimidating.',
   version: '1.0.0',
   author: 'Shaber Mohamad B — FLOZ Tech',
-  companyName: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_COMPANY_NAME) || 'FloZ EDA',
+  companyName: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_COMPANY_NAME) || 'FLOZ ECA',
   contactEmail: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CONTACT_EMAIL)
     ? String(import.meta.env.VITE_CONTACT_EMAIL)
     : 'floz.tech.official@gmail.com',

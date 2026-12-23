@@ -7,13 +7,13 @@ npm run setup
 npm run dev
 ```
 
-Open your browser at **`http://localhost:5173`** to access FloZ EDA.
+Open your browser at **`http://localhost:5173`** to access FLOZ ECA.
 
 ---
 
-# FloZ EDA Local Setup Guide
+# FLOZ ECA Local Setup Guide
 
-A complete, beginner-friendly guide to setting up and running **FloZ EDA / Electronic Circuit Architect** on a fresh machine.
+A complete, beginner-friendly guide to setting up and running **FLOZ ECA / Electronic Circuit Architect** on a fresh machine.
 
 ---
 
@@ -29,7 +29,7 @@ Before starting, ensure you have the following installed on your system:
 | **Default Port** | `5173` | `5173` | Configurable via CLI flag or `.env` |
 
 > [!NOTE]
-> FloZ EDA is a self-contained, browser-first EDA system. No external database servers (PostgreSQL, SQLite, MySQL) or native EDA runtimes (KiCad C++ binaries) are required. All schematic capture, auto-routing, DRC/ERC, 3D WebGL rendering, and Gerber/Drill generation run entirely in the browser runtime.
+> FLOZ ECA is a self-contained, browser-first EDA system. No external database servers (PostgreSQL, SQLite, MySQL) or native EDA runtimes (KiCad C++ binaries) are required. All schematic capture, auto-routing, DRC/ERC, 3D WebGL rendering, and Gerber/Drill generation run entirely in the browser runtime.
 
 ---
 
@@ -71,7 +71,7 @@ This installs all core dependencies:
 
 ## 4. Environment Configuration
 
-FloZ EDA works **100% out of the box** with zero configuration.
+FLOZ ECA works **100% out of the box** with zero configuration.
 
 If you wish to configure optional settings (custom development port, remote AI endpoints, or custom models), copy the provided `.env.example` file:
 
@@ -97,7 +97,7 @@ Copy-Item .env.example .env
 VITE_DEV_PORT=5173
 
 # Optional: AI Provider ('local', 'openrouter', or 'ollama')
-# By default, FloZ uses its built-in deterministic heuristic EDA compiler
+# By default, FLOZ uses its built-in deterministic heuristic EDA compiler
 VITE_AI_PROVIDER=local
 VITE_AI_BASE_URL=https://openrouter.ai/api/v1
 VITE_AI_MODEL=openrouter/free
@@ -110,7 +110,7 @@ VITE_AI_API_KEY=
 
 ## 5. Library & EDA Asset Setup
 
-FloZ EDA includes all required EDA assets bundled directly inside the repository:
+FLOZ ECA includes all required EDA assets bundled directly inside the repository:
 - **Built-in Symbols**: Passives (Resistors, Capacitors, Inductors, Crystals), Diodes, LEDs, Transistors/MOSFETs, Voltage Regulators (LDOs), Microcontrollers (STM32, ESP32), Sensors (SHT31, BME280), Logic ICs (4010, 7400, NE555, LM358), and Connectors (USB-C, Headers).
 - **Footprints**: Standard SMD packages (`0402`, `0603`, `0805`, `1206`, `SOT-23`, `SOIC-8`, `SOIC-14`, `SOIC-16`, `LQFP-48`) and Through-Hole packages (`DIP-8`, `DIP-14`, `DIP-16`, Radial Electrolytics, Pin Headers, USB-C 16-pin).
 - **KiCad Import**: You can import external `.kicad_sym` and `.kicad_mod` files directly using the **Library Manager** in the UI. Imported assets are automatically cached in browser `localStorage`.
@@ -148,7 +148,7 @@ npm run dev -- --port 3000
 
 ## 7. Run Automated Tests
 
-FloZ EDA includes a comprehensive automated test suite validating schematic generation, PCB auto-placement, 45° octilinear routing, copper pours, ERC/DRC verification, KiCad exports, Gerber generation, multi-unit symbol handling, and AI workflows.
+FLOZ ECA includes a comprehensive automated test suite validating schematic generation, PCB auto-placement, 45° octilinear routing, copper pours, ERC/DRC verification, KiCad exports, Gerber generation, multi-unit symbol handling, and AI workflows.
 
 Run all tests:
 
@@ -276,4 +276,4 @@ npm run dev -- --port 8080
 
 ### Q: Can I run this offline without internet?
 **Solution**:
-Yes! FloZ EDA contains a built-in deterministic heuristic EDA engine. All schematic synthesis, DRC/ERC, autorouting, and 3D preview work 100% offline.
+Yes! FLOZ ECA contains a built-in deterministic heuristic EDA engine. All schematic synthesis, DRC/ERC, autorouting, and 3D preview work 100% offline.

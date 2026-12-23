@@ -10,7 +10,7 @@ import { ActionValidator } from '../../src/ai/actionValidator';
 import { ContextBuilder } from '../../src/ai/contextBuilder';
 import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 
-describe('FloZ AI Phase 3 — Real-World Acceptance & Electrical Validation', () => {
+describe('FLOZ AI Phase 3 — Real-World Acceptance & Electrical Validation', () => {
   it('1. Real Symbol Placement: searches real library, assigns valid reference and pins', () => {
     const project = createDemoProject();
     const searchResults = AITools.searchSymbols('resistor');

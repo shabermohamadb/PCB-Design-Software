@@ -1,6 +1,6 @@
-# FloZ ECA — Supabase Database & Auth Setup Guide
+# FLOZ ECA — Supabase Database & Auth Setup Guide
 
-FloZ ECA uses **Supabase** for real-time authentication, user profile management, and cloud storage of schematic and multi-layer PCB design files.
+FLOZ ECA uses **Supabase** for real-time authentication, user profile management, and cloud storage of schematic and multi-layer PCB design files.
 
 ---
 
@@ -32,7 +32,7 @@ FloZ ECA uses **Supabase** for real-time authentication, user profile management
 2. Copy:
    - **Project URL**
    - **Project API Keys** &rarr; `anon` `public`
-3. In your FloZ ECA root directory, open or create `.env`:
+3. In your FLOZ ECA root directory, open or create `.env`:
    ```env
    VITE_SUPABASE_URL=https://your-project-id.supabase.co
    VITE_SUPABASE_ANON_KEY=your-supabase-anon-key

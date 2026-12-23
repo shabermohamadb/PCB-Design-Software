@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - AI Assistant Type Definitions (Phase 2)
+ * FLOZ ECA - AI Assistant Type Definitions (Phase 2)
  * Robust data structures for tool permissions, context scoping, action validation, and circuit generation.
  */
 
@@ -21,7 +21,7 @@ export interface FloZModelDefinition {
 export const FLOZ_AI_MODELS: FloZModelDefinition[] = [
   {
     id: 'floz-super',
-    name: 'FloZ Super',
+    name: 'FLOZ Super',
     backendModel: 'nvidia/nemotron-3-super-120b-a12b:free',
     badge: 'Super',
     tagline: 'Fast & Deterministic',
@@ -29,7 +29,7 @@ export const FLOZ_AI_MODELS: FloZModelDefinition[] = [
   },
   {
     id: 'floz-ultra',
-    name: 'FloZ Ultra',
+    name: 'FLOZ Ultra',
     backendModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     badge: 'Ultra',
     tagline: 'Deep Reasoning',

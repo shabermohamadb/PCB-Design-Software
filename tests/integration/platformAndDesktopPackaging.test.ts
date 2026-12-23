@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Unified Platform & Desktop Packaging Test Suite
+ * FLOZ ECA - Unified Platform & Desktop Packaging Test Suite
  * Validates Web and Desktop platform abstraction, project serialization (.floz format),
  * Electron build bundles, and electron-builder multi-target configurations.
  */
@@ -97,7 +97,7 @@ describe('Unified Web & Desktop Platform Packaging Suite', () => {
 
       const config = JSON.parse(fs.readFileSync(builderConfigPath, 'utf-8'));
       expect(config.appId).toBe('com.floz.pcbeditor');
-      expect(config.productName).toBe('FloZ AI PCB Editor');
+      expect(config.productName).toBe('FLOZ ECA');
 
       // Windows targets
       expect(config.win).toBeDefined();

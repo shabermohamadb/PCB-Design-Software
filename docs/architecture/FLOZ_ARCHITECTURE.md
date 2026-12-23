@@ -1,4 +1,4 @@
-# FloZ ECA — Architectural Blueprint & Engineering Design
+# FLOZ ECA — Architectural Blueprint & Engineering Design
 
 **Document Version**: 2.0.0  
 **Architecture Pattern**: Decoupled Model-Tool-View (MTV) with Central Event Dispatch & Affine Transforms  

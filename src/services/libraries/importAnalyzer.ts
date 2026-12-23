@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Multi-File & Folder Import Analyzer
+ * FLOZ ECA - Multi-File & Folder Import Analyzer
  * Inspects, classifies, parses, and validates KiCad libraries with duplicate detection.
  */
 
@@ -186,7 +186,7 @@ export class LibraryImportAnalyzer {
           sourceLibraryName: libName,
           status: 'error',
           isDuplicate: false,
-          message: `Unsupported file format '${filename.split('.').pop()}'. FloZ ECA supports .kicad_sym, .kicad_mod, and 3D models.`,
+          message: `Unsupported file format '${filename.split('.').pop()}'. FLOZ ECA supports .kicad_sym, .kicad_mod, and 3D models.`,
           selected: false,
         });
       }

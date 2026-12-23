@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Project Health Dashboard Evaluator
+ * FLOZ ECA - Project Health Dashboard Evaluator
  * Evaluates the 8 core health pillars of the electronic design.
  */
 

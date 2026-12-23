@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Ultimate Production Certification Test Suite
+ * FLOZ ECA - Ultimate Production Certification Test Suite
  * Comprehensive automated regression testing for:
  * 1. Startup flow (Dashboard default on '/')
  * 2. Dark theme default & persistence
@@ -19,7 +19,7 @@ import { RatsnestGenerator } from '../../src/pcb/ratsnest';
 import { TransactionManager } from '../../src/core/transaction';
 import { ApexProject } from '../../src/core/types';
 
-describe('FloZ EDA — Ultimate Production Verification Suite', () => {
+describe('FLOZ ECA — Ultimate Production Verification Suite', () => {
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {

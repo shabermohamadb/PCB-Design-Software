@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - AI Circuit Generation Pipeline Type Definitions
+ * FLOZ ECA - AI Circuit Generation Pipeline Type Definitions
  * Data structures for design intents, structured circuit plans, library resolution, and compilation.
  */
 

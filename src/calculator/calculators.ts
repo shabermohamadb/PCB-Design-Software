@@ -1,6 +1,6 @@
 /**
- * Apex EDA - PCB Engineering Calculators
- * Validated formulas for IPC-2152 track width, transmission line impedance, RF attenuators, and 555/regulator circuits.
+ * FLOZ ECA - PCB Engineering Calculators
+ * Formulas for IPC-2221 track width, transmission line impedance, RF attenuators, and 555/regulator circuits.
  */
 
 export interface TrackWidthResult {
@@ -21,7 +21,7 @@ export interface ImpedanceResult {
 
 export class PCBCalculators {
   /**
-   * IPC-2221 / IPC-2152 Track Width Calculator
+   * IPC-2221 Track Width Calculator
    * @param currentAmps Target continuous current in Amperes
    * @param tempRiseC Allowed temperature rise above ambient (°C)
    * @param copperThicknessUm Copper foil thickness (35um for 1oz, 70um for 2oz)

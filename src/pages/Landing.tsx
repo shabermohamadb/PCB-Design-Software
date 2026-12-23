@@ -1,5 +1,5 @@
 /**
- * FloZ — AI PCB Design Software (Prompt to Real PCB)
+ * FLOZ ECA - Start page
  * Full-Screen Cinematic Video Landing Page.
  * Plays pcp_intro.mp4 in full-screen with sleek Sign In & Sign Up actions.
  */
@@ -18,9 +18,7 @@ import { siteConfig } from '../config/siteConfig';
 import { SocialLinksRow } from '../components/common/SocialIcons';
 
 interface LandingProps {
-  onOpenWorkspace: () => void;
-  onOpenDashboard?: () => void;
-  onOpenGuest?: () => void;
+  onOpenDashboard: () => void;
   onOpenLogin: () => void;
   onOpenSignup: () => void;
   onOpenPrivacyPolicy: () => void;
@@ -31,7 +29,6 @@ interface LandingProps {
 }
 
 export const Landing: React.FC<LandingProps> = ({
-  onOpenWorkspace,
   onOpenDashboard,
   onOpenLogin,
   onOpenSignup,
@@ -86,8 +83,7 @@ export const Landing: React.FC<LandingProps> = ({
           onEnded={() => setHasEnded(true)}
           className="w-full h-full object-cover pointer-events-none"
         >
-          <source src="/pcp_intro.mp4" type="video/mp4" />
-          <source src="./pcp_intro.mp4" type="video/mp4" />
+          <source src={`${import.meta.env.BASE_URL}pcp_intro.mp4`} type="video/mp4" />
         </video>
 
         {/* Minimal subtle vignettes at top and bottom so the center video is 100% crisp and unobstructed */}
@@ -95,9 +91,9 @@ export const Landing: React.FC<LandingProps> = ({
         <div className="absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-black/90 via-black/50 to-transparent pointer-events-none" />
       </div>
 
-      {/* 2. Top Navigation Bar with High-Visibility FloZ Branding */}
+      {/* 2. Top Navigation Bar with High-Visibility FLOZ Branding */}
       <header className="relative z-20 h-20 px-6 sm:px-10 flex items-center justify-between">
-        {/* Highly Visible FloZ Brand Lockup in Top-Left Corner */}
+        {/* Highly Visible FLOZ Brand Lockup in Top-Left Corner */}
         <div className="flex items-center gap-3 select-none">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 p-0.5 shadow-[0_0_22px_rgba(0,180,255,0.5)] flex items-center justify-center transition-transform duration-300 hover:scale-105">
             <div className="w-full h-full rounded-[10px] bg-black/80 backdrop-blur-sm flex items-center justify-center">
@@ -107,10 +103,10 @@ export const Landing: React.FC<LandingProps> = ({
 
           <div className="flex items-center gap-2">
             <span className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
-              FloZ
+              FLOZ
             </span>
             <span className="text-[10px] sm:text-[11px] font-mono font-extrabold uppercase px-2 py-0.5 rounded-full bg-cyan-500/25 text-cyan-300 border border-cyan-400/50 tracking-wider shadow-[0_0_12px_rgba(0,200,255,0.35)]">
-              AI EDA
+              ECA
             </span>
           </div>
         </div>
@@ -166,6 +162,9 @@ export const Landing: React.FC<LandingProps> = ({
             <ArrowRight size={16} className="text-white/80" />
           </button>
         </div>
+        <button type="button" onClick={onOpenDashboard} className="mt-4 text-sm text-white/80 hover:text-white underline underline-offset-4 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+          Continue without an account
+        </button>
       </div>
 
       {/* 5. Minimal Legal Footer */}
@@ -174,7 +173,7 @@ export const Landing: React.FC<LandingProps> = ({
           &copy; {new Date().getFullYear()} {siteConfig.companyName}. All rights reserved.
         </div>
 
-        {/* Official FloZ Social & Contact Links */}
+        {/* Official FLOZ Social & Contact Links */}
         <SocialLinksRow className="text-white/60" iconSize={14} />
 
         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - AI Controlled Engineering Tools (Phase 3)
+ * FLOZ ECA - AI Controlled Engineering Tools (Phase 3)
  * Typed tool catalog organized by permission tiers with real pin-to-pin wiring,
  * component mutations, library queries, and cross-probing.
  */

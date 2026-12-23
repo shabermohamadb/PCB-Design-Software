@@ -1,6 +1,6 @@
-# FloZ ECA — Release Walkthrough & End-to-End Workflow Verification
+# FLOZ ECA — Release Walkthrough & End-to-End Workflow Verification
 
-**Verification Target**: FloZ ECA Production Release 1.0.0  
+**Verification Target**: FLOZ ECA Production Release 1.0.0  
 **Verification Method**: Complete End-to-End Electrical & CAD Pipeline Testing  
 
 ---

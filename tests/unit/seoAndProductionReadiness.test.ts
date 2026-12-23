@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — SEO, Metadata, Accessibility & Production Readiness Test Suite
+ * FLOZ ECA — SEO, Metadata, Accessibility & Production Readiness Test Suite
  * Validates dynamic document titles, Open Graph (1200x630 PNG), Sitemap.xml, Robots.txt,
  * Schema.org JSON-LD, clean site configuration, and analytics privacy logic.
  */
@@ -11,7 +11,7 @@ import { AnalyticsService } from '../../src/core/analytics';
 import * as fs from 'fs';
 import * as path from 'path';
 
-describe('FloZ ECA — SEO, Accessibility & Production Readiness', () => {
+describe('FLOZ ECA — SEO, Accessibility & Production Readiness', () => {
   let mockElements: any[] = [];
 
   beforeEach(() => {
@@ -55,8 +55,8 @@ describe('FloZ ECA — SEO, Accessibility & Production Readiness', () => {
 
   describe('1. Central Site Configuration & Strict Placeholders', () => {
     it('provides clean defaults without fabricated contact numbers or fake addresses', () => {
-      expect(siteConfig.siteName).toBe('FloZ ECA');
-      expect(siteConfig.companyName).toBe('FloZ EDA');
+      expect(siteConfig.siteName).toBe('FLOZ ECA');
+      expect(siteConfig.companyName).toBe('FLOZ ECA');
       expect(siteConfig.version).toBe('1.0.0');
       // When environment variables are not set, these must remain undefined/empty
       expect(siteConfig.contactPhone).toBeUndefined();
@@ -112,7 +112,7 @@ describe('FloZ ECA — SEO, Accessibility & Production Readiness', () => {
 
     it('generates valid Schema.org JSON-LD structured data without fake phone/address', () => {
       SEOEngine.updateMeta({
-        title: 'FloZ ECA Overview',
+        title: 'FLOZ ECA Overview',
         description: 'Professional EDA Suite',
         canonicalPath: '/dashboard',
       });
@@ -120,7 +120,7 @@ describe('FloZ ECA — SEO, Accessibility & Production Readiness', () => {
       const scriptTag = document.getElementById('floz-structured-data');
       expect(scriptTag).toBeDefined();
       expect(scriptTag?.textContent).toContain('SoftwareApplication');
-      expect(scriptTag?.textContent).toContain('FloZ ECA');
+      expect(scriptTag?.textContent).toContain('FLOZ ECA');
 
       const parsed = JSON.parse(scriptTag!.textContent!);
       expect(parsed['@context']).toBe('https://schema.org');

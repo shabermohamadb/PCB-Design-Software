@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Manufacturing-Grade Validation Test Suite
+ * FLOZ ECA - Manufacturing-Grade Validation Test Suite
  * Tests Gerber RS-274X, Excellon Drill, BOM, Pick & Place, KiCad Interoperability,
  * DFM rule validation, Board Outline checks, and Export Blocking.
  */

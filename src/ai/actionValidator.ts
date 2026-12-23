@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Action Pre-Apply & Post-Apply Validation Engine (Phase 3)
+ * FLOZ ECA - Action Pre-Apply & Post-Apply Validation Engine (Phase 3)
  * Rigorous validation for symbols, pins, wire endpoints, sheet boundaries, and ERC/DRC regressions.
  */
 

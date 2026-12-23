@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Authentication Dialog
+ * FLOZ ECA — Authentication Dialog
  * Clean Login, Sign Up & Continue as Guest interface powered by Supabase.
  */
 
@@ -128,11 +128,11 @@ export const AuthModal: React.FC<Props> = ({
         <div className="p-4 space-y-3.5">
           <div className="text-center space-y-0.5">
             <h3 className="text-xs font-semibold text-cad-textHeading">
-              {mode === 'login' ? 'Sign in to FloZ ECA' : 'Register your FloZ Account'}
+              {mode === 'login' ? 'Sign in to FLOZ ECA' : 'Register your FLOZ Account'}
             </h3>
             <p className="text-[11px] text-cad-textMuted">
               {mode === 'login'
-                ? 'Sign in to access your FloZ workspace and saved projects.'
+                ? 'Sign in to access your FLOZ workspace and saved projects.'
                 : 'Create an account to start designing electronic circuits.'}
             </p>
           </div>

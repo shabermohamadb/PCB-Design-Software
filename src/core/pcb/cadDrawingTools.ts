@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - KiCad-Class 2D Vector CAD Drawing Tools
+ * FLOZ ECA - KiCad-Class 2D Vector CAD Drawing Tools
  * Supports drawing mechanical, silkscreen, and fabrication geometries:
  * Rectangles, Rounded Rectangles, Circles, Polygons, Text/Labels, and Dimension Markers.
  */

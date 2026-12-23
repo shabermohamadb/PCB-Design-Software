@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Copper Zone Pour Finite State Machine (ZONE_TOOL_FSM)
+ * FLOZ ECA - Copper Zone Pour Finite State Machine (ZONE_TOOL_FSM)
  * Ensures non-destructive point placement, single-vertex undo, loop closure, and polygon clipping.
  */
 

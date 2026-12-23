@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Project Health & Diagnostics Dialog
+ * FLOZ ECA — Project Health & Diagnostics Dialog
  * Displays real-time health checks across 8 design pillars.
  */
 

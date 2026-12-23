@@ -1,12 +1,12 @@
-# FloZ ECA — KiCad Feature Parity Audit & Repository Analysis
+# FLOZ ECA — KiCad Feature Parity Audit & Repository Analysis
 
 **Author**: Senior EDA Software Architect & Product QA  
-**Target Product**: FloZ ECA — Professional Electronic Circuit Architect  
+**Target Product**: FLOZ ECA — Professional Electronic Circuit Architect  
 **Reference Benchmark**: KiCad EDA System Architecture  
 
 ---
 
-## 1. What FloZ ECA Already Implements (Solid Baseline)
+## 1. What FLOZ ECA Already Implements (Solid Baseline)
 
 1. **Model-Tool-View (MTV) Decoupled Architecture**:
    - `src/core/transformMatrix.ts`: 2D Homogeneous Affine Transformation engine with subpixel precision, inverse mapping, and high-DPI scaling.

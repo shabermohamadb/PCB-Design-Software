@@ -1,6 +1,6 @@
-# FloZ ECA — PCB Design Software
+# FLOZ ECA — PCB Design Software
 
-**Electronic Circuit Architect (FloZ ECA)** is a cross-platform, AI-integrated Electronic Design Automation (EDA) suite for schematic capture, footprint assignment, multi-layer PCB layout, electrical/design rule checks (ERC/DRC), circuit simulation, 3D WebGL board visualization, and Gerber/manufacturing output.
+**Electronic Circuit Architect (FLOZ ECA)** is a cross-platform, AI-integrated Electronic Design Automation (EDA) suite for schematic capture, footprint assignment, multi-layer PCB layout, electrical/design rule checks (ERC/DRC), circuit simulation, 3D WebGL board visualization, and Gerber/manufacturing output.
 
 **Owner / Maintainer:** Shaber Mohamad B  
 **Organization:** FLOZ Tech  
@@ -14,7 +14,7 @@
 - **PCB Layout Editor** — Multi-layer board design, footprint synthesis and assignment, ratsnest generation, copper zone filling, differential pair routing, length tuning, and interactive routing.
 - **Electrical & Design Rule Checks (ERC / DRC)** — Automated validation for connectivity, clearances, design constraints, and project health with auto-fix support.
 - **3D Board Viewer** — Interactive Three.js WebGL 3D PCB visualization with silkscreen rendering and KiCad 3D model resolution/caching.
-- **FloZ AI Assistant** — Built-in local circuit synthesis engine with optional OpenRouter and Ollama provider support, connection planning, and action safety validation.
+- **FLOZ AI Assistant** — Built-in local circuit synthesis engine with optional OpenRouter and Ollama provider support, connection planning, and action safety validation.
 - **Circuit Simulation & Calculators** — MNA solver simulation panel, live circuit lab, and engineering calculators.
 - **KiCad Ecosystem Integration** — Bundled KiCad footprint (`Kicad/kicad-footprints-master`) and symbol (`Kicad/kicad-symbols-master (2)`) libraries with indexing and parsing.
 - **Project Persistence & Cloud Sync** — Native `.floz` project save/load serialization with optional Supabase cloud workspace sync.
@@ -91,7 +91,7 @@ For full setup details and optional environment variables, see [`.env.example`](
 ## Attribution & Licensing
 
 - **Original Source Repository:** Migrated from [`nrnnaveen/PCP-Design-Software`](https://github.com/nrnnaveen/PCP-Design-Software) with full git commit history preserved.
-- **Contributors:** Naveen M (`nrnnaveen`), Shaber Mohamad B (`FLOZ Tech`), and the FloZ EDA Engineering Team.
+- **Contributors:** Naveen M (`nrnnaveen`), Shaber Mohamad B (`FLOZ Tech`), and the FLOZ ECA Engineering Team.
 - **Project License:** No root `LICENSE` file was present in the original upstream repository. All original author attributions and commit histories are preserved. Contact the maintainer before redistributing under a specific license.
 - **KiCad Libraries (`Kicad/`):** Bundled KiCad footprint and symbol libraries are licensed under the **Creative Commons CC-BY-SA 4.0 License** with the KiCad library exception. See:
   - [`Kicad/kicad-footprints-master/LICENSE.md`](Kicad/kicad-footprints-master/LICENSE.md)

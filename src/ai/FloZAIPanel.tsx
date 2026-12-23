@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - FloZ AI Panel (FloZ AI Phase 2)
+ * FLOZ ECA - FLOZ AI Panel (FLOZ AI Phase 2)
  * Production-grade AI engineering assistant with AbortController cancellation, pre/post-apply validation,
  * clickable cross-probing, permission badges, and multi-provider health indicators.
  */
@@ -71,7 +71,7 @@ export const FloZAIPanel: React.FC<Props> = ({
     {
       id: 'msg_welcome',
       role: 'assistant',
-      content: `## FloZ AI
+      content: `## FLOZ AI
 Engineering assistant for schematic capture, PCB layout, ERC/DRC diagnostics, and circuit analysis.
 
 Ask questions about your design, inspect nets and components, or choose a quick action below:`,
@@ -295,7 +295,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
       {
         id: `msg_welcome_${Date.now()}`,
         role: 'assistant',
-        content: `## FloZ AI — New Session\nEngineering assistant ready. Ask about your design or synthesize circuits.`,
+        content: `## FLOZ AI — New Session\nEngineering assistant ready. Ask about your design or synthesize circuits.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
     ]);
@@ -309,7 +309,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
         <div className="flex items-center space-x-2">
           <Sparkles size={14} className="text-blue-500" />
           <span className="font-semibold text-cad-textHeading tracking-wide text-xs">
-            FloZ AI
+            FLOZ AI
           </span>
         </div>
 
@@ -349,7 +349,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
             >
               {/* Message Header */}
               <div className="flex items-center space-x-1.5 text-[10px] font-mono text-cad-textMuted px-1">
-                <span className="font-semibold text-cad-textHeading">{isUser ? 'You' : 'FloZ AI'}</span>
+                <span className="font-semibold text-cad-textHeading">{isUser ? 'You' : 'FLOZ AI'}</span>
                 <span>•</span>
                 <span>{msg.timestamp}</span>
               </div>
@@ -469,7 +469,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
               </span>
-              <span className="font-mono text-[11px]">FloZ AI is synthesizing...</span>
+              <span className="font-mono text-[11px]">FLOZ AI is synthesizing...</span>
             </div>
             <button
               onClick={handleStopGenerating}
@@ -488,7 +488,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
         <div className="relative rounded-lg border border-cad-inputBorder bg-cad-inputBg focus-within:border-blue-500 transition-colors shadow-xs flex flex-col">
           <textarea
             rows={2}
-            placeholder="Ask FloZ AI or describe a circuit to generate..."
+            placeholder="Ask FLOZ AI or describe a circuit to generate..."
             value={inputPrompt}
             onChange={(e) => setInputPrompt(e.target.value)}
             onKeyDown={(e) => {
@@ -534,7 +534,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
                 type="button"
                 onClick={() => setShowSettingsModal(true)}
                 className="p-1 text-cad-textMuted hover:text-cad-text rounded transition-colors"
-                title="FloZ AI Settings"
+                title="FLOZ AI Settings"
               >
                 <Settings size={13} />
               </button>

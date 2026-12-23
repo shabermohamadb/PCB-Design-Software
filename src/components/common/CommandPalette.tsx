@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Command Palette (Cmd/Ctrl+K)
+ * FLOZ ECA — Command Palette (Cmd/Ctrl+K)
  * Fast keyboard-first pro-tool launcher for CAD workspace switching and actions.
  */
 
@@ -191,7 +191,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
         {/* Footer info bar */}
         <div className="h-7 px-3 bg-cad-header border-t border-cad-border flex items-center justify-between text-[10px] font-mono text-cad-textMuted">
           <span>Navigate with ↑ ↓ · Select with ↵</span>
-          <span>FloZ ECA v{siteConfig.version}</span>
+          <span>FLOZ ECA v{siteConfig.version}</span>
         </div>
       </div>
     </div>

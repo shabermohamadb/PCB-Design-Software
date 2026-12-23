@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Official Brand Lockup
+ * FLOZ ECA — Official Brand Lockup
  * Combines the geometric PCB LogoMark with the precision typography wordmark.
  * Standardized across navbar, splash, landing, and auth dialogs.
  */
@@ -58,7 +58,7 @@ export const Logo: React.FC<LogoProps> = ({
         <div className="flex flex-col leading-none">
           <div className="flex items-center gap-1.5">
             <span className={`text-cad-textHeading font-semibold ${titleSizeMap[size]}`}>
-              FloZ
+              FLOZ
             </span>
             <span className="text-[10px] font-mono font-semibold px-1 py-0.2 rounded-xs bg-accent-subtle text-accent-primary border border-accent-primary/20">
               ECA

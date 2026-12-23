@@ -1,6 +1,6 @@
 /**
- * FloZ ECA - Schematic Circuit Compiler
- * Compiles a structured CircuitDesignPlan into real, authoritative FloZ ECA schematic objects.
+ * FLOZ ECA - Schematic Circuit Compiler
+ * Compiles a structured CircuitDesignPlan into real, authoritative FLOZ ECA schematic objects.
  */
 
 import { ApexProject, SchematicSymbolInstance } from '../../core/types';

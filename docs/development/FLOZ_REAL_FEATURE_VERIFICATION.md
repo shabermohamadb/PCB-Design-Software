@@ -1,4 +1,4 @@
-# FloZ ECA — Real Feature Verification Matrix & Technical Audit
+# FLOZ ECA — Real Feature Verification Matrix & Technical Audit
 
 **Audit Date**: August 2026  
 **Auditor**: Principal EDA Verification Engineer & Independent Release Auditor  
@@ -51,8 +51,8 @@
 | **Theme & Design Token System** | Yes | **VERIFIED** | 5 engineering palettes (`dark`, `high-contrast`, `light`, `midnight`, `slate`) with `getCanvasColors` resolving all canvas elements. Tested in `safeRollbackAndProfessionalTheme.test.ts`. |
 | **Cross-Probing (Schematic <-> PCB)** | Yes | **VERIFIED** | Selecting an object in Schematic or PCB emits `ECO_EVENT` synchronization to highlight corresponding footprint/symbol. Tested in `kicadMTVArchitecture.test.ts`. |
 | **Undo / Redo Transaction Engine** | Yes | **VERIFIED** | Full multi-step undo/redo stack tested with 100+ sequential state modifications without memory corruption. Tested in `realWorldEngineeringAudit.test.ts`. |
-| **Cross-Platform Linux AppImage** | Yes | **VERIFIED** | `FloZ AI PCB Editor-1.0.0.AppImage` (129 MB) built, extracted, and verified as a valid ELF executable. |
-| **Cross-Platform Windows NSIS & Zip** | Yes | **PARTIALLY VERIFIED** | `FloZ AI PCB Editor 1.0.0.exe` (90 MB) and `FloZ AI PCB Editor-1.0.0-win.zip` (145 MB) built cleanly; Windows execution not directly testable on Linux host. |
+| **Cross-Platform Linux AppImage** | Yes | **VERIFIED** | `FLOZ ECA-1.0.0.AppImage` (129 MB) built, extracted, and verified as a valid ELF executable. |
+| **Cross-Platform Windows NSIS & Zip** | Yes | **PARTIALLY VERIFIED** | `FLOZ ECA 1.0.0.exe` (90 MB) and `FLOZ ECA-1.0.0-win.zip` (145 MB) built cleanly; Windows execution not directly testable on Linux host. |
 | **STEP 3D CAD Export** | No | **NOT IMPLEMENTED** | Mechanical 3D CAD STEP file export is not yet implemented. |
 | **IPC-2581 / ODB++ Export** | No | **NOT IMPLEMENTED** | Enterprise XML manufacturing container formats are not implemented. |
 | **Real-time Push-and-Shove Router** | No | **NOT IMPLEMENTED** | High-end topological shove router is not present; obstacle avoidance and 45° collision prevention are implemented. |
@@ -83,4 +83,4 @@
 Based strictly on verified capabilities without marketing inflation:
 $$\text{Verified Parity Score} = \frac{26 \text{ Verified} + 0.5 \times 5 \text{ Partial}}{35 \text{ Total Evaluated}} = \mathbf{81.4\%}$$
 
-FloZ ECA provides an authentic, mathematically sound engineering workflow for real schematic capture, multi-layer PCB layout, ERC/DRC rule validation, 3D inspection, and RS-274X Gerber manufacturing generation.
+FLOZ ECA provides an authentic, mathematically sound engineering workflow for real schematic capture, multi-layer PCB layout, ERC/DRC rule validation, 3D inspection, and RS-274X Gerber manufacturing generation.

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Multi-Select Library Import Preview & Conflict Resolution Modal
+ * FLOZ ECA - Multi-Select Library Import Preview & Conflict Resolution Modal
  * Interactive inspection list with vector preview, conflict handling, and batch commit.
  */
 

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Placement Planner
+ * FLOZ ECA - Placement Planner
  * Engineering-aware layout algorithm allocating non-overlapping, grid-aligned functional domains.
  */
 

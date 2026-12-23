@@ -1,4 +1,4 @@
-# FloZ ECA — Release Readiness Matrix & Quality Audit
+# FLOZ ECA — Release Readiness Matrix & Quality Audit
 
 **Document Version**: 2.0.0  
 **Build Target**: Production Web & Cross-Platform Native Desktop  

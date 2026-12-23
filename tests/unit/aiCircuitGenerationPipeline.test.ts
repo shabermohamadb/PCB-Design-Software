@@ -15,7 +15,7 @@ import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 import { ContextBuilder } from '../../src/ai/contextBuilder';
 import { ToolCallParser } from '../../src/ai/generation/toolCallParser';
 
-describe('FloZ AI Phase 4 — Real AI-To-Schematic Generation Engine', () => {
+describe('FLOZ AI Phase 4 — Real AI-To-Schematic Generation Engine', () => {
   it('1. Design Intent: parses complex STM32 + USB-C + Regulator + SHT31 request into structured plan', () => {
     const prompt = 'Create a complete STM32 + USB-C + 3.3V regulator + SHT31 I2C sensor circuit';
     const plan = DesignIntent.parsePrompt(prompt);

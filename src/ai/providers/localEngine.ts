@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Local Offline Engineering AI Engine (Phase 3)
+ * FLOZ ECA - Local Offline Engineering AI Engine (Phase 3)
  * Deterministic rule-based engineering solver supporting pin-to-pin wiring proposals,
  * dynamic power pin decoupling, precision formula calculations, and explicit fact/recommendation segregation.
  */
@@ -12,7 +12,7 @@ import { DesignIntent } from '../generation/designIntent';
 import { SchematicCompiler } from '../generation/schematicCompiler';
 
 export class LocalEngineeringEngine implements IAIProvider {
-  public name = 'FloZ Local Engineering Engine (Offline)';
+  public name = 'FLOZ Local Engineering Engine (Offline)';
 
   public getCapabilities(): ProviderCapabilities {
     return {
@@ -25,7 +25,7 @@ export class LocalEngineeringEngine implements IAIProvider {
   }
 
   public async testConnection(): Promise<{ ok: boolean; message: string }> {
-    return { ok: true, message: 'FloZ Local Offline Engineering Engine is operational and ready.' };
+    return { ok: true, message: 'FLOZ Local Offline Engineering Engine is operational and ready.' };
   }
 
   public async listModels(): Promise<string[]> {

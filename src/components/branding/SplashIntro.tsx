@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Signature Code-Driven Splash & Entry Sequence
+ * FLOZ ECA — Signature Code-Driven Splash & Entry Sequence
  * Draws the PCB trace mark via SVG stroke-dashoffset, resolves the wordmark, and gracefully reveals the workspace.
  * Session-gated via sessionStorage and instantly skippable.
  */
@@ -45,7 +45,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ onComplete, forceShow 
     if (!isVisible) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['Escape', 'Space', 'Enter'].includes(e.key)) {
+      if (['Escape', ' ', 'Enter'].includes(e.key)) {
         finishSplash();
       }
     };
@@ -144,7 +144,7 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ onComplete, forceShow 
         >
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold tracking-tight text-cad-textHeading">
-              FloZ
+              FLOZ
             </span>
             <span className="text-xs font-mono font-semibold px-1.5 py-0.5 rounded-xs bg-accent-subtle text-accent-primary border border-accent-primary/25">
               ECA

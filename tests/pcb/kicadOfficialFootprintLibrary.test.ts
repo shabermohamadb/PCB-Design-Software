@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Official KiCad Footprint Library Integration Test Suite
+ * FLOZ ECA - Official KiCad Footprint Library Integration Test Suite
  * Comprehensive verification of official KiCad footprint parsing, indexing,
  * lazy-loading, pin-to-pad integrity, ECO synchronization, routing attachment,
  * and 3D board viewer compatibility.

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Missing Assets Management Dialog
+ * FLOZ ECA — Missing Assets Management Dialog
  * Displays and auto-resolves missing symbols, footprints, and 3D packages.
  */
 

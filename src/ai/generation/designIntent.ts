@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Universal Design Intent Analyzer (Production Hardened)
+ * FLOZ ECA - Universal Design Intent Analyzer (Production Hardened)
  * Parses arbitrary engineering requests into verified, domain-structured circuit design plans.
  */
 

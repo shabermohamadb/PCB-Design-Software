@@ -11,7 +11,7 @@ import { createDemoProject } from '../../src/examples/demoProject';
 import { SchematicHelper } from '../../src/schematic/helper';
 import { NetConnectivitySolver } from '../../src/schematic/connectivity';
 
-describe('FloZ ECA — Component Selection, "R" Key Rotation & Schematic Wire Connection Suite', () => {
+describe('FLOZ ECA — Component Selection, "R" Key Rotation & Schematic Wire Connection Suite', () => {
   let project: ApexProject;
 
   beforeEach(() => {

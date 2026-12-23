@@ -77,7 +77,7 @@ describe('Accounts and cloud storage', () => {
 
   it('does not sign in before the address is confirmed', async () => {
     server.confirmByMail = true;
-    await expect(AuthService.signUp('new@circuit.io', 'secret-1')).rejects.toThrow(/confirmation email/i);
+    expect(await AuthService.signUp('new@circuit.io', 'secret-1')).toBeNull();
     expect(AuthService.isGuest()).toBe(true);
   });
 

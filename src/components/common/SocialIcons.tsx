@@ -81,8 +81,8 @@ export const SocialLinksRow: React.FC<SocialLinksRowProps> = ({
         href={siteConfig.social.github}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="FloZ Official GitHub"
-        title="GitHub: FloZ-Official"
+        aria-label="FLOZ Official GitHub"
+        title="GitHub: FLOZ-Official"
         className="p-1 rounded text-cad-textMuted hover:text-cad-text hover:bg-cad-surfaceHover transition-colors duration-fast"
       >
         <GithubIcon size={iconSize} />
@@ -93,8 +93,8 @@ export const SocialLinksRow: React.FC<SocialLinksRowProps> = ({
         href={siteConfig.social.linkedin}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="FloZ LinkedIn"
-        title="LinkedIn: FloZ Hub"
+        aria-label="FLOZ LinkedIn"
+        title="LinkedIn: FLOZ Hub"
         className="p-1 rounded text-cad-textMuted hover:text-blue-500 hover:bg-cad-surfaceHover transition-colors duration-fast"
       >
         <LinkedinIcon size={iconSize} />
@@ -105,8 +105,8 @@ export const SocialLinksRow: React.FC<SocialLinksRowProps> = ({
         href={siteConfig.social.discord}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="FloZ Official Discord"
-        title="Discord: FloZ Community"
+        aria-label="FLOZ Official Discord"
+        title="Discord: FLOZ Community"
         className="p-1 rounded text-cad-textMuted hover:text-indigo-400 hover:bg-cad-surfaceHover transition-colors duration-fast"
       >
         <DiscordIcon size={iconSize} />
@@ -117,7 +117,7 @@ export const SocialLinksRow: React.FC<SocialLinksRowProps> = ({
         href={siteConfig.social.instagram}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="FloZ Official Instagram"
+        aria-label="FLOZ Official Instagram"
         title="Instagram: @floz.official"
         className="p-1 rounded text-cad-textMuted hover:text-pink-500 hover:bg-cad-surfaceHover transition-colors duration-fast"
       >
@@ -128,7 +128,7 @@ export const SocialLinksRow: React.FC<SocialLinksRowProps> = ({
       {showEmail && siteConfig.contactEmail && (
         <a
           href={`mailto:${siteConfig.contactEmail}`}
-          aria-label="Contact FloZ Team via Email"
+          aria-label="Contact FLOZ Team via Email"
           title={`Email: ${siteConfig.contactEmail}`}
           className="p-1 rounded text-cad-textMuted hover:text-emerald-500 hover:bg-cad-surfaceHover transition-colors duration-fast"
         >

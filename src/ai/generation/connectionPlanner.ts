@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Connection Planner
+ * FLOZ ECA - Connection Planner
  * Generates orthogonal wire routing, net labels, and junctions between authoritative pin tip coordinates.
  */
 

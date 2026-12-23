@@ -1,12 +1,12 @@
-# FloZ ECA vs. KiCad Feature Parity Matrix
+# FLOZ ECA vs. KiCad Feature Parity Matrix
 
-**Document Purpose**: Comprehensive feature breakdown comparing FloZ ECA capabilities against KiCad industry benchmarks.
+**Document Purpose**: Comprehensive feature breakdown comparing FLOZ ECA capabilities against KiCad industry benchmarks.
 
 ---
 
 ## Parity Classification Matrix
 
-| Subsystem | KiCad Capability | FloZ ECA Status | Priority | Implementation Strategy | Notes |
+| Subsystem | KiCad Capability | FLOZ ECA Status | Priority | Implementation Strategy | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **Core Architecture** | Model-Tool-View Decoupling | **COMPLETE** | REQUIRED | `src/core/toolManager.ts` | State machine with tool lifecycles |
 | **Core Architecture** | Homogeneous 2D Affine Matrix | **COMPLETE** | REQUIRED | `src/core/transformMatrix.ts` | Subpixel world/screen math & high-DPI |

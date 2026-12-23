@@ -1,4 +1,4 @@
-# FloZ ECA — Professional Engineering UI/UX Design System
+# FLOZ ECA — Professional Engineering UI/UX Design System
 
 **Document Version**: 2.0.0  
 **Design Philosophy**: High-Density, Crisp Contrast, Zero-Distraction CAD Ergonomics  
@@ -7,7 +7,7 @@
 
 ## 1. Design Philosophy & Principles
 
-FloZ ECA is engineered strictly for professional electrical and electronics engineers. The user interface eliminates superfluous SaaS decoration, neon glows, slow animations, and oversized padding in favor of:
+FLOZ ECA is engineered strictly for professional electrical and electronics engineers. The user interface eliminates superfluous SaaS decoration, neon glows, slow animations, and oversized padding in favor of:
 
 1. **Information Density**: Compact toolbars, 11px/12px data readouts, monospace engineering dimensions, and collapsible side docks.
 2. **Deterministic Feedback**: Live coordinate readouts ($X, Y$), delta indicators ($\Delta X, \Delta Y$), track length tuning HUDs, and real-time net connectivity status.

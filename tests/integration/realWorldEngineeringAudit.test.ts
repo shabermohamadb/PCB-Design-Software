@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Real-World Engineering Audit & Deep KiCad Parity Verification Test Suite
+ * FLOZ ECA — Real-World Engineering Audit & Deep KiCad Parity Verification Test Suite
  * Exhaustively tests realistic multi-stage workflows without mocks or placeholders.
  */
 
@@ -39,7 +39,7 @@ import { PCBCalculators } from '../../src/calculator/calculators';
 import { getCanvasColors } from '../../src/theme/themeManager';
 import { RubberBandRouter } from '../../src/schematic/rubberBandRouter';
 
-describe('FloZ ECA — Deep Real-World Engineering & Parity Audit', () => {
+describe('FLOZ ECA — Deep Real-World Engineering & Parity Audit', () => {
   // =========================================================================
   // Section 4 & 5: Schematic Real-World Workflow & Connectivity Integrity
   // =========================================================================

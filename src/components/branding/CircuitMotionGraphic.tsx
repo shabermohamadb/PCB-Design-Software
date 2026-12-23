@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Kinetic Circuit Motion Graphic
+ * FLOZ ECA — Kinetic Circuit Motion Graphic
  * Hardware-grade interactive PCB trace simulation.
  * Procedurally draws 45-degree octilinear tracks, SMD component pads,
  * microvias, and kinetic electron/signal pulses flowing across circuit nets.

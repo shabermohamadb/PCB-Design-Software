@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Final Adversarial QA & Production Certification Test Suite
+ * FLOZ ECA - Final Adversarial QA & Production Certification Test Suite
  * Validates non-hardcoded behavior, dynamic component resolution, pin mapping,
  * polarity, net renaming, mutation editing, transaction rollbacks, unrouted net detection,
  * ERC/DRC dynamism, and state synchronization across novel designs (ESP32 Sensor Node).
@@ -25,7 +25,7 @@ import { ProjectSerializer } from '../../src/core/serialization';
 import { TransactionManager } from '../../src/core/transaction';
 import { NetConnectivitySolver } from '../../src/schematic/connectivity';
 
-describe('FloZ EDA — Master Adversarial QA & Production Certification', () => {
+describe('FLOZ ECA — Master Adversarial QA & Production Certification', () => {
   const esp32Prompt =
     'Create a small ESP32 sensor board with an ESP32 module, 3.3V voltage regulator, 100uF input capacitor, two 100nF decoupling capacitors, an I2C temperature sensor, one status LED with a 1k resistor, one push button with a 10k pull-up resistor, and a USB power input. Generate the schematic, assign footprints, generate the PCB, place and route components, run ERC and DRC, and show the 3D board.';
 

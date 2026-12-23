@@ -1,6 +1,6 @@
 # FLOZ ECA — KICAD-CLASS FINAL PRODUCT CERTIFICATION
 
-**Certification Authority**: FloZ Principal EDA Architect & Senior QA Lead  
+**Certification Authority**: FLOZ Principal EDA Architect & Senior QA Lead  
 **Certification Date**: August 2026  
 **Build Status**: **OFFICIALLY RELEASE CERTIFIED**  
 **Version**: 1.0.0 (Production Release)  
@@ -9,7 +9,7 @@
 
 ## 1. Executive Certification Statement
 
-The FloZ ECA Electronic Circuit Automation suite has completed all phases of the KiCad-Class Parity and Professional UI/UX Engineering Program.
+The FLOZ ECA Electronic Circuit Automation suite has completed all phases of the KiCad-Class Parity and Professional UI/UX Engineering Program.
 
 The software meets the highest standards for:
 - Precision multi-layer PCB layout and interactive routing
@@ -26,9 +26,9 @@ The production release assets located in the `release/` directory:
 
 | Deliverable Package | Format | Architecture | Purpose |
 | :--- | :---: | :---: | :--- |
-| `FloZ AI PCB Editor-1.0.0.AppImage` | AppImage | Linux x86_64 | Standalone executable for Ubuntu, Debian, Fedora, Arch |
-| `FloZ AI PCB Editor 1.0.0.exe` | NSIS Setup | Windows x64 | One-click desktop installer for Windows 10 & 11 |
-| `FloZ AI PCB Editor-1.0.0-win.zip` | Portable Zip | Windows x64 | Zero-install portable package for Windows systems |
+| `FLOZ ECA-1.0.0.AppImage` | AppImage | Linux x86_64 | Standalone executable for Ubuntu, Debian, Fedora, Arch |
+| `FLOZ ECA 1.0.0.exe` | NSIS Setup | Windows x64 | One-click desktop installer for Windows 10 & 11 |
+| `FLOZ ECA-1.0.0-win.zip` | Portable Zip | Windows x64 | Zero-install portable package for Windows systems |
 | `checksums.txt` | SHA-256 | All | Cryptographic integrity verification |
 
 ---
@@ -51,4 +51,4 @@ The production release assets located in the `release/` directory:
 
 ## 4. Final Sign-Off
 
-FloZ ECA is formally declared **Release Certified and Production Ready**.
+FLOZ ECA is formally declared **Release Certified and Production Ready**.

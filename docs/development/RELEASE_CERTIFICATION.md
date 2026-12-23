@@ -1,6 +1,6 @@
-# FloZ ECA — Official Release Certification Report
+# FLOZ ECA — Official Release Certification Report
 
-**Product**: FloZ ECA (Electronic Circuit Architect & PCB Engine)  
+**Product**: FLOZ ECA (Electronic Circuit Architect & PCB Engine)  
 **Version**: 1.0.0 (Build: 2026.08.22-GA)  
 **Architecture**: Decoupled Model-Tool-View (MTV) Engineering Pipeline  
 **Certification Status**: **RELEASE READY WITH KNOWN LIMITATIONS**  
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-FloZ ECA has successfully undergone a complete **KiCad-Class Product Release Certification** audit. All subsystems across Schematic Capture (`Eeschema` paradigm), PCB Layout (`Pcbnew` paradigm), 3D WebGL Visualization (`3D_VIEWER` paradigm), and Cross-Platform Desktop Packaging have met production certification criteria.
+FLOZ ECA has successfully undergone a complete **KiCad-Class Product Release Certification** audit. All subsystems across Schematic Capture (`Eeschema` paradigm), PCB Layout (`Pcbnew` paradigm), 3D WebGL Visualization (`3D_VIEWER` paradigm), and Cross-Platform Desktop Packaging have met production certification criteria.
 
 ### Certification Scorecard:
 - **Test Suite Pass Rate**: **100%** (25 Test Suites, 188 / 188 Tests Passing)
@@ -43,8 +43,8 @@ FloZ ECA has successfully undergone a complete **KiCad-Class Product Release Cer
 | **PBR Materials** | **VERIFIED** | Semi-translucent FR-4, Amber Polyimide, ENIG Gold, HASL Tin, Bare Cu | None |
 | **Performance** | **VERIFIED** | <150ms netlist/ERC solve on 100 parts; <350ms on 500 parts | None |
 | **Electron Security**| **VERIFIED** | `contextIsolation: true`, `nodeIntegration: false`, minimal IPC bridge | None |
-| **Linux Packaging** | **VERIFIED** | Standalone `FloZ AI PCB Editor-1.0.0.AppImage` builds and runs cleanly | None |
-| **Windows Packaging**| **STATICALLY VERIFIED** | Valid PE binary generation (`FloZ AI PCB Editor 1.0.0.exe` & zip) | Windows runtime unverified on Linux host |
+| **Linux Packaging** | **VERIFIED** | Standalone `FLOZ ECA-1.0.0.AppImage` builds and runs cleanly | None |
+| **Windows Packaging**| **STATICALLY VERIFIED** | Valid PE binary generation (`FLOZ ECA 1.0.0.exe` & zip) | Windows runtime unverified on Linux host |
 
 ---
 
@@ -82,7 +82,7 @@ FloZ ECA has successfully undergone a complete **KiCad-Class Product Release Cer
 ## 6. Release Binary Checksums
 
 ```
-eb73efba5252f5b31da1b6e0b2405774cface8deab2434e8ba28a51ac0eb44a4  release/FloZ AI PCB Editor-1.0.0.AppImage (129 MB)
-e3087bcf7b7a44d649bba78e98bdbf2aa4a5872bc18341cc52a510d232a0e9b3  release/FloZ AI PCB Editor 1.0.0.exe (90 MB)
-0ef3c58c30c04d76b55aebaf506e431ada2cad3d78e59d36c123d179248fc295  release/FloZ AI PCB Editor-1.0.0-win.zip (145 MB)
+eb73efba5252f5b31da1b6e0b2405774cface8deab2434e8ba28a51ac0eb44a4  release/FLOZ ECA-1.0.0.AppImage (129 MB)
+e3087bcf7b7a44d649bba78e98bdbf2aa4a5872bc18341cc52a510d232a0e9b3  release/FLOZ ECA 1.0.0.exe (90 MB)
+0ef3c58c30c04d76b55aebaf506e431ada2cad3d78e59d36c123d179248fc295  release/FLOZ ECA-1.0.0-win.zip (145 MB)
 ```

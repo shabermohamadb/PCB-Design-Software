@@ -4,14 +4,14 @@ import { ProjectSerializer } from '../../src/core/serialization';
 import { TransactionManager } from '../../src/core/transaction';
 import { SpatialIndex } from '../../src/core/spatialIndex';
 
-describe('Apex EDA Core Subsystem Tests', () => {
+describe('FLOZ ECA Core Subsystem Tests', () => {
   it('should serialize and deserialize a project deterministically', () => {
     const demo = createDemoProject();
     const serialized = ProjectSerializer.serialize(demo);
-    expect(serialized).toContain('FloZ MCU Reference Board');
+    expect(serialized).toContain('FLOZ MCU Reference Board');
 
     const deserialized = ProjectSerializer.deserialize(serialized);
-    expect(deserialized.metadata.name).toBe('FloZ MCU Reference Board');
+    expect(deserialized.metadata.name).toBe('FLOZ MCU Reference Board');
     expect(deserialized.pcb.footprints.length).toBe(demo.pcb.footprints.length);
     expect(deserialized.schematic.sheets[0].symbols.length).toBe(
       demo.schematic.sheets[0].symbols.length

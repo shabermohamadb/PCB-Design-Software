@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Component & Library Management Dialog
+ * FLOZ ECA — Component & Library Management Dialog
  * Supports browsing, searching, previewing, and importing KiCad symbol & footprint libraries.
  */
 
@@ -151,7 +151,7 @@ export const LibraryManager: React.FC<Props> = ({
             </div>
             <div>
               <h2 id="libmanager-dialog-title" className="text-xs sm:text-sm font-semibold text-cad-textHeading flex items-center gap-2">
-                <span>FloZ ECA Library Manager</span>
+                <span>FLOZ ECA Library Manager</span>
                 <span className="text-[10px] px-1.5 py-0.2 bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 rounded-xs font-mono">
                   {libraries.length} Libraries Available
                 </span>
@@ -562,7 +562,7 @@ export const LibraryManager: React.FC<Props> = ({
           isOpen={Boolean(importAnalysis)}
           onClose={() => setImportAnalysis(null)}
           onImportComplete={(summary) => {
-            showStatus(`Successfully imported ${summary.importedCount} items into FloZ ECA.`);
+            showStatus(`Successfully imported ${summary.importedCount} items into FLOZ ECA.`);
           }}
         />
       )}

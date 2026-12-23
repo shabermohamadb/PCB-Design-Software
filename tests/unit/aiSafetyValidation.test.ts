@@ -9,7 +9,7 @@ import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 import { OpenRouterProvider } from '../../src/ai/providers/openRouterProvider';
 import { OllamaProvider } from '../../src/ai/providers/ollamaProvider';
 
-describe('FloZ AI Phase 2 — Safety, Validation, and Circuit Synthesis Tests', () => {
+describe('FLOZ AI Phase 2 — Safety, Validation, and Circuit Synthesis Tests', () => {
   it('should validate legal action proposals with ActionValidator.preValidate', () => {
     const project = createDemoProject();
     const proposal = CircuitGenerator.generateDecouplingCap(project, 'U1', '+3.3V', 'GND', '100nF');

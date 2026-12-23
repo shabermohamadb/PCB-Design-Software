@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Schematic Geometry & Math Helpers
+ * FLOZ ECA - Schematic Geometry & Math Helpers
  * Exact world-space pin calculations, bounding boxes, magnetic snapping, and auto-referencing.
  */
 

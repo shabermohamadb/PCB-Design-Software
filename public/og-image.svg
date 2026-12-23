@@ -33,7 +33,7 @@
     <circle cx="1100" cy="350" r="6" fill="#10b981" />
   </g>
 
-  <!-- FloZ ECA Main Emblem -->
+  <!-- FLOZ ECA Main Emblem -->
   <g transform="translate(100, 160)">
     <rect width="110" height="110" rx="24" fill="#1e293b" stroke="url(#primaryGrad)" stroke-width="4" />
     <path d="M35 25 H75 V40 H50 V50 H65 V62 H50 V85 H35 Z" fill="url(#primaryGrad)" />
@@ -41,7 +41,7 @@
 
   <!-- Typography & Branding -->
   <text x="240" y="215" font-family="system-ui, -apple-system, 'Inter', sans-serif" font-weight="800" font-size="54" fill="#ffffff" letter-spacing="-1">
-    FloZ ECA
+    FLOZ ECA
   </text>
   <text x="500" y="215" font-family="system-ui, -apple-system, 'Inter', sans-serif" font-weight="500" font-size="28" fill="#38bdf8">
     — Electronic Circuit Architect

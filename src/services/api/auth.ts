@@ -145,9 +145,9 @@ export class AuthService {
   }
 
   /**
-   * Registers a new account.
+   * Registers a new account. Gives null when the address has to be confirmed by email first.
    */
-  public static async signUp(email: string, password: string, name?: string): Promise<User> {
+  public static async signUp(email: string, password: string, name?: string): Promise<User | null> {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {
       throw new Error('Please enter a valid email address.');
@@ -175,7 +175,7 @@ export class AuthService {
 
       if (data?.user) {
         // Without a session the address still has to be confirmed, so nobody is signed in yet
-        if (!data.session) throw new Error('Your account was created. Open the link in the confirmation email, then sign in.');
+        if (!data.session) return null;
         const newUser = this.mapSupabaseUser(data.user, displayName);
         this.currentUser = newUser;
         this.persist(newUser);
@@ -251,7 +251,7 @@ export class AuthService {
 
   private static mapSupabaseUser(sbUser: any, fallbackName?: string): User {
     const metadata = sbUser.user_metadata || {};
-    const name = metadata.name || fallbackName || sbUser.email?.split('@')[0] || 'FloZ Engineer';
+    const name = metadata.name || fallbackName || sbUser.email?.split('@')[0] || 'FLOZ Engineer';
     return {
       id: sbUser.id,
       email: sbUser.email || '',

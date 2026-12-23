@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Safe Rollback, Multi-Theme System & Performance Certification Suite
+ * FLOZ ECA — Safe Rollback, Multi-Theme System & Performance Certification Suite
  * Validates:
  * 1. Safe Rollback: KiCad bulk asset removal, instant library registry (<5ms)
  * 2. Default Dark Theme on startup
@@ -15,7 +15,7 @@ import { ThemeManager, AVAILABLE_THEMES, getCanvasColors, AppThemeId } from '../
 import { libraryRegistry } from '../../src/library/libraryRegistry';
 import { KiCadSymbolParser } from '../../src/library/kicadParser';
 
-describe('FloZ EDA — Safe Rollback, Multi-Theme & Performance Suite', () => {
+describe('FLOZ ECA — Safe Rollback, Multi-Theme & Performance Suite', () => {
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {

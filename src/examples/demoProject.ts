@@ -18,7 +18,7 @@ export function createDemoProject(): ApexProject {
     demo = {
       metadata: {
         id: 'proj_floz_ref_design_demo',
-        name: 'FloZ MCU Reference Board',
+        name: 'FLOZ MCU Reference Board',
         version: '1.0.0',
         author: 'FLOZ',
         description: 'Reference design: USB-C power, 3.3 V regulator, STM32F401, I2C temperature and humidity sensor, status LED.',

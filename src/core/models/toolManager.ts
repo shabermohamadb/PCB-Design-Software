@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - KiCad-Style Model-Tool-View (MTV) ToolManager & FSM Engine
+ * FLOZ ECA - KiCad-Style Model-Tool-View (MTV) ToolManager & FSM Engine
  * Provides an isolated finite state machine for interactive operations (Routing, Wire Drawing,
  * Selection, Component Transforms, Zone Pours, and CAD Drawing).
  */

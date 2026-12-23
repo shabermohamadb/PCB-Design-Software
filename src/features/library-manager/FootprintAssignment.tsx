@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Footprint Assignment Dialog
+ * FLOZ ECA — Footprint Assignment Dialog
  * Interactive 3-pane modal to map schematic symbols to PCB footprint packages.
  */
 

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Cookie & Telemetry Consent Banner
+ * FLOZ ECA — Cookie & Telemetry Consent Banner
  * Accessible, non-dark-pattern privacy consent complying with global privacy frameworks.
  */
 
@@ -80,7 +80,7 @@ export const CookieConsentBanner: React.FC<Props> = ({ onOpenPrivacyPolicy }) =>
           <div className="space-y-0.5">
             <h3 className="text-xs font-semibold text-cad-textHeading">Privacy &amp; Telemetry Notice</h3>
             <p className="text-[11px] text-cad-textMuted leading-relaxed">
-              FloZ ECA processes all PCB &amp; circuit designs locally. We use optional telemetry solely for anonymized error monitoring and CAD performance optimization.
+              FLOZ ECA processes all PCB &amp; circuit designs locally. We use optional telemetry solely for anonymized error monitoring and CAD performance optimization.
             </p>
           </div>
         </div>

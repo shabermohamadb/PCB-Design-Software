@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Connected Wire Segment Movement Test Suite
+ * FLOZ ECA - Connected Wire Segment Movement Test Suite
  * Validates topological wire route dragging, neighboring segment recalculation,
  * pin anchoring, junction preservation, undo/redo, and persistence.
  */

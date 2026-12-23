@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — KiCad Feature Parity Test Suite
+ * FLOZ ECA — KiCad Feature Parity Test Suite
  * Validates Buses, Bus Entries, No-Connect flags, Automated Annotation,
  * BOM generation, Theme token architecture, Differential Pair math, and Extended DRC checks.
  */

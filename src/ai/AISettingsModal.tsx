@@ -72,7 +72,7 @@ export const AISettingsModal: React.FC<Props> = ({
             </div>
             <div>
               <h2 id="ai-settings-title" className="text-xs sm:text-sm font-semibold text-cad-textHeading font-sans">
-                FloZ AI Assistant Settings
+                FLOZ AI Assistant Settings
               </h2>
               <p className="text-[10px] text-cad-textMuted font-mono">Provider &amp; Context Configuration</p>
             </div>
@@ -91,7 +91,7 @@ export const AISettingsModal: React.FC<Props> = ({
           {/* Model Selection */}
           <div className="space-y-1.5">
             <label className="text-[11px] text-cad-textHeading font-semibold flex items-center gap-1.5">
-              <Sparkles size={13} className="text-blue-600 dark:text-blue-400" /> Active FloZ Neural Model
+              <Sparkles size={13} className="text-blue-600 dark:text-blue-400" /> Active FLOZ Neural Model
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -109,7 +109,7 @@ export const AISettingsModal: React.FC<Props> = ({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-xs text-cad-textHeading">FloZ Super</span>
+                  <span className="font-semibold text-xs text-cad-textHeading">FLOZ Super</span>
                   <span className="text-[9px] font-mono px-1 py-0.2 rounded-xs bg-blue-600 text-white font-bold">Fast</span>
                 </div>
                 <p className="text-[10px] text-cad-textMuted mt-1 leading-snug">
@@ -132,7 +132,7 @@ export const AISettingsModal: React.FC<Props> = ({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-xs text-cad-textHeading">FloZ Ultra</span>
+                  <span className="font-semibold text-xs text-cad-textHeading">FLOZ Ultra</span>
                   <span className="text-[9px] font-mono px-1 py-0.2 rounded-xs bg-amber-600 text-white font-bold">Deep</span>
                 </div>
                 <p className="text-[10px] text-cad-textMuted mt-1 leading-snug">
@@ -146,7 +146,7 @@ export const AISettingsModal: React.FC<Props> = ({
           <div className="space-y-1.5">
             <label className="text-[11px] text-cad-textHeading font-semibold flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Key size={13} className="text-blue-600 dark:text-blue-400" /> FloZ AI Neural Key
+                <Key size={13} className="text-blue-600 dark:text-blue-400" /> FLOZ AI Neural Key
               </span>
               <span className="text-[10px] text-cad-textMuted font-mono">Configured in .env</span>
             </label>

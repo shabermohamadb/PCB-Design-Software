@@ -1,6 +1,6 @@
-# FloZ ECA — Release Certification Plan
+# FLOZ ECA — Release Certification Plan
 
-**Project**: FloZ ECA — Electronic Circuit Architect & PCB Engine  
+**Project**: FLOZ ECA — Electronic Circuit Architect & PCB Engine  
 **Target Quality Level**: KiCad-Class Production Grade  
 **Document Classification**: Engineering Release Certification Plan  
 **Release Target**: Version 1.0.0 (Web, Linux AppImage, Windows Portable Executable & ZIP)
@@ -9,7 +9,7 @@
 
 ## 1. Architecture Summary
 
-FloZ ECA is architected around a decoupled **Model-Tool-View (MTV)** pattern designed for real-time CAD interactivity and cross-platform execution.
+FLOZ ECA is architected around a decoupled **Model-Tool-View (MTV)** pattern designed for real-time CAD interactivity and cross-platform execution.
 
 ```mermaid
 graph TD

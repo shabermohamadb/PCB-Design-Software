@@ -54,8 +54,8 @@ function trace(path: Path2D, points: Point2D[], closed: boolean) {
 
 /** A pad or hole: its core, drawn with round edges */
 function drawShape(ctx: CanvasRenderingContext2D, shape: CopperShape, path: Path2D) {
-  if (shape.core.length >= 3) ctx.fill(path);
-  if (shape.radius > 0) {
+  if (shape.core.length !== 2) ctx.fill(path);
+  if (shape.radius > 0 && shape.core.length > 1) {
     ctx.lineWidth = shape.radius * 2;
     ctx.stroke(path);
   }
@@ -64,8 +64,8 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: CopperShape, path: Path
 function shapePath(shape: CopperShape): Path2D {
   const path = new Path2D();
   if (shape.core.length === 1) {
-    path.moveTo(shape.core[0].x, shape.core[0].y);
-    path.lineTo(shape.core[0].x, shape.core[0].y);
+    // Browsers do not draw a line without length, round ends or not
+    path.arc(shape.core[0].x, shape.core[0].y, shape.radius, 0, Math.PI * 2);
   } else trace(path, shape.core, shape.core.length >= 3);
   return path;
 }

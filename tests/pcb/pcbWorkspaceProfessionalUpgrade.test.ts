@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Professional PCB Layout Workspace Upgrade Verification Suite
+ * FLOZ ECA - Professional PCB Layout Workspace Upgrade Verification Suite
  * Tests footprint data integrity, on-board automatic placement, mounting holes,
  * dynamic copper track attachment on move and rotate, layer switching, and 3D compatibility.
  */

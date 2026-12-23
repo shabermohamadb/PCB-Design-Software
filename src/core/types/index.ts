@@ -1,5 +1,5 @@
 /**
- * Apex EDA - Authoritative Canonical Data Model Types
+ * FLOZ ECA - Authoritative Canonical Data Model Types
  * Single source of truth for the entire EDA platform.
  */
 

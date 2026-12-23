@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Application Settings & Preferences Dialog
+ * FLOZ ECA — Application Settings & Preferences Dialog
  * Manages UI themes, CAD grids, hotkey shortcuts, AI API keys, and workspace telemetry.
  */
 
@@ -54,7 +54,7 @@ export interface FlozPreset {
 export const FLOZ_PRESETS: FlozPreset[] = [
   {
     id: 'floz-proto-2l',
-    name: 'FloZ Standard Prototype',
+    name: 'FLOZ Standard Prototype',
     badge: 'Standard',
     tagline: '2-Layer Rapid Prototyping',
     description: 'Optimized for 2-layer FR-4 fabrication, high manufacturing yield, and rapid lab turnaround.',
@@ -69,7 +69,7 @@ export const FLOZ_PRESETS: FlozPreset[] = [
   },
   {
     id: 'floz-hdi-4l',
-    name: 'FloZ High-Density SMT',
+    name: 'FLOZ High-Density SMT',
     badge: 'Pro HDI',
     tagline: '4-Layer High-Density SMT',
     description: 'Fine-pitch BGAs, QFNs, dense microcontrollers, and 50Ω single-ended impedance control.',
@@ -84,7 +84,7 @@ export const FLOZ_PRESETS: FlozPreset[] = [
   },
   {
     id: 'floz-power-heavy',
-    name: 'FloZ Power Electronics',
+    name: 'FLOZ Power Electronics',
     badge: 'High Current',
     tagline: 'Heavy Copper Power & Thermal',
     description: 'Designed for motor controllers, power converters, high-current switching, and heat dissipation.',
@@ -99,7 +99,7 @@ export const FLOZ_PRESETS: FlozPreset[] = [
   },
   {
     id: 'floz-rf-controlled',
-    name: 'FloZ RF & High-Speed',
+    name: 'FLOZ RF & High-Speed',
     badge: 'RF Grade',
     tagline: 'Controlled Impedance & RF',
     description: 'Microstrip routing, RF transceivers, low-loss dielectrics, and matched differential lines.',
@@ -149,7 +149,7 @@ export const SettingsModal: React.FC<Props> = ({
   });
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
 
-  // FloZ Engineering Presets State
+  // FLOZ Engineering Presets State
   const [selectedPresetId, setSelectedPresetId] = useState<string>(() => {
     return localStorage.getItem('floz_active_preset') || 'floz-proto-2l';
   });
@@ -239,9 +239,9 @@ export const SettingsModal: React.FC<Props> = ({
           >
             {[
               { id: 'appearance', label: 'Appearance', icon: Sun },
-              { id: 'account', label: 'FloZ Account', icon: UserIcon },
+              { id: 'account', label: 'FLOZ Account', icon: UserIcon },
               { id: 'editor', label: 'Editor & Grid', icon: Sliders },
-              { id: 'ai', label: 'FloZ AI Engine', icon: Sparkles },
+              { id: 'ai', label: 'FLOZ AI Engine', icon: Sparkles },
               { id: 'application', label: 'Presets & Standards', icon: Layers },
             ].map((item) => {
               const Icon = item.icon;
@@ -446,10 +446,10 @@ export const SettingsModal: React.FC<Props> = ({
               <div className="space-y-3.5 max-w-xl">
                 <div>
                   <h3 className="text-xs font-semibold text-cad-textHeading uppercase font-mono tracking-wider mb-0.5">
-                    FloZ AI Engine
+                    FLOZ AI Engine
                   </h3>
                   <p className="text-xs text-cad-textMuted">
-                    Configure high-performance FloZ neural models, reasoning depth, and context scoping.
+                    Configure high-performance FLOZ neural models, reasoning depth, and context scoping.
                   </p>
                 </div>
 
@@ -472,7 +472,7 @@ export const SettingsModal: React.FC<Props> = ({
                         <div className="font-semibold text-cad-text flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Sparkles size={14} className="text-blue-500" />
-                            <span>FloZ Super</span>
+                            <span>FLOZ Super</span>
                           </span>
                           <span className="px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[9px] font-mono font-bold">
                             Default
@@ -499,7 +499,7 @@ export const SettingsModal: React.FC<Props> = ({
                         <div className="font-semibold text-cad-text flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Cpu size={14} className="text-purple-500" />
-                            <span>FloZ Ultra</span>
+                            <span>FLOZ Ultra</span>
                           </span>
                           <span className="px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 text-[9px] font-mono font-bold">
                             Deep
@@ -518,7 +518,7 @@ export const SettingsModal: React.FC<Props> = ({
                       <span>Engine Service:</span>
                       <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        FloZ Neural Network Active
+                        FLOZ Neural Network Active
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-cad-textMuted">
@@ -545,10 +545,10 @@ export const SettingsModal: React.FC<Props> = ({
               <div className="space-y-4 max-w-xl pb-2">
                 <div>
                   <h3 className="text-xs font-semibold text-cad-textHeading uppercase font-mono tracking-wider mb-0.5">
-                    FloZ Application Presets &amp; Standards
+                    FLOZ Application Presets &amp; Standards
                   </h3>
                   <p className="text-xs text-cad-textMuted">
-                    IPC-certified design rule presets, manufacturing stackups, and FloZ platform specifications.
+                    IPC-certified design rule presets, manufacturing stackups, and FLOZ platform specifications.
                   </p>
                 </div>
 
@@ -563,7 +563,7 @@ export const SettingsModal: React.FC<Props> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-semibold text-cad-text">
-                      FloZ Engineering Presets
+                      FLOZ Engineering Presets
                     </label>
                     <span className="text-[10px] text-cad-textMuted font-mono">
                       {project ? `Active: ${project.pcb.stackup?.filter((s) => s.type === 'copper').length || 2}L / ${project.designRules.minClearance}mm` : 'Global Presets'}
@@ -634,16 +634,16 @@ export const SettingsModal: React.FC<Props> = ({
                 <div className="space-y-1.5 pt-1">
                   <label className="block text-xs font-semibold text-cad-text flex items-center gap-1.5">
                     <ShieldCheck size={14} className="text-emerald-500" />
-                    <span>FloZ System Specifications</span>
+                    <span>FLOZ System Specifications</span>
                   </label>
                   <div className="p-3.5 bg-cad-panel rounded-md border border-cad-border space-y-2 text-xs shadow-sm">
                     <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
                       <span className="text-cad-textMuted">Application</span>
-                      <span className="font-semibold text-cad-text">FloZ ECA (Electronic Circuit Architect)</span>
+                      <span className="font-semibold text-cad-text">FLOZ ECA (Electronic Circuit Architect)</span>
                     </div>
                     <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
                       <span className="text-cad-textMuted">Platform Edition</span>
-                      <span className="font-mono text-cad-text font-medium">FloZ Studio Pro</span>
+                      <span className="font-mono text-cad-text font-medium">FLOZ Studio Pro</span>
                     </div>
                     <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
                       <span className="text-cad-textMuted">Footprint Standard</span>
@@ -663,7 +663,7 @@ export const SettingsModal: React.FC<Props> = ({
                     </div>
                     <div className="flex justify-between py-0.5 text-[11px]">
                       <span className="text-cad-textMuted">Workspace Engine</span>
-                      <span className="font-mono text-cad-text">FloZ Cloud Workspace Sync</span>
+                      <span className="font-mono text-cad-text">FLOZ Cloud Workspace Sync</span>
                     </div>
                   </div>
                 </div>

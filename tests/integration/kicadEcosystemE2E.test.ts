@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Official KiCad Libraries Ecosystem End-to-End Test Suite
+ * FLOZ ECA — Official KiCad Libraries Ecosystem End-to-End Test Suite
  * Conforms to the 17 Core Requirements for https://gitlab.com/kicad/libraries integration:
  *
  * 1. Dynamic KiCad Repository Discovery & Ecosystem Manager

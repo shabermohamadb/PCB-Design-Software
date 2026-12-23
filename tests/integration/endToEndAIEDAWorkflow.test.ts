@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - End-to-End AI EDA Workflow Master Test Suite
+ * FLOZ ECA - End-to-End AI EDA Workflow Master Test Suite
  * Validates the complete pipeline:
  * User Prompt -> Design Intent -> Component Resolution -> Pin-Pad Verification ->
  * Schematic Compilation -> PCB Placement -> Multi-Net Auto-Routing -> Ground Zone ->
@@ -21,7 +21,7 @@ import { AutoFixEngine } from '../../src/validation/autoFixEngine';
 import { ERCEngine } from '../../src/erc/ercEngine';
 import { DRCEngine } from '../../src/drc/drcEngine';
 
-describe('FloZ EDA - Master AI EDA Pipeline', () => {
+describe('FLOZ ECA - Master AI EDA Pipeline', () => {
   const masterPrompt =
     'Create a 5V USB power indicator with a red LED, 1k resistor, 100uF capacitor, 100nF capacitor, 1A fuse, reverse polarity protection diode, and a compact board.';
 

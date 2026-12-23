@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Professional PCB Layout Engine Test Suite
+ * FLOZ ECA - Professional PCB Layout Engine Test Suite
  * Comprehensive automated validation for coordinates, multi-layer system, 45°/90° routing,
  * via insertion with layer switching, copper zone geometry filling, thermal reliefs,
  * board stackup calculations, ratsnest, DRC, and transactional state integrity.
@@ -24,7 +24,7 @@ import { LayerManagerUtils, STANDARD_PCB_LAYERS } from '../../src/pcb/layers';
 import { RatsnestGenerator } from '../../src/pcb/ratsnest';
 import { DRCEngine } from '../../src/drc/drcEngine';
 
-describe('FloZ AI PCB Layout Engine — KiCad-Class Core Suite', () => {
+describe('FLOZ AI PCB Layout Engine — KiCad-Class Core Suite', () => {
   // -----------------------------------------------------------------
   // 1. Layer System & Technical Layers
   // -----------------------------------------------------------------

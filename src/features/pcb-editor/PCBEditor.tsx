@@ -722,8 +722,8 @@ export const PCBEditor: React.FC<Props> = ({
 
   return (
     <div onContextMenu={(e) => e.preventDefault()} className="relative w-full h-full flex flex-col bg-cad-bg overflow-hidden select-none font-sans min-w-0 min-h-0">
-      <div className="h-9 bg-cad-panel border-b border-cad-border px-3 flex items-center justify-between gap-3 z-10 shrink-0 text-xs min-w-0 overflow-x-auto no-scrollbar">
-        <div className="flex items-center space-x-1 shrink-0">
+      <div role="toolbar" aria-label="Board tools" className="min-h-9 bg-cad-panel border-b border-cad-border px-2 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 z-10 shrink-0 text-xs min-w-0">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
           {toolButton('select', 'Select', 'Select and move (S)', Move)}
           {toolButton('pan', 'Pan (H)', 'Pan (H, or drag with the right or middle button)', Hand)}
           {toolButton('route', 'Route', 'Route track (X)', RouteIcon)}

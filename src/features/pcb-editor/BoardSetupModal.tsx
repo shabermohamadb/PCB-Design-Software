@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Board Setup & Physical Stackup Dialog
+ * FLOZ ECA - Board Setup & Physical Stackup Dialog
  * Multi-tab engineering setup for Physical Stackup, Board Finish, Solder Mask, Design Rules & Net Classes.
  */
 

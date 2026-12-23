@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Geometric PCB Logomark
+ * FLOZ ECA — Geometric PCB Logomark
  * Built strictly from PCB circuit primitives: 45° routed trace, annular via rings, and solder terminal pads.
  * Forms an authentic "F" trace path that is crisp at 16px and scaleable to 200px+.
  */
@@ -34,7 +34,7 @@ export const LogoMark: React.FC<LogoMarkProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={`shrink-0 select-none ${className}`}
-      aria-label="FloZ ECA Logo Mark"
+      aria-label="FLOZ ECA Logo Mark"
     >
       {/* Background board surface for high contrast if needed, subtle round */}
       <rect

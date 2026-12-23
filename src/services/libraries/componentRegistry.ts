@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Unified Component Registry
+ * FLOZ ECA - Unified Component Registry
  * Authoritative system linking Component -> Symbol -> Footprint -> 3D Model with pin/pad compatibility verification.
  */
 

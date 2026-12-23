@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Professional Multi-Layer PCB System
+ * FLOZ ECA - Professional Multi-Layer PCB System
  * Layer definitions, categories, standard color schemes, and layer helper utilities.
  */
 

@@ -3,7 +3,7 @@
  * Connects the open project with the views: menus, editors, side panels and dialogs.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -62,7 +62,6 @@ import { FocusRequest, isBoardItem, SelectedItem } from '../core/selection';
 import { SEOEngine } from '../core/seo';
 import { ApexProject, DiagnosticViolation, PCBLayerId, SymbolDefinition } from '../core/types';
 import { Calculators } from '../calculator/Calculators';
-import { Board3DViewer } from '../features/3d-viewer/Board3DViewer';
 import { DRCPanel } from '../features/drc/DRCPanel';
 import { ERCPanel } from '../features/erc/ERCPanel';
 import { GerberViewer } from '../features/gerbview/GerberViewer';
@@ -105,6 +104,9 @@ import { SettingsModal } from './SettingsModal';
 import { TermsModal } from './TermsModal';
 import { Menu, MenuBar, MenuEntry } from './workspace/MenuBar';
 import { PromptToPCBModal } from './workspace/PromptToPCBModal';
+
+/** The 3D libraries are only loaded when the view is opened */
+const Board3DViewer = lazy(() => import('../features/3d-viewer/Board3DViewer').then((m) => ({ default: m.Board3DViewer })));
 
 type SidePanel = 'properties' | 'erc' | 'drc' | 'ai';
 type Dialog =
@@ -150,7 +152,7 @@ const startParameter = (name: string) => new URLSearchParams(window.location.sea
 
 function savedPanelWidth(): number {
   const wanted = parseInt(startParameter('panel_width') || localStorage.getItem('floz_right_panel_width') || '', 10);
-  return Number.isFinite(wanted) ? Math.min(850, Math.max(260, wanted)) : 360;
+  return Number.isFinite(wanted) ? Math.min(850, Math.max(260, wanted)) : 300;
 }
 
 export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
@@ -205,6 +207,18 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
       }
     },
     [notify]
+  );
+
+  const changeMaskColor = useCallback(
+    (solderMaskColor: string) =>
+      updateProject((p) => {
+        // White ink cannot be seen on white mask, so such a board is printed in black
+        const pale = solderMaskColor === '#e2e8f0';
+        const ink = p.pcb.silkscreenColor ?? '#ffffff';
+        const silkscreenColor = pale && ink === '#ffffff' ? '#18181b' : !pale && ink === '#18181b' ? '#ffffff' : ink;
+        return { ...p, pcb: { ...p.pcb, solderMaskColor, silkscreenColor } };
+      }, 'Change solder mask colour'),
+    [updateProject]
   );
 
   // ----- Navigation -----
@@ -672,7 +686,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
         { label: 'Product Landing Page...', icon: ExternalLink, action: () => goTo({ view: 'landing' }) },
         'separator',
         entry('help-about', Info),
-        { label: 'FloZ AI Overview...', icon: Sparkles, action: () => openAbout('floz-ai') },
+        { label: 'FLOZ AI Overview...', icon: Sparkles, action: () => openAbout('floz-ai') },
         { label: `How ${APP_NAME} Works...`, icon: GitMerge, action: () => openAbout('how-it-works') },
         { label: 'Features & Capabilities...', icon: Layers, action: () => openAbout('features') },
         { label: 'AI Disclaimer & Verification...', icon: ShieldAlert, action: () => openAbout('disclaimer') },
@@ -782,7 +796,6 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
   if (route.view === 'landing') {
     return page(
       <Landing
-        onOpenWorkspace={() => openTab('schematic')}
         onOpenDashboard={() => goTo({ view: 'dashboard' })}
         onOpenLogin={() => goTo({ view: 'login' })}
         onOpenSignup={() => goTo({ view: 'signup' })}
@@ -803,6 +816,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
         onSwitchToSignup={() => goTo({ view: 'signup' })}
         onSwitchToLogin={() => goTo({ view: 'login' })}
         onNavigateHome={() => goTo({ view: 'landing' })}
+        onContinueAsGuest={() => goTo({ view: 'dashboard' })}
         onOpenTerms={() => setDialog('terms')}
         onOpenPrivacyPolicy={() => setDialog('privacy')}
       />
@@ -988,7 +1002,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
                 ['properties', 'Inspector', Sliders, 'Properties Inspector'],
                 ['erc', 'ERC', AlertTriangle, 'Electrical Rules Check'],
                 ['drc', 'DRC', ShieldAlert, 'Design Rules Check'],
-                ['ai', 'FloZ AI', Sparkles, 'FloZ AI Assistant'],
+                ['ai', 'FLOZ AI', Sparkles, 'FLOZ AI Assistant'],
               ] as Array<[SidePanel, string, LucideIcon, string]>
             ).map(([id, label, Icon, title]) => (
               <button
@@ -1054,7 +1068,11 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
                 theme={theme}
               />
             )}
-            {tab === '3d' && <Board3DViewer project={project} theme={theme} />}
+            {tab === '3d' && (
+              <Suspense fallback={<div className="h-full grid place-items-center text-xs text-cad-textMuted">Loading the 3D view…</div>}>
+                <Board3DViewer pcb={project.pcb} theme={theme} onMaskColorChange={changeMaskColor} />
+              </Suspense>
+            )}
             {tab === 'simulation' && <SimulationPanel project={project} />}
             {tab === 'gerbview' && <GerberViewer project={project} />}
             {tab === 'calculator' && <Calculators />}
@@ -1076,7 +1094,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
             <ErrorBoundary key={panel} name="This panel" resetKey={project}>
               {panel === 'properties' && (
                 <PropertiesPanel
-                  editor={tab === 'pcb' ? 'pcb' : 'schematic'}
+                  editor={tab === 'schematic' ? 'schematic' : 'pcb'}
                   project={project}
                   selection={selection}
                   onUpdateProject={updateProject}

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Tool Call & Generation Output Parser
+ * FLOZ ECA - Tool Call & Generation Output Parser
  * Intercepts LLM tool-calling JSON lines and design intents, converting them into
  * clean human-readable summaries and authoritative, transaction-safe ActionProposals.
  */
@@ -174,7 +174,7 @@ export class ToolCallParser {
         const cleanText = `## Verified Project Facts\n` +
           `- Components Resolved (${addedSymbols.length}): ${addedSymbols.map((s) => `${s.reference} (${s.value})`).join(', ')}\n` +
           `- Wires Generated: ${addedWires.length} electrical wire segments.\n\n` +
-          `The schematic circuit has been compiled into real FloZ ECA objects.\n\n` +
+          `The schematic circuit has been compiled into real FLOZ ECA objects.\n\n` +
           `Click **[Apply Change]** below to commit these components to the active schematic canvas.`;
 
         return { cleanText, proposals, toolActivities };

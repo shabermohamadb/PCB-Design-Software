@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Schematic Wire Anchoring, Movement, and Orthogonal Routing Test Suite
+ * FLOZ ECA - Schematic Wire Anchoring, Movement, and Orthogonal Routing Test Suite
  * Validates KiCad/Flux-grade topological pin-to-wire anchoring, dynamic rubber-banding,
  * orthogonal Manhattan routing preservation, multi-segment corner tracking, rotation,
  * and junction integrity.

@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Generic KiCad Multi-Unit Symbol & Library Import Test Suite
+ * FLOZ ECA - Generic KiCad Multi-Unit Symbol & Library Import Test Suite
  * Validates generic symbol parsing, multi-unit separation, unit-specific and shared graphics,
  * pin ownership, power units, De Morgan styles, PCB synchronization, and ERC/DRC.
  */

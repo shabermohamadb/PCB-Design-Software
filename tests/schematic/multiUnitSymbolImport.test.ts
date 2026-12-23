@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Multi-Unit Symbol & Library Import Test Suite
+ * FLOZ ECA - Multi-Unit Symbol & Library Import Test Suite
  * Tests generic multi-unit symbol parsing, units preservation, pin identity,
  * PCB footprint unification, pin-to-pad mapping, and AI workflow integration.
  */
@@ -17,7 +17,7 @@ import { PinMappingValidator } from '../../src/library/assetResolver';
 import { libraryRegistry } from '../../src/library/libraryRegistry';
 import { footprintLibrary } from '../../src/library/footprintLibrary';
 
-describe('FloZ EDA — Multi-Unit Symbol & Library Import', () => {
+describe('FLOZ ECA — Multi-Unit Symbol & Library Import', () => {
   const cd4010KicadSym = `(kicad_symbol_lib (version 20211014) (generator "kicad_symbol_editor")
     (symbol "4xxx:4010" (in_bom yes) (on_board yes)
       (property "Reference" "U" (id 0) (at -10.16 7.62 0))

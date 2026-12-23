@@ -1,5 +1,5 @@
 /**
- * FloZ — Prompt-to-PCB Cinematic Video Animation Player
+ * FLOZ — Prompt-to-PCB Cinematic Video Animation Player
  * Automatic, full-screen video-style motion graphic demonstrating:
  * 1. User Prompt Ingestion & Intent Analysis
  * 2. Schematic Netlist Graph Synthesis
@@ -207,7 +207,7 @@ export const PromptToPcbCinemaPlayer: React.FC<CinemaPlayerProps> = ({
                 <div className="w-3 h-3 rounded-full bg-amber-500/80" />
                 <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
                 <span className="text-[11px] font-mono text-cad-textMuted ml-2">
-                  FloZ AI &gt; Prompt Compiler
+                  FLOZ AI &gt; Prompt Compiler
                 </span>
               </div>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 font-semibold">
@@ -406,7 +406,7 @@ export const PromptToPcbCinemaPlayer: React.FC<CinemaPlayerProps> = ({
               >
                 <Cpu size={18} className="text-blue-400 mb-1" />
                 <span className="font-bold">{selectedPreset.mcu.split(' ')[0]}</span>
-                <span className="text-[8px] text-zinc-400">FloZ Synthesized</span>
+                <span className="text-[8px] text-zinc-400">FLOZ Synthesized</span>
 
                 {/* Blinking green SMD status LED */}
                 <div className="absolute -bottom-4 right-2 flex items-center gap-1">

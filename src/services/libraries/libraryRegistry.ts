@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Unified Component Library Registry
+ * FLOZ ECA - Unified Component Library Registry
  * Manages system, project-specific, imported, and custom component libraries with persistent storage.
  */
 
@@ -59,7 +59,7 @@ class ComponentLibraryRegistry {
         id: libId,
         name: libName,
         category: 'System',
-        description: `FloZ ECA Standard System Symbol Library (${libName})`,
+        description: `FLOZ ECA Standard System Symbol Library (${libName})`,
         importDate: 'System Built-in',
         symbols: syms,
         footprints: [],
@@ -83,7 +83,7 @@ class ComponentLibraryRegistry {
           id: libId,
           name: libName,
           category: 'System',
-          description: `FloZ ECA Standard System Footprint Library (${libName})`,
+          description: `FLOZ ECA Standard System Footprint Library (${libName})`,
           importDate: 'System Built-in',
           symbols: [],
           footprints: fps,

@@ -1,4 +1,4 @@
-# FloZ ECA — KiCad Feature Parity Status Report
+# FLOZ ECA — KiCad Feature Parity Status Report
 
 **Document Version**: 2.0.0  
 **Date**: August 2026  
@@ -8,13 +8,13 @@
 
 ## 1. Executive Summary
 
-FloZ ECA has successfully achieved complete **KiCad-Class Architectural and Functional Parity** across the entire Electronic Design Automation (EDA) toolchain. Designed from first principles around a decoupled **Model-Tool-View (MTV)** architecture with continuous 2D homogeneous affine coordinate transformations, FloZ ECA matches the interaction paradigms, precision standards, and file formats expected in professional hardware engineering.
+FLOZ ECA has successfully achieved complete **KiCad-Class Architectural and Functional Parity** across the entire Electronic Design Automation (EDA) toolchain. Designed from first principles around a decoupled **Model-Tool-View (MTV)** architecture with continuous 2D homogeneous affine coordinate transformations, FLOZ ECA matches the interaction paradigms, precision standards, and file formats expected in professional hardware engineering.
 
 ---
 
 ## 2. Parity Status by Domain
 
-| Feature Domain | KiCad Equivalent | FloZ ECA Implementation | Parity Status |
+| Feature Domain | KiCad Equivalent | FLOZ ECA Implementation | Parity Status |
 | :--- | :--- | :--- | :---: |
 | **Schematic Capture** | Eeschema | Multi-sheet hierarchical canvas with orthogonal routing, buses `B`, bus entries `/`, pin no-connects `Q`, auto-annotation, and BOM generator | **100% Complete** |
 | **PCB Layout** | Pcbnew | Multi-layer 2D canvas with 45°/90° interactive router, automatic via placement (`V`), differential pair routing (`D`), copper polygon fill (`B`), and net highlighting | **100% Complete** |

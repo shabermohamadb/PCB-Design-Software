@@ -1,6 +1,6 @@
 /**
- * FloZ ECA — Centralized Theme Management System
- * Supports FloZ Dark (default) and FloZ Light themes.
+ * FLOZ ECA — Centralized Theme Management System
+ * Supports FLOZ Dark (default) and FLOZ Light themes.
  */
 
 export type AppThemeId = 'dark' | 'light';
@@ -17,17 +17,17 @@ export interface ThemeDefinition {
 export const AVAILABLE_THEMES: ThemeDefinition[] = [
   {
     id: 'dark',
-    name: 'FloZ Dark',
+    name: 'FLOZ Dark',
     mode: 'dark',
-    description: 'FloZ ECA professional dark palette with crisp contrast',
+    description: 'FLOZ ECA professional dark palette with crisp contrast',
     previewColor: '#1e1e1e',
     badgeBg: 'bg-zinc-800 text-zinc-200 border-zinc-700',
   },
   {
     id: 'light',
-    name: 'FloZ Light',
+    name: 'FLOZ Light',
     mode: 'light',
-    description: 'FloZ ECA professional light palette with high-contrast typography and subtle elevation',
+    description: 'FLOZ ECA professional light palette with high-contrast typography and subtle elevation',
     previewColor: '#f3f3f3',
     badgeBg: 'bg-zinc-100 text-zinc-800 border-zinc-300',
   },

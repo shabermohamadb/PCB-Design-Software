@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Asset Resolver & Missing Asset Management Engine
+ * FLOZ ECA - Asset Resolver & Missing Asset Management Engine
  * Resolves symbols, footprints, and 3D models across the project, detecting missing assets
  * and safely synthesizing/importing compatible geometry.
  */

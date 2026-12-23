@@ -2,11 +2,11 @@
 
 ## 1. Executive Summary
 
-This document establishes the baseline audit of the **FloZ EDA (Electronic Circuit Architect)** platform as part of Phase 1 of the Production-Ready AI EDA Agent implementation.
+This document establishes the baseline audit of the **FLOZ ECA (Electronic Circuit Architect)** platform as part of Phase 1 of the Production-Ready AI EDA Agent implementation.
 
-FloZ EDA possesses a solid canonical data foundation (`ApexProject`), vector schematic engine with netlist solver, WebGL Three.js 3D viewer, 45-degree octilinear router, ERC/DRC verification engines, KiCad symbol/footprint parsers, and local/remote AI provider integrations (OpenRouter, Ollama, Local Rules).
+FLOZ ECA possesses a solid canonical data foundation (`ApexProject`), vector schematic engine with netlist solver, WebGL Three.js 3D viewer, 45-degree octilinear router, ERC/DRC verification engines, KiCad symbol/footprint parsers, and local/remote AI provider integrations (OpenRouter, Ollama, Local Rules).
 
-This audit identifies the current capabilities, existing strengths, functional gaps, and the step-by-step roadmap to transform FloZ EDA into a fully autonomous, production-grade AI EDA design suite.
+This audit identifies the current capabilities, existing strengths, functional gaps, and the step-by-step roadmap to transform FLOZ ECA into a fully autonomous, production-grade AI EDA design suite.
 
 ---
 

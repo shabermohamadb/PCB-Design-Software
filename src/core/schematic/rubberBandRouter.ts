@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Topological Orthogonal Wire Rubber-Banding Router
+ * FLOZ ECA - Topological Orthogonal Wire Rubber-Banding Router
  * Implements Manhattan routing with collision-aware elbow shifts during component symbol & wire dragging.
  */
 

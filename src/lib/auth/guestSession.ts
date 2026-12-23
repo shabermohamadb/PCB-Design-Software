@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Isolated Guest Session Utility
+ * FLOZ ECA — Isolated Guest Session Utility
  * Manages client-local temporary sessions without altering authenticated user tokens or backend routes.
  */
 

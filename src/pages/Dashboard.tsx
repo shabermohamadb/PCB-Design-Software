@@ -364,7 +364,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   className="w-full px-3 py-2 rounded-md text-xs font-medium flex items-center gap-2.5 text-cad-text hover:bg-cad-surfaceHover transition-colors duration-fast"
                 >
                   <Info size={15} />
-                  <span>About FloZ ECA</span>
+                  <span>About FLOZ ECA</span>
                 </button>
                               <button
                   onClick={onOpenFAQ}
@@ -392,7 +392,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
 
-          {/* Official FloZ Social & Contact Links */}
+          {/* Official FLOZ Social & Contact Links */}
           <div className="pt-2 border-t border-cad-border/50">
             <SocialLinksRow iconSize={13} />
           </div>
@@ -420,15 +420,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
-          {/* A. Prominent AI Prompt-to-PCB Generator Hero Card */}
+          {/* A. Circuits from a description */}
           <div className="bg-gradient-to-r from-blue-900/20 via-cad-panel to-cad-panel border border-blue-500/30 rounded-xl p-5 shadow-md space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold text-blue-400">
                 <Sparkles size={15} />
-                <span>AI Prompt to Real PCB</span>
+                <span>Prompt to PCB</span>
               </div>
               <span className="text-[10px] text-cad-textMuted font-mono">
-                Natural Language Compiler
+                Built-in circuits matched to your words
               </span>
             </div>
 

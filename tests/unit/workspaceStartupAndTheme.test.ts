@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Workspace Startup & Complete Theme System Regression Test Suite
+ * FLOZ ECA - Workspace Startup & Complete Theme System Regression Test Suite
  * Validates:
  * 1. Workspace default startup routing ('/' -> '/workspace') without launching into dashboard
  * 2. Direct URL handling (/workspace, /workspace/pcb, /workspace/3d, /dashboard)
@@ -11,7 +11,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { libraryRegistry } from '../../src/library/libraryRegistry';
 import { createDemoProject } from '../../src/examples/demoProject';
 
-describe('FloZ EDA — Workspace Default Startup & Theme System', () => {
+describe('FLOZ ECA — Workspace Default Startup & Theme System', () => {
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {

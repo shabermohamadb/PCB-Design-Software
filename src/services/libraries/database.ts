@@ -1,5 +1,5 @@
 /**
- * Apex EDA - Built-in Comprehensive Component Symbol Database
+ * FLOZ ECA - Built-in Comprehensive Component Symbol Database
  * Categorized symbols with electrical pin definitions, default footprints, and metadata.
  */
 

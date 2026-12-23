@@ -647,7 +647,7 @@ export const SchematicEditor: React.FC<Props> = ({
       <span>{label}</span>
     </button>
   );
-  const plainButton = 'px-2 py-0.5 hover:bg-cad-surfaceHover rounded-xs text-cad-text flex items-center gap-1.5 font-medium transition-colors duration-fast shrink-0';
+  const plainButton = 'px-2 py-0.5 disabled:opacity-40 enabled:hover:bg-cad-surfaceHover rounded-xs text-cad-text flex items-center gap-1.5 font-medium transition-colors duration-fast shrink-0';
   const errors = violations.filter((v) => v.severity === 'error').length;
   const entryAt = entry && { left: Math.min(size.width - 230, Math.max(4, entry.at.x * view.zoom + view.panX + 8)), top: Math.min(size.height - 90, Math.max(4, entry.at.y * view.zoom + view.panY + 8)) };
 
@@ -664,8 +664,8 @@ export const SchematicEditor: React.FC<Props> = ({
       />
 
       <div className="flex-1 h-full flex flex-col relative overflow-hidden min-w-0 min-h-0">
-        <div className="h-8 bg-cad-panel border-b border-cad-border px-2 flex items-center justify-between text-xs select-none shrink-0 min-w-0 overflow-x-auto no-scrollbar">
-          <div className="flex items-center space-x-1 shrink-0">
+        <div role="toolbar" aria-label="Schematic tools" className="min-h-8 bg-cad-panel border-b border-cad-border px-2 py-1 flex flex-wrap items-center justify-between gap-y-1 text-xs select-none shrink-0 min-w-0">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
             {toolButton('select', 'Select', 'Select and move (V, Esc)', Move)}
             {toolButton('pan', 'Pan (H)', 'Move the view (H, or drag with the middle or right button)', Hand)}
             {toolButton('wire', 'Wire (W)', 'Draw wires (W). / flips the corner, Enter or double click ends the wire', Zap, 'text-emerald-600 dark:text-emerald-400')}
@@ -698,22 +698,15 @@ export const SchematicEditor: React.FC<Props> = ({
               <SlidersHorizontal size={13} />
               <span>Filter</span>
             </button>
-            {(has || placing) && (
-              <>
-                <button onClick={rotate} title="Rotate (R)" aria-label="Rotate" className={plainButton}>
-                  <RotateCw size={13} />
-                </button>
-                <button onClick={mirror} title="Mirror (M)" aria-label="Mirror" className={plainButton}>
-                  <FlipHorizontal size={13} />
-                </button>
-              </>
-            )}
-            {has && (
-              <button onClick={remove} title="Delete the selection (Delete)" className="px-2 py-0.5 bg-red-600 hover:bg-red-500 text-white rounded-xs flex items-center gap-1.5 font-semibold transition-colors duration-fast shadow-xs shrink-0">
-                <Trash2 size={13} />
-                <span>Delete ({selection.length})</span>
-              </button>
-            )}
+            <button onClick={rotate} disabled={!has && !placing} title="Rotate (R)" aria-label="Rotate" className={plainButton}>
+              <RotateCw size={13} />
+            </button>
+            <button onClick={mirror} disabled={!has && !placing} title="Mirror (M)" aria-label="Mirror" className={plainButton}>
+              <FlipHorizontal size={13} />
+            </button>
+            <button onClick={remove} disabled={!has} title="Delete the selection (Delete)" aria-label="Delete the selection" className={`${plainButton} enabled:text-red-600 enabled:dark:text-red-400`}>
+              <Trash2 size={13} />
+            </button>
           </div>
 
           <div className="flex items-center space-x-2.5 text-[11px] font-mono shrink-0 ml-2">
@@ -748,9 +741,9 @@ export const SchematicEditor: React.FC<Props> = ({
                 }}
                 className="bg-cad-inputBg border border-cad-inputBorder rounded-xs px-1.5 py-0.5 text-xs text-cad-inputText outline-none cursor-pointer focus:border-blue-500"
               >
-                {[2.54, 1.27, 0.635, ...([2.54, 1.27, 0.635].includes(grid) ? [] : [grid])].map((g) => (
+                {[...new Set([2.54, 1.27, 1, 0.635, 0.5, grid])].sort((a, b) => b - a).map((g) => (
                   <option key={g} value={g}>
-                    {Math.round(g / 0.0254)} mil ({g} mm)
+                    {g} mm ({Math.round(g / 0.0254)} mil)
                   </option>
                 ))}
               </select>

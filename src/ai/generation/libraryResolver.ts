@@ -1,6 +1,6 @@
 /**
- * FloZ ECA - Library Resolver
- * Resolves planned circuit components against authoritative FloZ ECA symbol libraries (built-in and imported).
+ * FLOZ ECA - Library Resolver
+ * Resolves planned circuit components against authoritative FLOZ ECA symbol libraries (built-in and imported).
  */
 
 import { SymbolDefinition } from '../../core/types';

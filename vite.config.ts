@@ -2,8 +2,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
-export default defineConfig({
-  base: './',
+// `vite build` makes the website, which has an address for every view and so needs absolute asset
+// paths (VITE_BASE sets them for a site in a subfolder). `--mode desktop` makes the pages of the
+// desktop app, which are read from disk.
+export default defineConfig(({ mode }) => ({
+  base: mode === 'desktop' ? './' : process.env.VITE_BASE || '/',
   plugins: [react()],
   resolve: {
     alias: [
@@ -19,7 +22,8 @@ export default defineConfig({
     host: true
   },
   build: {
-    target: 'esnext',
+    target: 'es2022',
+    outDir: mode === 'desktop' ? 'dist-desktop' : 'dist',
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
@@ -32,4 +36,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));

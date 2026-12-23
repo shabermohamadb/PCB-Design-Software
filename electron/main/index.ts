@@ -84,7 +84,7 @@ function createWindow() {
   });
 
   if (devServerUrl) void window.loadURL(devServerUrl);
-  else void window.loadFile(path.join(__dirname, '../dist/index.html'));
+  else void window.loadFile(path.join(__dirname, '../dist-desktop/index.html'));
 }
 
 function buildApplicationMenu(): Menu {

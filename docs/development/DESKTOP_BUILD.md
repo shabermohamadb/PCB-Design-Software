@@ -1,7 +1,7 @@
-# FloZ AI PCB Editor — Web, Windows & Linux Unified Application Architecture
+# FLOZ ECA — Web, Windows & Linux Unified Application Architecture
 
 ## 1. Architecture Overview
-FloZ AI PCB Editor is built using a unified, single-codebase architecture where the core PCB layout engine, schematic capture, DRC, autorouter, zone engine, 3D viewer, and AI copilots are completely platform-agnostic.
+FLOZ ECA is built using a unified, single-codebase architecture where the core PCB layout engine, schematic capture, DRC, autorouter, zone engine, 3D viewer, and AI copilots are completely platform-agnostic.
 
 ```text
                                  ┌─────────────────────────────┐
@@ -41,7 +41,7 @@ The platform layer automatically detects whether the app is executing inside a w
 
 ## 3. Project File Format (`.floz`)
 
-Native FloZ project files (`.floz`) store the complete, lossless EDA design state:
+Native FLOZ project files (`.floz`) store the complete, lossless EDA design state:
 - Schematics, sheets, symbols, pins, and wire nets
 - PCB layout geometry: 24 layers, tracks, vias, pads, zones, keepouts, texts, and dimensions
 - Physical stackup, dielectric constants, copper weights, and solder mask aesthetics
@@ -86,13 +86,13 @@ Native FloZ project files (`.floz`) store the complete, lossless EDA design stat
   ```bash
   npm run dist:win
   ```
-  Outputs `release/FloZ-AI-PCB-Editor-Setup-1.0.0.exe` and portable executable.
+  Outputs `release/FLOZ-AI-PCB-Editor-Setup-1.0.0.exe` and portable executable.
 
 - **Linux Package (`.AppImage` & `.deb`)**:
   ```bash
   npm run dist:linux
   ```
-  Outputs `release/FloZ-AI-PCB-Editor-1.0.0.AppImage` and `.deb` installer.
+  Outputs `release/FLOZ-AI-PCB-Editor-1.0.0.AppImage` and `.deb` installer.
 
 - **All Multi-Platform Targets**:
   ```bash
