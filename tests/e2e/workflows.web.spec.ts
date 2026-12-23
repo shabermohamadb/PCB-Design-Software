@@ -1,6 +1,7 @@
 /** The main workflows, done the way a user does them: mouse and keyboard in the built program */
 import fs from 'fs/promises';
 import JSZip from 'jszip';
+import { repeatProject } from '../largeProject';
 import { clickAt, DEMO, dragTo, expect, netOf, newProject, openTab, padOf, placePart, sheetOf, smallCircuit, stored, synced, test } from './app';
 
 test('starts, shows the project list and leaves no error', async ({ page }) => {
@@ -267,4 +268,33 @@ test('fits a small window', async ({ page }) => {
     await openTab(page, tab);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
   }
+});
+
+test('a large project opens, moves and is checked', async ({ page }, info) => {
+  await newProject(page, 'Seed', DEMO);
+  const file = info.outputPath('large.floz');
+  await fs.writeFile(file, JSON.stringify(repeatProject(await stored(page), 4, 5)));
+  const choosing = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await choosing).setFiles(file);
+  await expect(page.getByText('Opened large.floz')).toBeVisible();
+  await openTab(page, 'PCB Layout');
+  await expect(page.getByText('Components: 380')).toBeVisible();
+
+  // Moving the view must stay smooth, also without a graphics card
+  const box = (await page.getByTestId('pcb-canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ button: 'right' });
+  const start = Date.now();
+  for (let i = 1; i <= 20; i++) {
+    await page.mouse.move(box.x + box.width / 2 + i * 6, box.y + box.height / 2 + i * 3);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  expect((Date.now() - start) / 20).toBeLessThan(250);
+  await page.mouse.up({ button: 'right' });
+
+  await page.keyboard.press('F9');
+  await expect(page.getByTestId('drc-panel').getByRole('status')).toContainText('57', { timeout: 20_000 });
+  await openTab(page, '3D Board Viewer');
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 });
 });

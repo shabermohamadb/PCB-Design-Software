@@ -5,7 +5,7 @@
  * coordinates point up, board coordinates point down, so Y is negated, as KiCad does.
  */
 
-import { ApexProject, PCBLayerId, Point2D } from '@core/types';
+import { ApexProject, DesignRules, NetGraph, PCBData, PCBLayerId, Point2D } from '@core/types';
 import { CopperShape } from '@core/geometry/shapes';
 import { boardCopperLayers } from '@core/pcb/boardItems';
 import { ZoneEngine } from '@core/pcb/zoneEngine';
@@ -84,9 +84,21 @@ function fileFunction(layer: PCBLayerId, copper: PCBLayerId[]): string {
   return `Other,${layer}`;
 }
 
+/** Finished fills by the board they were made from. One export asks for the same fill many times. */
+const fills = new WeakMap<PCBData, { rules: DesignRules; nets: NetGraph; pcb: PCBData }>();
+
 /** The project with every zone filled for its present copper, so that no stale fill is exported */
 export function withFreshZones(project: ApexProject): ApexProject {
-  return project.pcb.zones.length === 0 ? project : { ...project, pcb: ZoneEngine.refillAllZones(project.pcb, project.designRules) };
+  const { pcb, designRules: rules, netGraph: nets } = project;
+  if (pcb.zones.length === 0) return project;
+  let fill = fills.get(pcb);
+  if (!fill || fill.rules !== rules || fill.nets !== nets) {
+    fill = { rules, nets, pcb: ZoneEngine.refillAllZones(pcb, rules, nets) };
+    fills.set(pcb, fill);
+    // Filling the result again would change nothing
+    fills.set(fill.pcb, fill);
+  }
+  return { ...project, pcb: fill.pcb };
 }
 
 export class GerberGenerator {

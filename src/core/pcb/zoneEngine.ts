@@ -17,7 +17,7 @@ import {
   requiredClearance,
   CopperItem,
 } from './boardItems';
-import { boundsOverlap, pointInPolygon, shapeToPolygon, shapeTouchesPolygon } from '../geometry/shapes';
+import { boundsOverlap, pointInPolygon, shapeBounds, shapeToPolygon, shapeTouchesPolygon } from '../geometry/shapes';
 import { PolygonSet, fracturePolygon } from '../geometry/polygonOps';
 import { TOUCH_TOLERANCE, polygonBounds } from './copperConnectivity';
 
@@ -100,7 +100,7 @@ export class ZoneEngine {
     boardHoles(pcb).forEach((hole) => {
       if (hole.plated) return;
       const gap = hole.kind === 'mounting' ? Math.max(rules.boardEdgeClearance || 0, zone.clearance || 0) : clearanceTo('');
-      cutouts.push(shapeToPolygon(hole.shape, gap + SAFETY_MM));
+      if (boundsOverlap(shapeBounds(hole.shape, gap), zoneBounds, 1)) cutouts.push(shapeToPolygon(hole.shape, gap + SAFETY_MM));
     });
 
     (pcb.keepouts || []).forEach((k) => {
@@ -111,9 +111,10 @@ export class ZoneEngine {
     pcb.zones.forEach((other) => {
       if (other.id === zone.id || other.layer !== zone.layer || zoneOrder(other, zone) > 0) return;
       if (net && normalizeNet(other.netName) === net) return;
+      const gap = Math.max(clearanceTo(normalizeNet(other.netName)), other.clearance || 0);
+      if (!boundsOverlap(polygonBounds(other.points), zoneBounds, gap + 1)) return;
       const copper = other.isFilled && other.filledPolygons ? other.filledPolygons : [other.points];
       if (copper.length === 0) return;
-      const gap = Math.max(clearanceTo(normalizeNet(other.netName)), other.clearance || 0);
       blocked = blocked.union(PolygonSet.of(copper).offset(gap));
     });
 

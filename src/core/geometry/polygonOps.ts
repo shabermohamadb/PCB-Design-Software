@@ -8,6 +8,7 @@ import { Point2D } from '../types';
 
 const SCALE = 1e5;
 const ARC_TOLERANCE_MM = 0.003;
+const SORT_FROM = 200;
 
 export interface PolygonWithHoles {
   outer: Point2D[];
@@ -19,8 +20,18 @@ const fromPath = (path: Path): Point2D[] => path.map((p) => ({ x: p.X / SCALE, y
 
 function execute(clipType: number, subject: Paths, clip: Paths): Paths {
   const clipper = new ClipperLib.Clipper();
-  clipper.AddPaths(subject, ClipperLib.PolyType.ptSubject, true);
-  if (clip.length > 0) clipper.AddPaths(clip, ClipperLib.PolyType.ptClip, true);
+  if (subject.length + clip.length < SORT_FROM) {
+    clipper.AddPaths(subject, ClipperLib.PolyType.ptSubject, true);
+    if (clip.length > 0) clipper.AddPaths(clip, ClipperLib.PolyType.ptClip, true);
+  } else {
+    // Clipper keeps the lowest points of all paths in one sorted list and walks along it for each new
+    // one. Adding the paths in that order saves the walk, which takes seconds for thousands of pads.
+    const lowest = (path: Path) => path.reduce((y, p) => Math.max(y, p.Y), -Infinity);
+    [...subject.map((path) => ({ path, type: ClipperLib.PolyType.ptSubject })), ...clip.map((path) => ({ path, type: ClipperLib.PolyType.ptClip }))]
+      .map((entry) => ({ ...entry, y: lowest(entry.path) }))
+      .sort((a, b) => a.y - b.y)
+      .forEach(({ path, type }) => clipper.AddPath(path, type, true));
+  }
   const out: Paths = [];
   clipper.Execute(clipType, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
   return out;
@@ -73,6 +84,31 @@ export class PolygonSet {
   /** Total area in square millimetres, holes excluded */
   public area(): number {
     return Math.abs(this.paths.reduce((sum, p) => sum + ClipperLib.Clipper.Area(p), 0)) / (SCALE * SCALE);
+  }
+
+  /**
+   * The same area cut into pieces with about `maxHoles` holes each or fewer. Dividing an area with hundreds of holes into
+   * triangles takes far longer in one piece.
+   */
+  public pieces(maxHoles = 40): PolygonWithHoles[] {
+    const whole = this.polygons();
+    const holes = whole.reduce((sum, p) => sum + p.holes.length, 0);
+    if (whole.every((p) => p.holes.length <= maxHoles)) return whole;
+    const [x0, y0, x1, y1] = this.paths.flat().reduce(([l, t, r, b], p) => [Math.min(l, p.X), Math.min(t, p.Y), Math.max(r, p.X), Math.max(b, p.Y)], [Infinity, Infinity, -Infinity, -Infinity]);
+    const cells = Math.ceil(Math.sqrt(holes / maxHoles) * 1.2);
+    // A grid of equal cells, first cut into columns and then across
+    const cut = (set: PolygonSet, i: number, across: boolean): PolygonSet => {
+      const [from, to] = across ? [y0, y1] : [x0, x1];
+      const a = Math.round(from + ((to - from) * i) / cells);
+      const b = Math.round(from + ((to - from) * (i + 1)) / cells);
+      const [l, t, r, d] = across ? [x0, a, x1, b] : [a, y0, b, y1];
+      return new PolygonSet(execute(ClipperLib.ClipType.ctIntersection, set.paths, [[{ X: l, Y: t }, { X: r, Y: t }, { X: r, Y: d }, { X: l, Y: d }]]));
+    };
+    const each = Array.from({ length: cells }, (_, i) => i);
+    return each.flatMap((column) => {
+      const strip = cut(this, column, false);
+      return each.flatMap((row) => cut(strip, row, true).polygons());
+    });
   }
 
   public polygons(): PolygonWithHoles[] {

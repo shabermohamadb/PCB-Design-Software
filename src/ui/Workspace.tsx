@@ -63,10 +63,8 @@ import { ProjectSession } from '../core/models/projectSession';
 import { FocusRequest, isBoardItem, SelectedItem } from '../core/selection';
 import { SEOEngine } from '../core/seo';
 import { ApexProject, DiagnosticViolation, PCBLayerId } from '../core/types';
-import { Calculators } from '../calculator/Calculators';
 import { DRCPanel } from '../features/drc/DRCPanel';
 import { ERCPanel } from '../features/erc/ERCPanel';
-import { GerberViewer } from '../features/gerbview/GerberViewer';
 import { FootprintAssignment } from '../features/library-manager/FootprintAssignment';
 import { ImportPreviewModal } from '../features/library-manager/ImportPreviewModal';
 import { LibraryManager } from '../features/library-manager/LibraryManager';
@@ -76,8 +74,6 @@ import { packageName } from '../features/manufacturing/fabricationPackage';
 import { ManufacturingModal } from '../features/manufacturing/ManufacturingModal';
 import { PCBEditor } from '../features/pcb-editor/PCBEditor';
 import { PlacingSymbol, SchematicEditor } from '../features/schematic-editor/SchematicEditor';
-import { LiveCircuitLab } from '../features/simulation/LiveCircuitLab';
-import { SimulationPanel } from '../features/simulation/SimulationPanel';
 import { Dashboard } from '../pages/Dashboard';
 import { Landing } from '../pages/Landing';
 import { Login } from '../pages/auth/Login';
@@ -107,7 +103,11 @@ import { TermsModal } from './TermsModal';
 import { Menu, MenuBar, MenuEntry } from './workspace/MenuBar';
 import { PromptToPCBModal } from './workspace/PromptToPCBModal';
 
-/** The 3D libraries are only loaded when the view is opened */
+// Views that are not needed at the start are loaded when they are opened
+const Calculators = lazy(() => import('../calculator/Calculators').then((m) => ({ default: m.Calculators })));
+const GerberViewer = lazy(() => import('../features/gerbview/GerberViewer').then((m) => ({ default: m.GerberViewer })));
+const LiveCircuitLab = lazy(() => import('../features/simulation/LiveCircuitLab').then((m) => ({ default: m.LiveCircuitLab })));
+const SimulationPanel = lazy(() => import('../features/simulation/SimulationPanel').then((m) => ({ default: m.SimulationPanel })));
 const Board3DViewer = lazy(() => import('../features/3d-viewer/Board3DViewer').then((m) => ({ default: m.Board3DViewer })));
 
 type SidePanel = 'properties' | 'erc' | 'drc' | 'ai';
@@ -741,7 +741,11 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
         />
       )}
       {dialog === 'auth' && <AuthModal isOpen onClose={close} onAuthSuccess={(u) => !u.isGuest && notify(`Signed in as ${u.name}`)} onOpenTerms={() => setDialog('terms')} onOpenPrivacyPolicy={() => setDialog('privacy')} />}
-      {dialog === 'sketch' && <LiveCircuitLab isOpen onClose={close} />}
+      {dialog === 'sketch' && (
+        <Suspense fallback={null}>
+          <LiveCircuitLab isOpen onClose={close} />
+        </Suspense>
+      )}
       {dialog === 'about' && <AboutModal isOpen onClose={close} initialTab={aboutTab} />}
       {dialog === 'privacy' && <PrivacyPolicyModal isOpen onClose={close} />}
       {dialog === 'terms' && <TermsModal isOpen onClose={close} />}
@@ -1032,47 +1036,47 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
               </button>
             }
           >
-            {tab === 'schematic' && (
-              <SchematicEditor
-                project={project}
-                onUpdateProject={updateProject}
-                onCancelUpdate={session.cancelPending}
-                onShowSheet={showSheet}
-                notify={notify}
-                selection={selection}
-                onSelect={setSelection}
-                focus={focus?.editor === 'schematic' ? focus : null}
-                placing={placing}
-                onPlaceSymbol={setPlacing}
-                onOpenSymbolChooser={() => setDialog('symbols')}
-                theme={theme}
-              />
-            )}
-            {tab === 'pcb' && (
-              <PCBEditor
-                project={project}
-                onUpdateProject={updateProject}
-                onCancelUpdate={session.cancelPending}
-                selection={selection}
-                onSelect={setSelection}
-                focus={focus?.editor === 'pcb' ? focus : null}
-                activeLayer={activeLayer}
-                onSelectLayer={setActiveLayer}
-                onRunDRC={() => showPanel('drc')}
-                onSwitchTo3D={() => switchTab('3d')}
-                onSyncBoard={() => void syncBoard()}
-                notify={notify}
-                theme={theme}
-              />
-            )}
-            {tab === '3d' && (
-              <Suspense fallback={<div className="h-full grid place-items-center text-xs text-cad-textMuted">Loading the 3D view…</div>}>
+            <Suspense fallback={<div role="status" className="h-full grid place-items-center text-xs text-cad-textMuted">Loading…</div>}>
+              {tab === 'schematic' && (
+                <SchematicEditor
+                  project={project}
+                  onUpdateProject={updateProject}
+                  onCancelUpdate={session.cancelPending}
+                  onShowSheet={showSheet}
+                  notify={notify}
+                  selection={selection}
+                  onSelect={setSelection}
+                  focus={focus?.editor === 'schematic' ? focus : null}
+                  placing={placing}
+                  onPlaceSymbol={setPlacing}
+                  onOpenSymbolChooser={() => setDialog('symbols')}
+                  theme={theme}
+                />
+              )}
+              {tab === 'pcb' && (
+                <PCBEditor
+                  project={project}
+                  onUpdateProject={updateProject}
+                  onCancelUpdate={session.cancelPending}
+                  selection={selection}
+                  onSelect={setSelection}
+                  focus={focus?.editor === 'pcb' ? focus : null}
+                  activeLayer={activeLayer}
+                  onSelectLayer={setActiveLayer}
+                  onRunDRC={() => showPanel('drc')}
+                  onSwitchTo3D={() => switchTab('3d')}
+                  onSyncBoard={() => void syncBoard()}
+                  notify={notify}
+                  theme={theme}
+                />
+              )}
+              {tab === '3d' && (
                 <Board3DViewer pcb={project.pcb} theme={theme} onMaskColorChange={changeMaskColor} />
-              </Suspense>
-            )}
-            {tab === 'simulation' && <SimulationPanel project={project} />}
-            {tab === 'gerbview' && <GerberViewer project={project} />}
-            {tab === 'calculator' && <Calculators />}
+              )}
+              {tab === 'simulation' && <SimulationPanel project={project} />}
+              {tab === 'gerbview' && <GerberViewer project={project} />}
+              {tab === 'calculator' && <Calculators />}
+            </Suspense>
           </ErrorBoundary>
         </div>
 

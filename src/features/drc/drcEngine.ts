@@ -325,8 +325,8 @@ export class DRCEngine {
       items.forEach((item) => {
         if (item.netName === island.netName || !item.layers.includes(island.zone.layer)) return;
         if (!boundsOverlap(item.bounds, island.bounds, Math.max(reach, zoneRule))) return;
-        const gap = shapeToPolygonDistance(item.shape, island.polygon);
         const required = Math.max(zoneRule, requiredClearance(item.netName, island.netName, rules, netGraph));
+        const gap = shapeToPolygonDistance(item.shape, island.polygon, required);
         const key = `${island.zone.id}_${item.id}`;
         if (gap >= required - EPS || seen.has(key)) return;
         seen.add(key);
@@ -347,7 +347,7 @@ export class DRCEngine {
         for (let i = 0; i < island.polygon.length && gap > 0; i++) {
           const a = island.polygon[i];
           const b = island.polygon[(i + 1) % island.polygon.length];
-          gap = Math.min(gap, shapeToPolygonDistance({ core: [a, b], radius: 0 }, other.polygon));
+          gap = Math.min(gap, shapeToPolygonDistance({ core: [a, b], radius: 0 }, other.polygon, required));
         }
         if (gap < required - EPS) {
           const short = gap <= TOUCH_TOLERANCE;

@@ -150,7 +150,26 @@ function lookAt({ camera, controls, render }: Stage, board: BoardGeometry, view:
   render();
 }
 
-export const Board3DViewer: React.FC<Props> = ({ pcb, theme = 'dark', onMaskColorChange }) => {
+/** Building a large board takes seconds, so the message is put on the screen first */
+export const Board3DViewer: React.FC<Props> = (props) => {
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const frame = requestAnimationFrame(() => (timer = window.setTimeout(() => setPainted(true))));
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, []);
+  if (painted) return <BoardStage {...props} />;
+  return (
+    <div role="status" className="h-full grid place-items-center text-xs text-cad-textMuted">
+      Building the 3D board…
+    </div>
+  );
+};
+
+const BoardStage: React.FC<Props> = ({ pcb, theme = 'dark', onMaskColorChange }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);

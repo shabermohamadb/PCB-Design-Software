@@ -8,7 +8,7 @@
 
 import { PCBData, PCBZone, Point2D } from '../types';
 import { CopperItem, collectCopperItems, normalizeNet } from './boardItems';
-import { SpatialGrid, boundsOverlap, pointInPolygon, shapeDistance, shapeTouchesPolygon } from '../geometry/shapes';
+import { SpatialGrid, boundsOverlap, pointInPolygon, shapeBounds, shapeDistance, shapeTouchesPolygon } from '../geometry/shapes';
 
 /** Copper closer than this is treated as touching. Below any fabrication tolerance. */
 export const TOUCH_TOLERANCE = 1e-4;
@@ -130,8 +130,10 @@ export class CopperConnectivity {
 }
 
 function shapesTouch(a: Point2D[], b: Point2D[]): boolean {
+  const near = polygonBounds(b);
   for (let i = 0; i < a.length; i++) {
     const seg = { core: [a[i], a[(i + 1) % a.length]], radius: 0 };
+    if (!boundsOverlap(shapeBounds(seg), near, TOUCH_TOLERANCE)) continue;
     if (shapeTouchesPolygon(seg, b, TOUCH_TOLERANCE)) return true;
   }
   return pointInPolygon(b[0], a);

@@ -165,12 +165,13 @@ export function buildBoardGeometry(pcb: PCBData): BoardGeometry | null {
   const drilled = PolygonSet.of(holes.map((h) => shapeToPolygon(h.shape, 0, ARC_STEPS)));
 
   const boardPolygons = board.polygons();
-  const faces = [sheet(boardPolygons, center, top, true), sheet(boardPolygons, center, -top, false), walls(boardPolygons.flatMap((p) => [p.outer, ...p.holes]), center, top, -top)];
+  const boardPieces = board.pieces();
+  const faces = [sheet(boardPieces, center, top, true), sheet(boardPieces, center, -top, false), walls(boardPolygons.flatMap((p) => [p.outer, ...p.holes]), center, top, -top)];
   const body = merge(faces);
 
   const copper = new Map<PCBLayerId, THREE.BufferGeometry>();
   boardCopperLayers(pcb).forEach((layer) => {
-    const polygons = layerPolygons(pcb, layer).intersect(outline).subtract(layer === 'F.Cu' || layer === 'B.Cu' ? removed : drilled).polygons();
+    const polygons = layerPolygons(pcb, layer).intersect(outline).subtract(layer === 'F.Cu' || layer === 'B.Cu' ? removed : drilled).pieces();
     copper.set(layer, sheet(polygons, center, copperHeight(pcb, layer, thickness), layer !== 'B.Cu'));
   });
 
@@ -180,8 +181,8 @@ export function buildBoardGeometry(pcb: PCBData): BoardGeometry | null {
     const maskArea = board.subtract(layerPolygons(pcb, `${prefix}.Mask` as PCBLayerId));
     const ink = layerPolygons(pcb, `${prefix}.Silkscreen` as PCBLayerId).intersect(maskArea);
     return {
-      mask: sheet(maskArea.polygons(), center, sign * (top + LIFT.mask), front),
-      silkscreen: sheet(ink.polygons(), center, sign * (top + LIFT.silkscreen), front),
+      mask: sheet(maskArea.pieces(), center, sign * (top + LIFT.mask), front),
+      silkscreen: sheet(ink.pieces(), center, sign * (top + LIFT.silkscreen), front),
     };
   };
   const front = side(true);

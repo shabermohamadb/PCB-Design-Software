@@ -83,9 +83,92 @@ export function segmentToSegmentDistance(a: Point2D, b: Point2D, c: Point2D, d: 
   );
 }
 
+/**
+ * The edges of a large polygon sorted into horizontal rows, so that a question about one place does
+ * not have to look at every edge. A filled ground plane easily has ten thousand of them.
+ */
+class EdgeRows {
+  private readonly minY: number;
+  private readonly rowHeight: number;
+  private readonly rows: number[][];
+  /** Marks the edges a query has already seen */
+  private readonly seen: Uint32Array;
+  private query = 0;
+
+  constructor(private readonly polygon: Point2D[]) {
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of polygon) {
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const count = Math.min(1024, Math.ceil(polygon.length / 8));
+    this.minY = minY;
+    this.rowHeight = (maxY - minY) / count || 1;
+    this.rows = Array.from({ length: count }, () => []);
+    this.seen = new Uint32Array(polygon.length);
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const last = this.row(Math.max(polygon[i].y, polygon[j].y));
+      for (let r = this.row(Math.min(polygon[i].y, polygon[j].y)); r <= last; r++) this.rows[r].push(i);
+    }
+  }
+
+  private row(y: number): number {
+    return Math.max(0, Math.min(this.rows.length - 1, Math.floor((y - this.minY) / this.rowHeight)));
+  }
+
+  /** Ends of the edges that may cross the height y, by the index of their second corner */
+  public at(y: number): number[] {
+    return this.rows[this.row(y)];
+  }
+
+  /** Calls `visit` for each edge near the heights from y0 to y1, until it returns true */
+  public some(y0: number, y1: number, visit: (a: Point2D, b: Point2D) => boolean): boolean {
+    this.query++;
+    const { polygon, seen, query } = this;
+    for (let r = this.row(y0), last = this.row(y1); r <= last; r++) {
+      for (const i of this.rows[r]) {
+        if (seen[i] === query) continue;
+        seen[i] = query;
+        if (visit(polygon[i === 0 ? polygon.length - 1 : i - 1], polygon[i])) return true;
+      }
+    }
+    return false;
+  }
+}
+
+const INDEX_FROM = 64;
+const edgeRows = new WeakMap<Point2D[], { length: number; rows: EdgeRows }>();
+
+function rowsOf(polygon: Point2D[]): EdgeRows | null {
+  if (polygon.length < INDEX_FROM) return null;
+  let entry = edgeRows.get(polygon);
+  if (!entry || entry.length !== polygon.length) {
+    entry = { length: polygon.length, rows: new EdgeRows(polygon) };
+    edgeRows.set(polygon, entry);
+  }
+  return entry.rows;
+}
+
+function someEdge(polygon: Point2D[], y0: number, y1: number, visit: (a: Point2D, b: Point2D) => boolean): boolean {
+  const rows = rowsOf(polygon);
+  if (rows) return rows.some(y0, y1, visit);
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) if (visit(polygon[j], polygon[i])) return true;
+  return false;
+}
+
 /** Even-odd containment test for any simple polygon */
 export function pointInPolygon(p: Point2D, polygon: Point2D[]): boolean {
   let inside = false;
+  const rows = rowsOf(polygon);
+  if (rows) {
+    for (const i of rows.at(p.y)) {
+      const a = polygon[i];
+      const b = polygon[i === 0 ? polygon.length - 1 : i - 1];
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i];
     const b = polygon[j];
@@ -128,25 +211,40 @@ export function pointToShapeDistance(p: Point2D, shape: CopperShape): number {
   return coreDistance([p], shape.core) - shape.radius;
 }
 
-/** Distance from a shape to a filled polygon. Zero or negative means they touch or overlap. */
-export function shapeToPolygonDistance(shape: CopperShape, polygon: Point2D[]): number {
+/**
+ * Distance from a shape to a filled polygon. Zero or negative means they touch or overlap. With a
+ * `limit`, everything farther away counts as `limit`, which is much faster for large polygons.
+ */
+export function shapeToPolygonDistance(shape: CopperShape, polygon: Point2D[], limit = Infinity): number {
   if (pointInPolygon(shape.core[0], polygon)) return -shape.radius;
-  return shapeToOutlineDistance(shape, polygon);
+  if (limit === Infinity) return shapeToOutlineDistance(shape, polygon);
+  const edges = coreEdges(shape.core);
+  let best = limit + shape.radius;
+  someEdgeNear(shape, polygon, limit, (c, d) => {
+    for (const [a, b] of edges) best = Math.min(best, segmentToSegmentDistance(a, b, c, d));
+    return best === 0;
+  });
+  return best - shape.radius;
+}
+
+function someEdgeNear(shape: CopperShape, polygon: Point2D[], margin: number, visit: (c: Point2D, d: Point2D) => boolean): boolean {
+  const box = shapeBounds(shape, margin);
+  return someEdge(polygon, box.minY, box.maxY, (c, d) => {
+    if ((c.x < box.minX && d.x < box.minX) || (c.x > box.maxX && d.x > box.maxX) || (c.y < box.minY && d.y < box.minY) || (c.y > box.maxY && d.y > box.maxY)) return false;
+    return visit(c, d);
+  });
 }
 
 /** True when a shape overlaps a filled polygon or comes within `tolerance` of it. Same answer as the
  * distance would give, but only looks at the polygon edges next to the shape. */
 export function shapeTouchesPolygon(shape: CopperShape, polygon: Point2D[], tolerance = 0): boolean {
-  const box = shapeBounds(shape, tolerance);
   const edges = coreEdges(shape.core);
   const reach = shape.radius + tolerance;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const c = polygon[j];
-    const d = polygon[i];
-    if ((c.x < box.minX && d.x < box.minX) || (c.x > box.maxX && d.x > box.maxX) || (c.y < box.minY && d.y < box.minY) || (c.y > box.maxY && d.y > box.maxY)) continue;
-    for (const [a, b] of edges) if (segmentToSegmentDistance(a, b, c, d) <= reach) return true;
-  }
-  return pointInPolygon(shape.core[0], polygon) || (shape.core.length >= 3 && pointInPolygon(polygon[0], shape.core));
+  return (
+    someEdgeNear(shape, polygon, tolerance, (c, d) => edges.some(([a, b]) => segmentToSegmentDistance(a, b, c, d) <= reach)) ||
+    pointInPolygon(shape.core[0], polygon) ||
+    (shape.core.length >= 3 && pointInPolygon(polygon[0], shape.core))
+  );
 }
 
 /** Distance from a shape to the boundary line of a polygon, whichever side the shape is on */

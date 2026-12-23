@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => ({
       { find: '@', replacement: path.resolve(__dirname, './src') },
     ],
   },
+  // Large data files are read faster as JSON than as program code
+  json: { stringify: true },
   server: {
     port: 5173,
   },
@@ -47,14 +49,19 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: 'es2022',
     outDir: mode === 'desktop' ? 'dist-desktop' : 'dist',
-    chunkSizeWarningLimit: 1000,
+    // The packed KiCad footprints alone are 1.2 MB (80 kB compressed)
+    chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
-        manualChunks: {
-          three: ['three'],
-          lucide: ['lucide-react'],
-          jszip: ['jszip'],
-          vendor: ['react', 'react-dom']
+        // Parts that change at different times, so that an update does not reload all of them
+        manualChunks: (id) => {
+          if (id.includes('kicad/generated/footprintBundle')) return 'footprints';
+          if (id.includes('node_modules/three/')) return 'three';
+          if (id.includes('node_modules/lucide-react/')) return 'lucide';
+          if (id.includes('node_modules/jszip/')) return 'jszip';
+          if (id.includes('node_modules/@supabase/')) return 'supabase';
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor';
+          return undefined;
         }
       }
     }
