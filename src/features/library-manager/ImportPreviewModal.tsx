@@ -1,33 +1,29 @@
 /**
- * FloZ ECA - Multi-Select Library Import Preview & Conflict Resolution Modal
+ * FLOZ ECA - Multi-Select Library Import Preview & Conflict Resolution Modal
  * Interactive inspection list with vector preview, conflict handling, and batch commit.
  */
 
 import React, { useState } from 'react';
-import { ImportAnalysisSummary, ImportItem, ConflictResolutionAction } from '@services/libraries/importAnalyzer';
+import { ConflictResolutionAction, ImportAnalysisSummary, ImportItem, ImportResult, LibraryImportAnalyzer } from '@services/libraries/importAnalyzer';
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
-import { libraryRegistry } from '@services/libraries/libraryRegistry';
 import {
   Layers,
-  CheckCircle2,
   AlertTriangle,
   XCircle,
   Cpu,
   Box,
   FileCode,
   Search,
-  Filter,
   Check,
   X,
-  ArrowRight,
-  Sparkles,
 } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   analysis: ImportAnalysisSummary;
   isOpen: boolean;
   onClose: () => void;
-  onImportComplete: (summary: { importedCount: number; libNames: string[] }) => void;
+  onImportComplete: (result: ImportResult) => void;
 }
 
 export const ImportPreviewModal: React.FC<Props> = ({
@@ -42,9 +38,7 @@ export const ImportPreviewModal: React.FC<Props> = ({
   );
   const [typeFilter, setTypeFilter] = useState<'all' | 'symbol' | 'footprint' | 'unsupported'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [globalConflictAction, setGlobalConflictAction] = useState<ConflictResolutionAction>('keep_both');
   const [isImporting, setIsImporting] = useState<boolean>(false);
-  const [importProgress, setImportProgress] = useState<number>(0);
 
   if (!isOpen) return null;
 
@@ -66,7 +60,7 @@ export const ImportPreviewModal: React.FC<Props> = ({
   // Toggle selection
   const handleToggleSelect = (id: string) => {
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, selected: !item.selected } : item))
+      prev.map((item) => (item.id === id && item.status !== 'error' ? { ...item, selected: !item.selected } : item))
     );
   };
 
@@ -84,104 +78,21 @@ export const ImportPreviewModal: React.FC<Props> = ({
   };
 
   const handleApplyGlobalConflict = (action: ConflictResolutionAction) => {
-    setGlobalConflictAction(action);
     setItems((prev) =>
       prev.map((item) => (item.isDuplicate ? { ...item, conflictAction: action } : item))
     );
   };
 
-  // Commit Import Transaction
   const handleCommitImport = async () => {
     setIsImporting(true);
-    setImportProgress(10);
-
-    const selectedValidItems = items.filter((i) => i.selected && i.status !== 'error');
-    const librariesToUpdate: Map<
-      string,
-      { symbols: any[]; footprints: any[]; sourceFilename: string }
-    > = new Map();
-
-    const totalSteps = selectedValidItems.length || 1;
-    let step = 0;
-
-    for (const item of selectedValidItems) {
-      step++;
-      setImportProgress(Math.round((step / totalSteps) * 90));
-
-      const libKey = `imported_${item.sourceLibraryName.toLowerCase()}`;
-      if (!librariesToUpdate.has(libKey)) {
-        librariesToUpdate.set(libKey, {
-          symbols: [],
-          footprints: [],
-          sourceFilename: item.sourceFilename,
-        });
-      }
-
-      const libData = librariesToUpdate.get(libKey)!;
-
-      if (item.type === 'symbol' && item.parsedSymbol) {
-        let symToSave = { ...item.parsedSymbol };
-        if (item.isDuplicate) {
-          if (item.conflictAction === 'skip') continue;
-          if (item.conflictAction === 'rename' || item.conflictAction === 'keep_both') {
-            symToSave.name = `${symToSave.name}_imported`;
-          }
-        }
-        libData.symbols.push(symToSave);
-      } else if (item.type === 'footprint' && item.parsedFootprint) {
-        let fpToSave = { ...item.parsedFootprint };
-        if (item.isDuplicate) {
-          if (item.conflictAction === 'skip') continue;
-          if (item.conflictAction === 'rename' || item.conflictAction === 'keep_both') {
-            fpToSave.name = `${fpToSave.name}_imported`;
-            fpToSave.id = `${fpToSave.library}:${fpToSave.name}`;
-          }
-        }
-        libData.footprints.push(fpToSave);
-      }
-    }
-
-    // Commit to Library Registry
-    const now = new Date().toLocaleDateString();
-    const updatedLibNames: string[] = [];
-
-    librariesToUpdate.forEach((data, libId) => {
-      const libName = libId.replace(/^imported_/, '');
-      updatedLibNames.push(libName);
-
-      const existing = libraryRegistry.getLibrary(libId);
-      if (existing) {
-        if (data.symbols.length > 0) libraryRegistry.addSymbolsToLibrary(libId, data.symbols);
-        if (data.footprints.length > 0) libraryRegistry.addFootprintsToLibrary(libId, data.footprints);
-      } else {
-        libraryRegistry.addLibrary({
-          id: libId,
-          name: libName,
-          category: 'Imported',
-          description: `Imported KiCad Library from ${data.sourceFilename}`,
-          importDate: now,
-          sourceFilename: data.sourceFilename,
-          symbols: data.symbols,
-          footprints: data.footprints,
-        });
-      }
-    });
-
-    setImportProgress(100);
-    setTimeout(() => {
-      setIsImporting(false);
-      onImportComplete({
-        importedCount: selectedValidItems.length,
-        libNames: updatedLibNames,
-      });
-      onClose();
-    }, 400);
+    onImportComplete(await LibraryImportAnalyzer.importItems(items));
+    onClose();
   };
 
   const selectedCount = items.filter((i) => i.selected).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-4 font-sans">
+    <Dialog labelledBy="import-dialog-title" onClose={onClose} busy={isImporting} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[1050px] max-w-full h-[680px] max-h-full rounded shadow-2xl flex flex-col overflow-hidden text-cad-text">
         {/* Header */}
         <div className="h-12 bg-cad-header border-b border-cad-border px-5 flex items-center justify-between">
@@ -190,7 +101,7 @@ export const ImportPreviewModal: React.FC<Props> = ({
               <Layers size={18} />
             </div>
             <div>
-              <h2 className="text-xs sm:text-sm font-semibold text-cad-textHeading">Import Library Preview &amp; Inspection</h2>
+              <h2 id="import-dialog-title" className="text-xs sm:text-sm font-semibold text-cad-textHeading">Import Library Preview &amp; Inspection</h2>
               <div className="text-[11px] text-cad-textMuted flex items-center gap-3 font-mono mt-0.5">
                 <span>{analysis.totalCount} items detected</span>
                 <span>•</span>
@@ -336,7 +247,6 @@ export const ImportPreviewModal: React.FC<Props> = ({
                             <option value="keep_both">Keep Both</option>
                             <option value="replace">Replace</option>
                             <option value="skip">Skip</option>
-                            <option value="rename">Rename</option>
                           </select>
                         </div>
                       )}
@@ -434,6 +344,23 @@ export const ImportPreviewModal: React.FC<Props> = ({
         <div className="h-12 bg-cad-header border-t border-cad-border px-5 flex items-center justify-between">
           <div className="text-xs text-cad-textMuted font-mono">
             <span>{selectedCount} items selected for import</span>
+            {analysis.duplicateCount > 1 && (
+              <label className="ml-4">
+                For all duplicates:{' '}
+                <select
+                  defaultValue=""
+                  onChange={(e) => handleApplyGlobalConflict(e.target.value as ConflictResolutionAction)}
+                  className="bg-cad-inputBg border border-cad-inputBorder rounded px-1.5 py-0.5 text-[11px] text-cad-inputText"
+                >
+                  <option value="" disabled>
+                    choose
+                  </option>
+                  <option value="keep_both">Keep Both</option>
+                  <option value="replace">Replace</option>
+                  <option value="skip">Skip</option>
+                </select>
+              </label>
+            )}
           </div>
 
           <div className="flex items-center space-x-2">
@@ -452,7 +379,7 @@ export const ImportPreviewModal: React.FC<Props> = ({
               {isImporting ? (
                 <>
                   <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Importing ({importProgress}%)...
+                  Importing...
                 </>
               ) : (
                 <>
@@ -464,6 +391,6 @@ export const ImportPreviewModal: React.FC<Props> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

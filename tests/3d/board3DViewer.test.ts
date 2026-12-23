@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — 3D Board Viewer Physical Engine Test Suite
+ * FLOZ ECA — 3D Board Viewer Physical Engine Test Suite
  * Tests physical coordinate system conversions, solid board extrusion,
  * through-hole drill barrels, SMD/THT pads, and procedural 3D component models.
  */
@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDemoProject } from '../../src/examples/demoProject';
 
-describe('FloZ ECA — 3D Board Viewer Engine & Coordinate Transformation', () => {
+describe('FLOZ ECA — 3D Board Viewer Engine & Coordinate Transformation', () => {
   const project = createDemoProject();
   const pcb = project.pcb;
 

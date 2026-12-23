@@ -1,8 +1,9 @@
 /**
- * FloZ ECA - AI Assistant Type Definitions (Phase 2)
+ * FLOZ ECA - AI Assistant Type Definitions (Phase 2)
  * Robust data structures for tool permissions, context scoping, action validation, and circuit generation.
  */
 
+import { readLocal } from '../core/localStore';
 import { ApexProject, Point2D } from '../core/types';
 
 export type AIProviderType = 'openrouter' | 'ollama' | 'custom' | 'local';
@@ -21,7 +22,7 @@ export interface FloZModelDefinition {
 export const FLOZ_AI_MODELS: FloZModelDefinition[] = [
   {
     id: 'floz-super',
-    name: 'FloZ Super',
+    name: 'FLOZ Super',
     backendModel: 'nvidia/nemotron-3-super-120b-a12b:free',
     badge: 'Super',
     tagline: 'Fast & Deterministic',
@@ -29,7 +30,7 @@ export const FLOZ_AI_MODELS: FloZModelDefinition[] = [
   },
   {
     id: 'floz-ultra',
-    name: 'FloZ Ultra',
+    name: 'FLOZ Ultra',
     backendModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     badge: 'Ultra',
     tagline: 'Deep Reasoning',
@@ -38,29 +39,20 @@ export const FLOZ_AI_MODELS: FloZModelDefinition[] = [
 ];
 
 export function getFloZAIKey(): string {
-  try {
-    if (typeof import.meta !== 'undefined' && import.meta.env) {
-      if (import.meta.env.VITE_OPENROUTER_API_KEY) return import.meta.env.VITE_OPENROUTER_API_KEY;
-      if (import.meta.env.VITE_FLOZ_AI_API_KEY) return import.meta.env.VITE_FLOZ_AI_API_KEY;
-      if (import.meta.env.VITE_AI_API_KEY) return import.meta.env.VITE_AI_API_KEY;
-      if (import.meta.env.OPENROUTER_API_KEY) return import.meta.env.OPENROUTER_API_KEY;
-    }
-  } catch {}
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    if (import.meta.env.VITE_OPENROUTER_API_KEY) return import.meta.env.VITE_OPENROUTER_API_KEY;
+    if (import.meta.env.VITE_FLOZ_AI_API_KEY) return import.meta.env.VITE_FLOZ_AI_API_KEY;
+    if (import.meta.env.VITE_AI_API_KEY) return import.meta.env.VITE_AI_API_KEY;
+    if (import.meta.env.OPENROUTER_API_KEY) return import.meta.env.OPENROUTER_API_KEY;
+  }
 
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
-      if (process.env.VITE_OPENROUTER_API_KEY) return process.env.VITE_OPENROUTER_API_KEY;
-      if (process.env.FLOZ_AI_API_KEY) return process.env.FLOZ_AI_API_KEY;
-    }
-  } catch {}
+  if (typeof process !== 'undefined' && process.env) {
+    if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
+    if (process.env.VITE_OPENROUTER_API_KEY) return process.env.VITE_OPENROUTER_API_KEY;
+    if (process.env.FLOZ_AI_API_KEY) return process.env.FLOZ_AI_API_KEY;
+  }
 
-  try {
-    const saved = localStorage.getItem('floz_ai_api_key');
-    if (saved && saved.trim()) return saved.trim();
-  } catch {}
-
-  return '';
+  return readLocal('floz_ai_api_key')?.trim() || '';
 }
 
 export type ToolPermission = 'READ' | 'ANALYZE' | 'VISUALIZE' | 'MUTATE' | 'DESTRUCTIVE';

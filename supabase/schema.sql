@@ -1,5 +1,5 @@
 -- ==============================================================================
--- FloZ ECA — Official Supabase Database Schema
+-- FLOZ ECA — Official Supabase Database Schema
 -- Multi-layer PCB Electronic Circuit Architect
 -- Profiles, Cloud Projects, Row Level Security (RLS) & Triggers
 -- ==============================================================================

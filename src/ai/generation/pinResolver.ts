@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Pin Resolver
+ * FLOZ ECA - Pin Resolver
  * Authoritative pin lookup on real symbol definitions, preventing pinout hallucinations.
  */
 
@@ -24,7 +24,7 @@ export class PinResolver {
 
     // 3. Slash/Compound Name match (e.g. "PB7" matching "PB7/SDA" or "SDA" matching "PB7/SDA")
     const byCompound = symbolDef.pins.find((p) => {
-      const parts = p.name.toLowerCase().split(/[\/_\-\s]/);
+      const parts = p.name.toLowerCase().split(/[/_\-\s]/);
       return parts.includes(q) || p.name.toLowerCase().includes(q);
     });
     if (byCompound) return byCompound;

@@ -1,6 +1,6 @@
 /**
- * FloZ ECA - Generation Preview Helper
- * Formats generation plan previews for human review in the FloZ AI panel.
+ * FLOZ ECA - Generation Preview Helper
+ * Formats generation plan previews for human review in the FLOZ AI panel.
  */
 
 import { ActionProposal } from '../types';

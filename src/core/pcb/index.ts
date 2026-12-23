@@ -1,4 +1,7 @@
 export * from './layers';
+export * from './boardItems';
+export * from './graphics';
+export * from './copperConnectivity';
 export * from './ratsnest';
 export * from './pcbViewportHelper';
 export * from './zoneEngine';
@@ -8,3 +11,5 @@ export * from './cadDrawingTools';
 export * from './trackAttachmentHelper';
 export * from './autoPlacer';
 export * from './footprintSynthesizer';
+export * from './pinMapping';
+export * from './boardSync';

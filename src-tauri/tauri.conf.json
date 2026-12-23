@@ -6,42 +6,30 @@
     "distDir": "../dist"
   },
   "package": {
-    "productName": "FloZ-ECA",
+    "productName": "FLOZ ECA",
     "version": "1.0.0"
   },
   "tauri": {
     "allowlist": {
-      "all": false,
-      "fs": {
-        "all": true,
-        "scope": ["**"]
-      },
-      "dialog": {
-        "all": true,
-        "open": true,
-        "save": true
-      },
-      "path": {
-        "all": true
-      }
+      "all": false
     },
     "bundle": {
       "active": true,
       "category": "DeveloperTool",
       "copyright": "Copyright (c) 2026 Shaber Mohamad B / FLOZ Tech",
       "identifier": "com.floz.eca",
-      "shortDescription": "FloZ ECA — Electronic Circuit Architect",
+      "shortDescription": "FLOZ ECA — Electronic Circuit Architect",
       "longDescription": "Professional Desktop Electronic Design Automation (EDA) and PCB Suite"
     },
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: data: blob:; worker-src 'self' blob:"
     },
     "windows": [
       {
         "fullscreen": false,
         "height": 900,
         "resizable": true,
-        "title": "FloZ ECA — Electronic Circuit Architect",
+        "title": "FLOZ ECA — Electronic Circuit Architect",
         "width": 1440,
         "minWidth": 1024,
         "minHeight": 700

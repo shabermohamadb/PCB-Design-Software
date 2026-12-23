@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Motion Preferences Hook
+ * FLOZ ECA — Motion Preferences Hook
  * Checks whether the user has requested reduced motion at the OS or browser level.
  */
 

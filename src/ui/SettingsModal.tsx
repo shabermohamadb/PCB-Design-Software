@@ -1,12 +1,16 @@
 /**
- * FloZ ECA — Application Settings & Preferences Dialog
- * Manages UI themes, CAD grids, hotkey shortcuts, AI API keys, and workspace telemetry.
+ * FLOZ ECA — Application Settings & Preferences Dialog
+ * Theme, account, grid and saving, AI assistant and design rule presets.
  */
 
+import { readLocal, writeLocal } from '../core/localStore';
 import React, { useState, useEffect } from 'react';
+import { APP_NAME, APP_VERSION } from '../core/appInfo';
 import { ApexProject } from '../core/types';
+import { DEFAULT_AI_SETTINGS, getFloZAIKey } from '../ai/types';
 import { AppThemeId, AVAILABLE_THEMES } from '../theme/themeManager';
 import { AuthService, User } from '../core/auth';
+import { Row, SelectField } from './inspector/fields';
 import {
   Settings,
   X,
@@ -17,11 +21,10 @@ import {
   Sun,
   User as UserIcon,
   LogOut,
-  Save,
   Cpu,
-  ShieldCheck,
   Zap,
 } from 'lucide-react';
+import { Dialog } from './Dialog';
 
 interface Props {
   isOpen: boolean;
@@ -48,16 +51,15 @@ export interface FlozPreset {
   minDrillDiameter: number; // mm
   boardEdgeClearance: number; // mm
   copperWeight: string;
-  standard: string;
 }
 
 export const FLOZ_PRESETS: FlozPreset[] = [
   {
     id: 'floz-proto-2l',
-    name: 'FloZ Standard Prototype',
+    name: 'FLOZ Standard Prototype',
     badge: 'Standard',
-    tagline: '2-Layer Rapid Prototyping',
-    description: 'Optimized for 2-layer FR-4 fabrication, high manufacturing yield, and rapid lab turnaround.',
+    tagline: 'Rapid prototyping',
+    description: 'Ordinary FR-4 boards. Most board houses make these sizes at their lowest price.',
     layers: 2,
     minClearance: 0.15,
     minTrackWidth: 0.15,
@@ -65,14 +67,13 @@ export const FLOZ_PRESETS: FlozPreset[] = [
     minDrillDiameter: 0.3,
     boardEdgeClearance: 0.5,
     copperWeight: '1 oz (35 µm)',
-    standard: 'IPC-2221 Class 2',
   },
   {
     id: 'floz-hdi-4l',
-    name: 'FloZ High-Density SMT',
+    name: 'FLOZ High-Density SMT',
     badge: 'Pro HDI',
-    tagline: '4-Layer High-Density SMT',
-    description: 'Fine-pitch BGAs, QFNs, dense microcontrollers, and 50Ω single-ended impedance control.',
+    tagline: 'High-density SMT',
+    description: 'Fine-pitch parts and dense microcontrollers. Check with your board house that it can make 0.1 mm tracks.',
     layers: 4,
     minClearance: 0.10,
     minTrackWidth: 0.10,
@@ -80,14 +81,13 @@ export const FLOZ_PRESETS: FlozPreset[] = [
     minDrillDiameter: 0.2,
     boardEdgeClearance: 0.3,
     copperWeight: '1 oz outer / 0.5 oz inner',
-    standard: 'IPC-7351B / IPC-2221 Class 3',
   },
   {
     id: 'floz-power-heavy',
-    name: 'FloZ Power Electronics',
+    name: 'FLOZ Power Electronics',
     badge: 'High Current',
     tagline: 'Heavy Copper Power & Thermal',
-    description: 'Designed for motor controllers, power converters, high-current switching, and heat dissipation.',
+    description: 'Motor drivers and power converters with heavy copper. Work out track widths for your current with the calculator.',
     layers: 2,
     minClearance: 0.35,
     minTrackWidth: 0.35,
@@ -95,14 +95,13 @@ export const FLOZ_PRESETS: FlozPreset[] = [
     minDrillDiameter: 0.4,
     boardEdgeClearance: 0.8,
     copperWeight: '2 oz (70 µm)',
-    standard: 'IPC-2221 High Voltage & Power',
   },
   {
     id: 'floz-rf-controlled',
-    name: 'FloZ RF & High-Speed',
+    name: 'FLOZ RF & High-Speed',
     badge: 'RF Grade',
     tagline: 'Controlled Impedance & RF',
-    description: 'Microstrip routing, RF transceivers, low-loss dielectrics, and matched differential lines.',
+    description: 'Radio and fast digital boards. Work out track widths for your stackup with the impedance calculator.',
     layers: 4,
     minClearance: 0.12,
     minTrackWidth: 0.12,
@@ -110,9 +109,32 @@ export const FLOZ_PRESETS: FlozPreset[] = [
     minDrillDiameter: 0.25,
     boardEdgeClearance: 0.4,
     copperWeight: '1 oz (35 µm)',
-    standard: 'IPC-2141A High-Speed Digital',
   },
 ];
+
+const gridOptions = (sizes: number[], current: number) =>
+  [...new Set([...sizes, current])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n} mm${n >= 0.635 && Math.abs((n / 0.0254) % 5) < 0.01 ? ` (${Math.round(n / 0.0254)} mil)` : ''}` }));
+
+/** Licences of the fonts, libraries and code of others that come with the program */
+const Notices: React.FC = () => {
+  const [text, setText] = useState('');
+  const load = async () => {
+    if (text) return;
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`);
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      setText(await response.text());
+    } catch (err) {
+      setText(`The licences could not be loaded (${err instanceof Error ? err.message : String(err)}). They are in the file THIRD_PARTY_NOTICES.txt.`);
+    }
+  };
+  return (
+    <details onToggle={() => void load()} className="text-xs pt-1">
+      <summary className="cursor-pointer text-cad-textMuted hover:text-cad-text">Licences of third-party parts</summary>
+      <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap select-text bg-cad-subpanel border border-cad-border rounded-xs p-2 text-[10px] font-mono">{text || 'Loading…'}</pre>
+    </details>
+  );
+};
 
 export const SettingsModal: React.FC<Props> = ({
   isOpen,
@@ -126,32 +148,32 @@ export const SettingsModal: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [user, setUser] = useState<User>(() => AuthService.getUser());
 
-  // Grid & Snapping State
-  const [gridSpacing, setGridSpacing] = useState<number>(() => {
-    return parseFloat(localStorage.getItem('floz_grid_spacing') || '2.54');
-  });
-  const [snapEnabled, setSnapEnabled] = useState<boolean>(() => {
-    return localStorage.getItem('floz_snap_enabled') !== 'false';
-  });
-  const [autoSaveInterval, setAutoSaveInterval] = useState<number>(() => {
-    return parseInt(localStorage.getItem('floz_autosave_interval') || '30', 10);
-  });
+  const settings = project?.settings;
+  const changeSettings = (change: Partial<ApexProject['settings']>, action: string) =>
+    onUpdateProject?.((prev) => ({ ...prev, settings: { ...prev.settings, ...change } }), action);
 
-  // AI Inference & Model State
-  const [aiProvider, setAiProvider] = useState<string>(() => {
-    return localStorage.getItem('floz_ai_provider') || 'local';
-  });
+  // The assistant panel keeps its settings under this name
   const [aiModel, setAiModel] = useState<string>(() => {
-    return localStorage.getItem('floz_ai_model') || 'floz-super';
+    try {
+      return JSON.parse(readLocal('floz_ai_settings_v1') ?? '{}').model ?? DEFAULT_AI_SETTINGS.model;
+    } catch {
+      return DEFAULT_AI_SETTINGS.model;
+    }
   });
-  const [aiApiKey, setAiApiKey] = useState<string>(() => {
-    return localStorage.getItem('floz_ai_api_key') || '';
-  });
-  const [savedNotice, setSavedNotice] = useState<boolean>(false);
+  const chooseModel = (model: string) => {
+    let saved = DEFAULT_AI_SETTINGS;
+    try {
+      saved = { ...saved, ...JSON.parse(readLocal('floz_ai_settings_v1') ?? '{}') };
+    } catch {
+      // Unreadable settings are replaced
+    }
+    writeLocal('floz_ai_settings_v1', JSON.stringify({ ...saved, model }));
+    setAiModel(model);
+  };
 
-  // FloZ Engineering Presets State
+  // FLOZ Engineering Presets State
   const [selectedPresetId, setSelectedPresetId] = useState<string>(() => {
-    return localStorage.getItem('floz_active_preset') || 'floz-proto-2l';
+    return readLocal('floz_active_preset') || 'floz-proto-2l';
   });
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
@@ -162,26 +184,13 @@ export const SettingsModal: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
-  const handleSaveEditorSettings = () => {
-    localStorage.setItem('floz_grid_spacing', gridSpacing.toString());
-    localStorage.setItem('floz_snap_enabled', snapEnabled.toString());
-    localStorage.setItem('floz_autosave_interval', autoSaveInterval.toString());
-    showSavedNotification();
-  };
-
-  const handleSaveAISettings = () => {
-    localStorage.setItem('floz_ai_provider', aiProvider);
-    localStorage.setItem('floz_ai_model', aiModel);
-    localStorage.setItem('floz_ai_api_key', aiApiKey);
-    showSavedNotification();
-  };
-
   const handleApplyPreset = (preset: FlozPreset) => {
     setSelectedPresetId(preset.id);
-    localStorage.setItem('floz_active_preset', preset.id);
+    writeLocal('floz_active_preset', preset.id);
 
-    if (onUpdateProject) {
-      onUpdateProject((prev) => ({
+    onUpdateProject?.((prev) => {
+      const wanted = prev.designRules.defaultNetClass;
+      return {
         ...prev,
         designRules: {
           ...prev.designRules,
@@ -190,28 +199,22 @@ export const SettingsModal: React.FC<Props> = ({
           minViaDiameter: preset.minViaDiameter,
           minDrillDiameter: preset.minDrillDiameter,
           boardEdgeClearance: preset.boardEdgeClearance,
+          // New tracks and vias must not start below the new limits
+          defaultNetClass: {
+            ...wanted,
+            clearance: Math.max(wanted.clearance, preset.minClearance),
+            trackWidth: Math.max(wanted.trackWidth, preset.minTrackWidth),
+            viaDiameter: Math.max(wanted.viaDiameter, preset.minViaDiameter),
+            viaDrill: Math.max(wanted.viaDrill, preset.minDrillDiameter),
+          },
         },
-      }), `Applied ${preset.name} preset`);
-      setPresetNotice(`Applied ${preset.name} to active circuit.`);
-      setTimeout(() => setPresetNotice(null), 3000);
-    } else {
-      setPresetNotice(`Selected ${preset.name} as default preset.`);
-      setTimeout(() => setPresetNotice(null), 3000);
-    }
-  };
-
-  const showSavedNotification = () => {
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
+      };
+    }, `Applied ${preset.name} preset`);
+    setPresetNotice(`${preset.name} rules are now used in this project. Run the DRC to check the board against them.`);
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="settings-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-4"
-    >
+    <Dialog labelledBy="settings-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[760px] max-w-full h-[520px] max-h-full rounded-sm shadow-xl overflow-hidden flex flex-col text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between">
@@ -239,9 +242,9 @@ export const SettingsModal: React.FC<Props> = ({
           >
             {[
               { id: 'appearance', label: 'Appearance', icon: Sun },
-              { id: 'account', label: 'FloZ Account', icon: UserIcon },
+              { id: 'account', label: 'FLOZ Account', icon: UserIcon },
               { id: 'editor', label: 'Editor & Grid', icon: Sliders },
-              { id: 'ai', label: 'FloZ AI Engine', icon: Sparkles },
+              { id: 'ai', label: 'FLOZ AI Engine', icon: Sparkles },
               { id: 'application', label: 'Presets & Standards', icon: Layers },
             ].map((item) => {
               const Icon = item.icon;
@@ -374,70 +377,49 @@ export const SettingsModal: React.FC<Props> = ({
                   <h3 className="text-xs font-semibold text-cad-textHeading uppercase font-mono tracking-wider mb-0.5">
                     CAD Grid &amp; Snapping
                   </h3>
-                  <p className="text-xs text-cad-textMuted">
-                    Configure geometric snap grids, units, and autosave behavior.
-                  </p>
+                  <p className="text-xs text-cad-textMuted">These settings are saved in the project and take effect at once.</p>
                 </div>
 
-                <div className="p-4 bg-cad-panel rounded-md border border-cad-border space-y-3 shadow-sm text-xs">
-                  <div>
-                    <label className="block font-medium text-cad-text mb-1">
-                      Grid Spacing (mm)
-                    </label>
-                    <select
-                      value={gridSpacing}
-                      onChange={(e) => setGridSpacing(parseFloat(e.target.value))}
-                      className="w-full bg-cad-inputBg border border-cad-inputBorder rounded px-2.5 py-1.5 text-xs text-cad-inputText font-mono focus:outline-none focus:border-blue-500"
-                    >
-                      <option value="2.54">2.54 mm (100 mil - Standard KiCad)</option>
-                      <option value="1.27">1.27 mm (50 mil)</option>
-                      <option value="0.635">0.635 mm (25 mil)</option>
-                      <option value="0.5">0.50 mm (Metric Fine)</option>
-                      <option value="0.25">0.25 mm (Metric Ultra-Fine)</option>
-                      <option value="0.1">0.10 mm (High Density Routing)</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      <div className="font-medium text-cad-text">Snap to Grid Enabled</div>
-                      <div className="text-[11px] text-cad-textMuted">Automatically align symbols, wires, and tracks to grid</div>
+                {!settings ? (
+                  <p className="text-xs text-cad-textMuted">Open a project to change its grid.</p>
+                ) : (
+                  <div className="p-4 bg-cad-panel rounded-md border border-cad-border space-y-3 shadow-sm text-xs">
+                    <div className="grid grid-cols-2 gap-3">
+                      <SelectField
+                        label="Schematic grid"
+                        value={String(settings.gridSpacingSchematic)}
+                        options={gridOptions([0.635, 1.27, 2.54, 5.08], settings.gridSpacingSchematic)}
+                        onCommit={(v) => changeSettings({ gridSpacingSchematic: Number(v) }, 'Change schematic grid')}
+                      />
+                      <SelectField
+                        label="Board grid"
+                        value={String(settings.gridSpacingPCB)}
+                        options={gridOptions([0.05, 0.1, 0.25, 0.5, 0.635, 1, 1.27, 2.54], settings.gridSpacingPCB)}
+                        onCommit={(v) => changeSettings({ gridSpacingPCB: Number(v) }, 'Change board grid')}
+                      />
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={snapEnabled}
-                      onChange={(e) => setSnapEnabled(e.target.checked)}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    {(
+                      [
+                        ['snapToGrid', 'Snap to grid', 'Parts, wires and tracks are placed on the grid'],
+                        ['snapToObjects', 'Snap to connections', 'Wires and tracks are pulled to nearby pins, pads and ends'],
+                      ] as const
+                    ).map(([key, title, help]) => (
+                      <label key={key} className="flex items-center justify-between gap-3 cursor-pointer">
+                        <span>
+                          <span className="block font-medium text-cad-text">{title}</span>
+                          <span className="block text-[11px] text-cad-textMuted">{help}</span>
+                        </span>
+                        <input type="checkbox" checked={settings[key]} onChange={(e) => changeSettings({ [key]: e.target.checked }, `Turn ${e.target.checked ? 'on' : 'off'} ${title.toLowerCase()}`)} className="w-4 h-4 accent-blue-600" />
+                      </label>
+                    ))}
+                    <SelectField
+                      label="Autosave"
+                      value={String(settings.autoSaveIntervalSec)}
+                      options={[...new Set([10, 30, 60, 300, settings.autoSaveIntervalSec])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: n < 60 ? `Every ${n} seconds` : n === 60 ? 'Every minute' : `Every ${n / 60} minutes` }))}
+                      onCommit={(v) => changeSettings({ autoSaveIntervalSec: Number(v) }, 'Change autosave')}
                     />
                   </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      <div className="font-medium text-cad-text">Autosave Interval</div>
-                      <div className="text-[11px] text-cad-textMuted">Seconds between background saves</div>
-                    </div>
-                    <select
-                      value={autoSaveInterval}
-                      onChange={(e) => setAutoSaveInterval(parseInt(e.target.value, 10))}
-                      className="bg-cad-inputBg border border-cad-inputBorder rounded px-2 py-1 text-xs text-cad-inputText font-mono focus:outline-none"
-                    >
-                      <option value="10">10 seconds</option>
-                      <option value="30">30 seconds</option>
-                      <option value="60">1 minute</option>
-                      <option value="300">5 minutes</option>
-                    </select>
-                  </div>
-
-                  <div className="pt-2 border-t border-cad-border flex justify-end">
-                    <button
-                      onClick={handleSaveEditorSettings}
-                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
-                    >
-                      <Save size={13} />
-                      <span>Save Editor Settings</span>
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -446,10 +428,10 @@ export const SettingsModal: React.FC<Props> = ({
               <div className="space-y-3.5 max-w-xl">
                 <div>
                   <h3 className="text-xs font-semibold text-cad-textHeading uppercase font-mono tracking-wider mb-0.5">
-                    FloZ AI Engine
+                    FLOZ AI Engine
                   </h3>
                   <p className="text-xs text-cad-textMuted">
-                    Configure high-performance FloZ neural models, reasoning depth, and context scoping.
+                    Model used by the assistant panel. Its other settings are in the panel itself.
                   </p>
                 </div>
 
@@ -459,10 +441,7 @@ export const SettingsModal: React.FC<Props> = ({
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          setAiModel('floz-super');
-                          setAiProvider('openrouter');
-                        }}
+                        onClick={() => chooseModel('floz-super')}
                         className={`p-3 rounded border text-left transition-all ${
                           aiModel === 'floz-super' || !aiModel || aiModel.includes('super')
                             ? 'bg-cad-subpanel border-blue-600 ring-1 ring-blue-500'
@@ -472,7 +451,7 @@ export const SettingsModal: React.FC<Props> = ({
                         <div className="font-semibold text-cad-text flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Sparkles size={14} className="text-blue-500" />
-                            <span>FloZ Super</span>
+                            <span>FLOZ Super</span>
                           </span>
                           <span className="px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[9px] font-mono font-bold">
                             Default
@@ -486,10 +465,7 @@ export const SettingsModal: React.FC<Props> = ({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setAiModel('floz-ultra');
-                          setAiProvider('openrouter');
-                        }}
+                        onClick={() => chooseModel('floz-ultra')}
                         className={`p-3 rounded border text-left transition-all ${
                           aiModel === 'floz-ultra' || aiModel.includes('ultra')
                             ? 'bg-cad-subpanel border-blue-600 ring-1 ring-blue-500'
@@ -499,7 +475,7 @@ export const SettingsModal: React.FC<Props> = ({
                         <div className="font-semibold text-cad-text flex items-center justify-between">
                           <span className="flex items-center gap-1.5">
                             <Cpu size={14} className="text-purple-500" />
-                            <span>FloZ Ultra</span>
+                            <span>FLOZ Ultra</span>
                           </span>
                           <span className="px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-600 dark:text-purple-400 text-[9px] font-mono font-bold">
                             Deep
@@ -513,28 +489,9 @@ export const SettingsModal: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-cad-border space-y-2 text-[11px] font-mono">
-                    <div className="flex items-center justify-between text-cad-textMuted">
-                      <span>Engine Service:</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        FloZ Neural Network Active
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-cad-textMuted">
-                      <span>Inference Key:</span>
-                      <span className="text-cad-text font-medium">Auto-configured from environment</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-cad-border flex justify-end">
-                    <button
-                      onClick={handleSaveAISettings}
-                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium flex items-center gap-1.5 shadow-sm transition-colors"
-                    >
-                      <Save size={13} />
-                      <span>Save AI Preferences</span>
-                    </button>
+                  <div className="pt-2 border-t border-cad-border flex items-center justify-between text-[11px]">
+                    <span className="text-cad-textMuted">Access key</span>
+                    <span className="text-cad-text font-medium">{getFloZAIKey() ? 'Set' : 'Not set. The assistant cannot reach a model.'}</span>
                   </div>
                 </div>
               </div>
@@ -545,10 +502,10 @@ export const SettingsModal: React.FC<Props> = ({
               <div className="space-y-4 max-w-xl pb-2">
                 <div>
                   <h3 className="text-xs font-semibold text-cad-textHeading uppercase font-mono tracking-wider mb-0.5">
-                    FloZ Application Presets &amp; Standards
+                    Design rule presets
                   </h3>
                   <p className="text-xs text-cad-textMuted">
-                    IPC-certified design rule presets, manufacturing stackups, and FloZ platform specifications.
+                    Limits for the design rule check and the smallest sizes for new tracks and vias. They do not change the layers of the board.
                   </p>
                 </div>
 
@@ -563,7 +520,7 @@ export const SettingsModal: React.FC<Props> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-semibold text-cad-text">
-                      FloZ Engineering Presets
+                      FLOZ Engineering Presets
                     </label>
                     <span className="text-[10px] text-cad-textMuted font-mono">
                       {project ? `Active: ${project.pcb.stackup?.filter((s) => s.type === 'copper').length || 2}L / ${project.designRules.minClearance}mm` : 'Global Presets'}
@@ -604,11 +561,11 @@ export const SettingsModal: React.FC<Props> = ({
                             <div>Trace: <span className="text-cad-text font-medium">{preset.minTrackWidth}mm</span></div>
                             <div>Clearance: <span className="text-cad-text font-medium">{preset.minClearance}mm</span></div>
                             <div>Drill: <span className="text-cad-text font-medium">{preset.minDrillDiameter}mm</span></div>
-                            <div>Layers: <span className="text-cad-text font-medium">{preset.layers}L ({preset.copperWeight})</span></div>
+                            <div>For: <span className="text-cad-text font-medium">{preset.layers} layers, {preset.copperWeight}</span></div>
                           </div>
 
                           <div className="mt-2.5 pt-2 border-t border-cad-border/40 flex items-center justify-between">
-                            <span className="text-[9px] text-cad-textMuted font-mono">{preset.standard}</span>
+                            <span />
                             <button
                               type="button"
                               onClick={(e) => {
@@ -630,55 +587,20 @@ export const SettingsModal: React.FC<Props> = ({
                   </div>
                 </div>
 
-                {/* System Specifications Card */}
-                <div className="space-y-1.5 pt-1">
-                  <label className="block text-xs font-semibold text-cad-text flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-emerald-500" />
-                    <span>FloZ System Specifications</span>
-                  </label>
-                  <div className="p-3.5 bg-cad-panel rounded-md border border-cad-border space-y-2 text-xs shadow-sm">
-                    <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
-                      <span className="text-cad-textMuted">Application</span>
-                      <span className="font-semibold text-cad-text">FloZ ECA (Electronic Circuit Architect)</span>
-                    </div>
-                    <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
-                      <span className="text-cad-textMuted">Platform Edition</span>
-                      <span className="font-mono text-cad-text font-medium">FloZ Studio Pro</span>
-                    </div>
-                    <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
-                      <span className="text-cad-textMuted">Footprint Standard</span>
-                      <span className="font-mono text-cad-text">IPC-7351B Standard Land Patterns</span>
-                    </div>
-                    <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
-                      <span className="text-cad-textMuted">Design Rule Standard</span>
-                      <span className="font-mono text-cad-text">IPC-2221 Class 2/3 Rigid Boards</span>
-                    </div>
-                    <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
-                      <span className="text-cad-textMuted">Fabrication Formats</span>
-                      <span className="font-mono text-cad-text">RS-274X Extended Gerber &amp; Excellon Drill</span>
-                    </div>
-                    <div className="flex justify-between py-0.5 border-b border-cad-border text-[11px]">
-                      <span className="text-cad-textMuted">Validation Engine</span>
-                      <span className="font-mono text-cad-text">Real-Time Geometric DRC &amp; Electrical ERC</span>
-                    </div>
-                    <div className="flex justify-between py-0.5 text-[11px]">
-                      <span className="text-cad-textMuted">Workspace Engine</span>
-                      <span className="font-mono text-cad-text">FloZ Cloud Workspace Sync</span>
-                    </div>
-                  </div>
+                <div className="p-3.5 bg-cad-panel rounded-md border border-cad-border space-y-1 shadow-sm">
+                  <Row label="Application">
+                    {APP_NAME} {APP_VERSION}
+                  </Row>
+                  <Row label="Footprints and 3D models">KiCad libraries, CC-BY-SA 4.0</Row>
+                  <Row label="Fabrication files">Gerber X2, Excellon drill, BOM, pick and place</Row>
+                  <Notices />
                 </div>
               </div>
             )}
 
-            {savedNotice && (
-              <div className="mt-3 p-2.5 bg-emerald-500/15 border border-emerald-500/30 rounded text-emerald-700 dark:text-emerald-400 text-xs flex items-center gap-2 animate-in fade-in duration-100">
-                <Check size={14} />
-                <span>Settings saved successfully.</span>
-              </div>
-            )}
           </main>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

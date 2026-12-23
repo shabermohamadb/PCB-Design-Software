@@ -1,20 +1,13 @@
 /**
- * FloZ EDA - Asset Resolver & Missing Asset Management Engine
- * Resolves symbols, footprints, and 3D models across the project, detecting missing assets
- * and safely synthesizing/importing compatible geometry.
+ * FLOZ ECA - Asset Resolver & Missing Asset Management Engine
+ * Finds parts whose symbol, footprint or 3D model is missing, and suggests footprints that fit.
  */
 
-import {
-  ApexProject,
-  SymbolDefinition,
-  FootprintDefinition,
-  Model3DReference,
-  SchematicSymbolInstance,
-  PCBFootprintInstance,
-} from '@core/types';
+import { ApexProject, FootprintDefinition, SymbolDefinition } from '@core/types';
 import { libraryRegistry } from './libraryRegistry';
-import { footprintLibrary, BUILTIN_FOOTPRINTS } from './footprintLibrary';
-import { ComponentRegistry } from './componentRegistry';
+import { padNumbersForPin } from '../../core/pcb/pinMapping';
+import { kicad3DModelResolver } from '../kicad/kicad3DModelResolver';
+import { footprintLibrary } from './footprintLibrary';
 
 export type AssetType = 'symbol' | 'footprint' | 'model3d';
 
@@ -92,19 +85,18 @@ export class AssetResolver {
     // 2. Scan PCB Footprints for 3D Models
     project.pcb.footprints.forEach((fp) => {
       totalChecked++;
-      if (!fp.model3D && !fp.footprintDefId.includes('TestPoint')) {
-        const fpDef = footprintLibrary.getFootprint(fp.footprintDefId);
-        if (!fpDef?.model3D) {
-          missing.push({
-            id: `miss_3d_${fp.id}`,
-            type: 'model3d',
-            reference: fp.reference,
-            name: fp.value || fp.footprintDefId,
-            requiredPackage: fp.footprintDefId,
-            status: 'missing',
-            errorDetails: `3D CAD model missing for footprint '${fp.footprintDefId}'.`,
-          });
-        }
+      const bare = /^(TestPoint|MountingHole)/.test(fp.footprintDefId);
+      const model = kicad3DModelResolver.resolve3DModel(fp.model3D, fp.footprintDefId, fp.reference, fp);
+      if (!bare && model.status !== 'resolved' && model.status !== 'simplified') {
+        missing.push({
+          id: `miss_3d_${fp.id}`,
+          type: 'model3d',
+          reference: fp.reference,
+          name: fp.value || fp.footprintDefId,
+          requiredPackage: fp.footprintDefId,
+          status: 'missing',
+          errorDetails: `No 3D model for footprint '${fp.footprintDefId}'.`,
+        });
       }
     });
 
@@ -117,87 +109,39 @@ export class AssetResolver {
   }
 
   /**
-   * Automatically resolves missing assets using database candidates, component definitions, or synthetic generation
+   * Finds a footprint for a part that has none. Only a footprint with a pad for every pin is taken,
+   * because a guess that does not fit would turn into a wrong board. Missing symbols and models
+   * cannot be replaced by something similar, so they are never resolved here.
    */
-  public static resolveAssetAutomatically(
-    missing: MissingAsset,
-    project: ApexProject
-  ): { resolved: boolean; assetId?: string; error?: string } {
-    // 1. Resolve Missing Symbol
-    if (missing.type === 'symbol') {
-      // Look up in ComponentRegistry
-      const comps = ComponentRegistry.search(missing.name);
-      if (comps.length > 0) {
-        const match = comps[0];
-        const symDef = libraryRegistry.getSymbolById(match.symbolDefId);
-        if (symDef) {
-          return { resolved: true, assetId: symDef.id };
-        }
-      }
+  public static resolveAssetAutomatically(missing: MissingAsset, project: ApexProject): { resolved: boolean; assetId?: string; error?: string } {
+    const failed = (error: string) => ({ resolved: false, error });
+    if (missing.type === 'symbol') return failed(`The symbol '${missing.name}' is not in the library. Import it, or replace the part.`);
+    if (missing.type === 'model3d') return failed(`There is no 3D model for '${missing.requiredPackage ?? missing.name}'.`);
 
-      // Check default fallback by prefix
-      const prefix = missing.reference.replace(/[0-9]/g, '') || 'U';
-      const fallbackSym = libraryRegistry.getAllSymbols().find((s) => s.defaultPrefix === prefix);
-      if (fallbackSym) {
-        return { resolved: true, assetId: fallbackSym.id };
-      }
+    const units = project.schematic.sheets.flatMap((s) => s.symbols).filter((s) => s.reference === missing.reference);
+    if (units.length === 0) return failed(`${missing.reference} is not in the schematic.`);
+    const definition = libraryRegistry.getSymbolById(units[0].symbolDefId);
+    const part = definition ?? ({ pins: units.flatMap((u) => u.pins) } as SymbolDefinition);
+
+    const wanted = (missing.requiredPackage || units.find((u) => u.footprint)?.footprint || '').toLowerCase();
+    const name = wanted.slice(wanted.indexOf(':') + 1);
+    const prefix = missing.reference.replace(/[^A-Za-z].*$/, '').toUpperCase();
+    const chipLibrary = { R: 'Resistor_SMD:R', C: 'Capacitor_SMD:C', L: 'Inductor_SMD:L' }[prefix];
+    const size = /(0402|0603|0805|1206|1210)/.exec(`${name} ${missing.name}`)?.[1];
+    const metric: Record<string, string> = { '0402': '1005', '0603': '1608', '0805': '2012', '1206': '3216', '1210': '3225' };
+
+    const candidates = [
+      // The same footprint, filed under another library or written differently
+      ...(name ? footprintLibrary.getAllFootprints().filter((f) => f.name.toLowerCase() === name).map((f) => f.id) : []),
+      definition?.defaultFootprint,
+      chipLibrary && size ? `${chipLibrary}_${size}_${metric[size]}Metric` : undefined,
+      chipLibrary && !name ? `${chipLibrary}_0805_2012Metric` : undefined,
+    ];
+    for (const id of candidates) {
+      const footprint = id ? footprintLibrary.getFootprint(id) : undefined;
+      if (footprint && PinMappingValidator.validate(part, footprint).compatible) return { resolved: true, assetId: footprint.id };
     }
-
-    // 2. Resolve Missing Footprint
-    if (missing.type === 'footprint') {
-      const pkg = (missing.requiredPackage || missing.name).toLowerCase();
-      const allFps = footprintLibrary.getAllFootprints();
-
-      // Find direct or close match
-      const matchedFp = allFps.find((f) => {
-        const fId = f.id.toLowerCase();
-        const fName = f.name.toLowerCase();
-        if (pkg.includes('0805') && (fId.includes('0805') || fName.includes('0805'))) return true;
-        if (pkg.includes('1206') && (fId.includes('1206') || fName.includes('1206'))) return true;
-        if ((pkg.includes('soic') || pkg.includes('so-8')) && (fId.includes('soic-8') || fName.includes('soic-8'))) return true;
-        if (pkg.includes('dip') && (fId.includes('dip') || fName.includes('dip'))) return true;
-        if (pkg.includes('sot-23') && (fId.includes('sot-23') || fName.includes('sot-23'))) return true;
-        if (pkg.includes('usb') && (fId.includes('usb') || fName.includes('usb'))) return true;
-        if (pkg.includes('led') && (fId.includes('led') || fName.includes('led'))) return true;
-        if (pkg.includes('radial') && (fId.includes('radial') || fName.includes('radial'))) return true;
-        return false;
-      });
-
-      if (matchedFp) {
-        return { resolved: true, assetId: matchedFp.id };
-      }
-
-      // Fallback default footprint by reference prefix
-      const prefix = missing.reference.replace(/[0-9]/g, '');
-      if (prefix === 'R') return { resolved: true, assetId: 'Resistor_SMD:R_0805_2012Metric' };
-      if (prefix === 'C') return { resolved: true, assetId: 'Capacitor_SMD:C_0805_2012Metric' };
-      if (prefix === 'D') return { resolved: true, assetId: 'LED_SMD:LED_0805_2012Metric' };
-      if (prefix === 'U') return { resolved: true, assetId: 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm' };
-      if (prefix === 'J') return { resolved: true, assetId: 'Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12' };
-    }
-
-    // 3. Resolve Missing 3D Model
-    if (missing.type === 'model3d') {
-      const pkg = (missing.requiredPackage || missing.name).toLowerCase();
-      let packageType = '0805';
-
-      if (pkg.includes('soic') || pkg.includes('so-8')) packageType = 'SOIC-8';
-      else if (pkg.includes('dip')) packageType = 'DIP-8';
-      else if (pkg.includes('lqfp')) packageType = 'LQFP-48';
-      else if (pkg.includes('sot-23')) packageType = 'SOT-23';
-      else if (pkg.includes('usb')) packageType = 'USB-C';
-      else if (pkg.includes('led')) packageType = 'LED_5mm';
-      else if (pkg.includes('radial') || pkg.includes('cp_')) packageType = 'Radial_Capacitor';
-      else if (pkg.includes('1206')) packageType = '1206';
-      else if (pkg.includes('0805')) packageType = '0805';
-
-      return {
-        resolved: true,
-        assetId: packageType,
-      };
-    }
-
-    return { resolved: false, error: `Unable to automatically resolve ${missing.type} '${missing.name}'.` };
+    return failed(`No footprint in the library is certain to fit ${missing.reference}. Choose one by hand.`);
   }
 }
 
@@ -206,22 +150,14 @@ export class PinMappingValidator {
     symbol: SymbolDefinition,
     footprint: FootprintDefinition
   ): { compatible: boolean; missingPads: string[]; unmappedPins: string[] } {
-    const padNumbers = new Set(footprint.pads.map((p) => p.number));
     const missingPads: string[] = [];
-    const unmappedPins: string[] = [];
-
+    const used = new Set<string>();
     symbol.pins.forEach((pin) => {
-      if (!padNumbers.has(pin.number)) {
-        missingPads.push(pin.number);
-      }
+      const pads = padNumbersForPin(pin, footprint.id, footprint.pads);
+      if (pads.length === 0) missingPads.push(pin.number);
+      pads.forEach((n) => used.add(n));
     });
-
-    const symbolPinNumbers = new Set(symbol.pins.map((p) => p.number));
-    footprint.pads.forEach((pad) => {
-      if (!symbolPinNumbers.has(pad.number)) {
-        unmappedPins.push(pad.number);
-      }
-    });
+    const unmappedPins = [...new Set(footprint.pads.map((p) => p.number))].filter((n) => n && !used.has(n));
 
     const compatible = missingPads.length === 0;
 

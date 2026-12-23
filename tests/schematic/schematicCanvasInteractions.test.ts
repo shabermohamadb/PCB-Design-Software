@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ApexProject, SchematicSymbolInstance, SchematicWireSegment, SchematicNetLabel } from '../../src/core/types';
+import { SchematicSymbolInstance, SchematicWireSegment } from '../../src/core/types';
 import { createEmptyProject } from '../../src/examples/demoProject';
 import { PlacementPlanner } from '../../src/ai/generation/placementPlanner';
 import { CircuitGenerator } from '../../src/ai/circuitGenerator';
@@ -79,6 +79,7 @@ describe('Schematic Canvas Interactions & Multi-Component Placement', () => {
     const distR2D1 = Math.hypot(d1.x - r2.x, d1.y - r2.y);
     expect(distR1D1).toBeGreaterThanOrEqual(25);
     expect(distR2D1).toBeGreaterThanOrEqual(25);
+    expect(Math.hypot(r3.x - r1.x, r3.y - r1.y)).toBeGreaterThanOrEqual(25);
   });
 
   it('3. Marquee selection bounding box correctly detects enclosed symbols and wires', () => {

@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - PCB Viewport Helper
+ * FLOZ ECA - PCB Viewport Helper
  * Top-down 2D camera transform, board bounding box calculations,
  * and responsive centering engine for PCB Layout.
  */

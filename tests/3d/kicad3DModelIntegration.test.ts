@@ -1,15 +1,17 @@
 /**
- * FloZ EDA — Official KiCad 3D Model Integration Test Suite
+ * FLOZ ECA — Official KiCad 3D Model Integration Test Suite
  * Validates official 3D model path resolution, transform matrix extraction,
  * strict no-fake fallback policy, physical double-sided PCB layer stackup,
  * through-hole barrel punch-through, and WebGL geometry generation.
  */
 
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import * as THREE from 'three';
+import { readModelFile } from '../../src/features/3d-viewer/modelFile';
 import {
   kicad3DModelResolver,
-  OFFICIAL_KICAD_3D_CATALOG,
 } from '../../src/library/kicad/kicad3DModelResolver';
 import { Model3DReference, PCBFootprintInstance } from '../../src/core/types';
 import { createDemoProject } from '../../src/examples/demoProject';
@@ -76,9 +78,14 @@ describe('Official KiCad 3D Model Resolver & Catalog', () => {
 
     testCases.forEach((tc) => {
       const res = kicad3DModelResolver.resolve3DModel(undefined, tc.id);
-      expect(res.status).toBe('resolved');
-      expect(res.buildGeometry).toBeDefined();
-      expect(typeof res.buildGeometry).toBe('function');
+      // KiCad publishes no model of the HRO USB-C connector, so only its body is known
+      if (tc.pkg === 'USB-C') {
+        expect(res.status).toBe('simplified');
+        expect(res.bodyHeight).toBeGreaterThan(0);
+      } else {
+        expect(res.status).toBe('resolved');
+        expect(fs.existsSync(path.join('public/models', res.modelFile!))).toBe(true);
+      }
       expect(res.dimensions).toBeDefined();
       expect(res.dimensions!.length).toBeGreaterThan(0);
       expect(res.dimensions!.width).toBeGreaterThan(0);
@@ -93,7 +100,8 @@ describe('Official KiCad 3D Model Resolver & Catalog', () => {
     );
 
     expect(unknownRes.status).toBe('unresolved');
-    expect(unknownRes.buildGeometry).toBeUndefined();
+    expect(unknownRes.modelFile).toBeUndefined();
+    expect(unknownRes.bodyHeight).toBeUndefined();
     expect(unknownRes.unresolvedReason).toBeDefined();
     expect(unknownRes.unresolvedReason).toContain('unavailable');
   });
@@ -126,34 +134,21 @@ describe('Official KiCad 3D Model Resolver & Catalog', () => {
     expect(res.transform.scale.z).toBe(1.0);
   });
 
-  it('generates 1:1 metric Three.js geometry with proper PBR materials', () => {
-    const res = kicad3DModelResolver.resolve3DModel(
-      undefined,
-      'Package_QFP:LQFP-48_7x7mm_P0.5mm'
-    );
+  it('reads the packed LQFP-48 model at its real size', () => {
+    const res = kicad3DModelResolver.resolve3DModel(undefined, 'Package_QFP:LQFP-48_7x7mm_P0.5mm');
     expect(res.status).toBe('resolved');
-
-    const mats = {
-      icMat: new THREE.MeshStandardMaterial({ color: 0x1e222a }),
-      metalMat: new THREE.MeshStandardMaterial({ color: 0xd1d5db }),
-      tinMat: new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }),
-      goldMat: new THREE.MeshStandardMaterial({ color: 0xf59e0b }),
-      silkMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    };
-
-    const group = res.buildGeometry!(mats);
-    expect(group).toBeInstanceOf(THREE.Group);
-    expect(group.children.length).toBeGreaterThan(0);
-
-    // Check meshes inside group
-    const meshes: THREE.Mesh[] = [];
-    group.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        meshes.push(child as THREE.Mesh);
-      }
-    });
-
-    expect(meshes.length).toBeGreaterThanOrEqual(10); // Body + pin 1 mark + 4-side gull-wing pins
+    const file = fs.readFileSync(path.join('public/models', res.modelFile!));
+    const parts = readModelFile(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+    const box = new THREE.Box3();
+    parts.forEach((p) => box.union(new THREE.Box3().setFromBufferAttribute(p.geometry.attributes.position as THREE.BufferAttribute)));
+    const size = box.getSize(new THREE.Vector3());
+    // 9 mm over the leads and at most 1.6 mm high (JEDEC MS-026)
+    expect(size.x).toBeCloseTo(9, 1);
+    expect(size.y).toBeCloseTo(9, 1);
+    expect(size.z).toBeGreaterThan(1.3);
+    expect(size.z).toBeLessThanOrEqual(1.65);
+    // Body, leads and the pin 1 mark have their own colours
+    expect(parts.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -185,7 +180,7 @@ describe('Realistic 3D Board Viewer Physical Engine & Double-Sided Stackup', () 
     const bcuTracks = pcb.tracks.filter((t) => t.layer === 'B.Cu');
     const bcuZones = pcb.zones.filter((z) => z.layer === 'B.Cu');
 
-    // Both should be validly defined
+    expect(bcuTracks.length).toBeGreaterThan(0);
     expect(bcuZones.length).toBeGreaterThan(0);
 
     const boardThickness = 1.6;
@@ -241,7 +236,7 @@ describe('Realistic 3D Board Viewer Physical Engine & Double-Sided Stackup', () 
         fp.footprintDefId,
         fp.reference
       );
-      if (res.status === 'resolved') {
+      if (res.status === 'resolved' || res.status === 'simplified') {
         resolvedCount++;
       }
     });

@@ -11,7 +11,7 @@ import { createDemoProject } from '../../src/examples/demoProject';
 import { SchematicHelper } from '../../src/schematic/helper';
 import { NetConnectivitySolver } from '../../src/schematic/connectivity';
 
-describe('FloZ ECA — Component Selection, "R" Key Rotation & Schematic Wire Connection Suite', () => {
+describe('FLOZ ECA — Component Selection, "R" Key Rotation & Schematic Wire Connection Suite', () => {
   let project: ApexProject;
 
   beforeEach(() => {
@@ -615,7 +615,7 @@ describe('FloZ ECA — Component Selection, "R" Key Rotation & Schematic Wire Co
     });
 
     it('does nothing when R is pressed with NO component selected', () => {
-      let selectedFootprintId: string | null = null;
+      const selectedFootprintId: string | null = null;
       const originalRotations = project.pcb.footprints.map((f) => f.rotation);
 
       const handlePressR = () => {

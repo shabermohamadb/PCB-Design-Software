@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Official Release Certification Test Suite
+ * FLOZ ECA — Official Release Certification Test Suite
  * Exhaustive certification covering Geometry, FSM Lifecycles, Schematic & Wire Connectivity,
  * PCB Routing, Zones, CAD Primitives, Stackup, 3D Geometry, Serialization, and Performance Benchmarks.
  */
@@ -21,11 +21,10 @@ import {
   SchematicSymbolInstance,
   SchematicWireSegment,
   SchematicSheet,
-  PCBData,
   PCBFootprintInstance,
 } from '../../src/core/types';
 
-describe('FloZ ECA Release Certification Suite', () => {
+describe('FLOZ ECA Release Certification Suite', () => {
   // ==========================================
   // 1. Core Geometry & Affine Transforms
   // ==========================================

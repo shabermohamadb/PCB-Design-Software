@@ -1,10 +1,10 @@
 /**
- * FloZ ECA - Real Circuit Template & Synthesis Generator (Phase 3)
+ * FLOZ ECA - Real Circuit Template & Synthesis Generator (Phase 3)
  * Synthesizes verified, electrically-sound sub-circuits for Decoupling, Voltage Dividers,
  * RC Filters, I2C Pull-ups, and LED Drivers with dynamic pin introspection and formula verification.
  */
 
-import { ApexProject, SchematicSymbolInstance, SchematicWireSegment, Point2D } from '../core/types';
+import { ApexProject, SchematicSymbolInstance, SchematicWireSegment } from '../core/types';
 import { libraryRegistry } from '../library/libraryRegistry';
 import { SchematicHelper } from '../schematic/helper';
 import { NetConnectivitySolver } from '../schematic/connectivity';

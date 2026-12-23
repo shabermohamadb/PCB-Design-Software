@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - AI Provider Interface & Factory (Phase 2)
+ * FLOZ ECA - AI Provider Interface & Factory (Phase 2)
  * Provider abstraction supporting AbortSignal cancellation, capability discovery, and connection health checks.
  */
 

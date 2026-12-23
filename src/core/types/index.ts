@@ -1,5 +1,5 @@
 /**
- * Apex EDA - Authoritative Canonical Data Model Types
+ * FLOZ ECA - Authoritative Canonical Data Model Types
  * Single source of truth for the entire EDA platform.
  */
 
@@ -233,6 +233,8 @@ export type PCBLayerId =
   | 'In2.Cu'
   | 'In3.Cu'
   | 'In4.Cu'
+  | 'In5.Cu'
+  | 'In6.Cu'
   | 'B.Cu'
   | 'F.Silkscreen'
   | 'B.Silkscreen'
@@ -284,7 +286,8 @@ export interface PCBPad {
   y: number;
   width: number; // in mm
   height: number;
-  drillDiameter?: number; // for through-hole
+  drillDiameter?: number; // for through-hole; the narrow side of a slotted hole
+  drillSlot?: { width: number; height: number }; // milled slot, in the pad's own axes
   layers: PCBLayerId[];
   netId?: string;
   netName?: string;
@@ -305,6 +308,8 @@ export interface FootprintGraphicShape {
   startAngle?: number;
   endAngle?: number;
   strokeWidth?: number;
+  /** For polygons. Where it is not given, they are filled except on the fabrication and courtyard layers. */
+  filled?: boolean;
   text?: string;
   fontSize?: number;
 }
@@ -349,6 +354,8 @@ export interface PCBFootprintInstance {
   y: number;
   rotation: number; // in degrees 0, 45, 90, 180, etc.
   locked?: boolean;
+  /** Belongs to the board alone, such as a mounting hole; synchronizing with the schematic keeps it */
+  boardOnly?: boolean;
   pads: PCBPad[];
   shapes: FootprintGraphicShape[];
   courtyard: BoundingBox2D;
@@ -584,6 +591,8 @@ export interface SimulationConfig {
   acStartFreq?: number;
   acStopFreq?: number;
   acPointsPerDecade?: number;
+  /** Start with all supplies at zero and switch them on, instead of from the settled state */
+  powerOn?: boolean;
   probes: Array<{
     id: string;
     netName: string;
@@ -600,8 +609,17 @@ export interface SimulationResultPoint {
 export interface SimulationResults {
   type: SimulationType;
   variableName: 'Time (s)' | 'Frequency (Hz)' | 'Voltage (V)';
-  traces: Record<string, number[]>; // netName -> array of values
+  /** Net voltages by net name and currents as I(R1). In AC analysis: gain in dB. */
+  traces: Record<string, number[]>;
   timeline: number[]; // X axis data
+  /** AC analysis only: phase in degrees, by the same names as the traces */
+  phase?: Record<string, number[]>;
+  /** Models and assumptions behind the result */
+  notes: string[];
+  /** Parts that have no model and were left out */
+  unmodelled: string[];
+  /** Why there is no result, or why it stops early */
+  error?: string;
 }
 
 // ==========================================
@@ -664,6 +682,11 @@ export interface ProjectSettings {
   autoSaveIntervalSec: number;
 }
 
+export interface ProjectLibrary {
+  symbols: SymbolDefinition[];
+  footprints: FootprintDefinition[];
+}
+
 export interface ApexProject {
   metadata: ProjectMetadata;
   schematic: SchematicData;
@@ -675,4 +698,6 @@ export interface ApexProject {
   simConfig: SimulationConfig;
   mfgConfig: ManufacturingConfig;
   settings: ProjectSettings;
+  /** Imported symbols and footprints the project uses, so that it opens on a device without them */
+  library?: ProjectLibrary;
 }

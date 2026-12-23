@@ -1,6 +1,6 @@
 /**
- * Apex EDA - PCB Engineering Calculators
- * Validated formulas for IPC-2152 track width, transmission line impedance, RF attenuators, and 555/regulator circuits.
+ * FLOZ ECA - PCB Engineering Calculators
+ * Formulas for IPC-2221 track width, transmission line impedance, RF attenuators, and 555/regulator circuits.
  */
 
 export interface TrackWidthResult {
@@ -21,7 +21,7 @@ export interface ImpedanceResult {
 
 export class PCBCalculators {
   /**
-   * IPC-2221 / IPC-2152 Track Width Calculator
+   * IPC-2221 Track Width Calculator
    * @param currentAmps Target continuous current in Amperes
    * @param tempRiseC Allowed temperature rise above ambient (°C)
    * @param copperThicknessUm Copper foil thickness (35um for 1oz, 70um for 2oz)
@@ -65,7 +65,7 @@ export class PCBCalculators {
   }
 
   /**
-   * Microstrip Characteristic Impedance (IPC-2141)
+   * Microstrip Characteristic Impedance (Hammerstad, with the correction for the copper thickness)
    */
   public static calculateMicrostrip(
     widthMm: number,
@@ -73,14 +73,15 @@ export class PCBCalculators {
     thicknessMm: number = 0.035,
     er: number = 4.5 // FR-4 dielectric constant
   ): ImpedanceResult {
-    const W = widthMm;
     const H = heightMm;
-    const T = thicknessMm;
+    // The sides of thick copper count as a little extra width (Hammerstad)
+    const edge = widthMm / H >= 1 / (2 * Math.PI) ? (2 * H) / thicknessMm : (4 * Math.PI * widthMm) / thicknessMm;
+    const W = widthMm + (thicknessMm > 0 ? (thicknessMm / Math.PI) * (1 + Math.log(edge)) : 0);
 
     // Effective relative permittivity
     const eEff = (er + 1) / 2 + ((er - 1) / 2) * Math.pow(1 + (12 * H) / W, -0.5);
 
-    let z0 = 0;
+    let z0: number;
     if (W / H <= 1) {
       z0 = (60 / Math.sqrt(eEff)) * Math.log((8 * H) / W + (0.25 * W) / H);
     } else {

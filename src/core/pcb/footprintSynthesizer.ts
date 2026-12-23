@@ -1,646 +1,140 @@
 /**
- * FloZ EDA - PCB Footprint Resolver & Synthesizer
- * Guarantees 100% data integrity between schematic pins and PCB pads.
- * Never collapses multi-pin components into generic single-pad or 2-pad placeholders.
- * Synthesizes standard IPC-7351 compliant footprints when exact matches are missing.
+ * FLOZ ECA - Footprint selection for schematic symbols
+ *
+ * A symbol with a footprint gets exactly that footprint from the KiCad library. A symbol without
+ * one gets the usual package for its type and pin count, also from the library, provided every pin
+ * finds a pad on it. Only when no library package fits is a plain through-hole header drawn, so
+ * that no pin of the schematic is ever lost on the board.
  */
 
-import {
-  SchematicSymbolInstance,
-  FootprintDefinition,
-  PCBPad,
-  FootprintGraphicShape,
-} from '@core/types';
-import { footprintLibrary, BUILTIN_FOOTPRINTS } from '@services/libraries/footprintLibrary';
+import { FootprintDefinition, PCBPad, SchematicPin, SchematicSymbolInstance } from '@core/types';
+import { footprintLibrary } from '@services/libraries/footprintLibrary';
+import { padNumbersForPin } from './pinMapping';
+
+type SymbolLike = Pick<SchematicSymbolInstance, 'reference' | 'value' | 'footprint' | 'pins' | 'fields'>;
+
+const byNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** Library packages to try, most usual first, for a part without an assigned footprint */
+function usualPackages(symbol: SymbolLike, pinCount: number): string[] {
+  const prefix = symbol.reference.replace(/[0-9?]/g, '').toUpperCase() || 'U';
+  const value = symbol.value.toUpperCase();
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+
+  if (prefix === 'J' || prefix === 'P' || /CONN|HEADER/.test(value)) {
+    const usb = /USB/.test(value) ? ['Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12'] : [];
+    const dual = pinCount % 2 === 0 ? [`Connector_PinHeader_2.54mm:PinHeader_2x${pad2(pinCount / 2)}_P2.54mm_Vertical`] : [];
+    return [...usb, `Connector_PinHeader_2.54mm:PinHeader_1x${pad2(pinCount)}_P2.54mm_Vertical`, ...dual];
+  }
+  if (pinCount === 2) {
+    if (prefix === 'C') {
+      const polarised = /POL|ELECTRO|TANT/.test(value) || symbol.fields?.Polarized === 'true' || symbol.pins.some((p) => p.number === '+' || p.name === '+');
+      return [polarised ? 'Capacitor_SMD:CP_Elec_6.3x5.4' : 'Capacitor_SMD:C_0805_2012Metric'];
+    }
+    if (prefix === 'L') return ['Inductor_SMD:L_0805_2012Metric'];
+    if (prefix === 'F') return ['Fuse:Fuse_1206_3216Metric'];
+    if (prefix === 'LED' || /LED/.test(value)) return ['LED_SMD:LED_0805_2012Metric'];
+    if (prefix === 'D' || /DIODE/.test(value)) return ['Diode_SMD:D_SOD-123'];
+    if (prefix === 'SW') return ['Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm'];
+    return ['Resistor_SMD:R_0805_2012Metric'];
+  }
+  if (pinCount <= 3) return ['Package_TO_SOT_SMD:SOT-23'];
+  const highest = Math.max(pinCount, ...symbol.pins.map((p) => Number(p.number) || 0));
+  const families: Array<[number, string]> = [
+    [5, 'Package_TO_SOT_SMD:SOT-23-5'],
+    [6, 'Package_TO_SOT_SMD:SOT-23-6'],
+    [8, 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm'],
+    [14, 'Package_SO:SOIC-14_3.9x8.7mm_P1.27mm'],
+    [16, 'Package_SO:SOIC-16_3.9x9.9mm_P1.27mm'],
+    [18, 'Package_SO:SOIC-18W_7.5x11.6mm_P1.27mm'],
+    [20, 'Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm'],
+    [24, 'Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm'],
+    [28, 'Package_SO:SOIC-28W_7.5x17.9mm_P1.27mm'],
+    [32, 'Package_QFP:LQFP-32_7x7mm_P0.8mm'],
+    [44, 'Package_QFP:LQFP-44_10x10mm_P0.8mm'],
+    [48, 'Package_QFP:LQFP-48_7x7mm_P0.5mm'],
+    [64, 'Package_QFP:LQFP-64_10x10mm_P0.5mm'],
+    [100, 'Package_QFP:LQFP-100_14x14mm_P0.5mm'],
+    [144, 'Package_QFP:LQFP-144_20x20mm_P0.5mm'],
+  ];
+  return families.filter(([n]) => n >= highest).slice(0, 1).map(([, id]) => id);
+}
 
 export class FootprintSynthesizer {
-  /**
-   * Resolves or synthesizes a real, geometrically accurate footprint for any schematic symbol.
-   */
-  public static resolveOrSynthesizeFootprint(symbol: SchematicSymbolInstance): FootprintDefinition {
-    // 1. Try to find an existing definition by exact ID or name
-    if (symbol.footprint) {
-      const existing = footprintLibrary.getFootprint(symbol.footprint);
-      if (existing) {
-        return existing;
-      }
-
-      // Check built-in list
-      const builtin = BUILTIN_FOOTPRINTS.find(
-        (f) => f.id === symbol.footprint || f.name === symbol.footprint
-      );
-      if (builtin) {
-        return builtin;
-      }
-    }
-
-    // 2. Synthesize based on component type and pin count
-    const pinCount = Math.max(symbol.pins.length, 1);
-    const prefix = symbol.reference.replace(/[0-9]/g, '').toUpperCase() || 'U';
-    const val = symbol.value.toUpperCase();
-
-    // 2-Pin Passives
-    if (pinCount === 2) {
-      if (prefix === 'R') {
-        return this.createResistor0805(symbol);
-      }
-      if (prefix === 'C') {
-        const isPolarized = val.includes('POL') || val.includes('ELECTRO') || val.includes('TANT') || symbol.fields?.Polarized === 'true';
-        return this.createCapacitor0805(symbol, isPolarized);
-      }
-      if (prefix === 'D' || prefix === 'LED' || val.includes('LED') || val.includes('DIODE')) {
-        return this.createDiode0805(symbol);
-      }
-      if (prefix === 'J' || val.includes('CONN') || val.includes('HEADER')) {
-        return this.createPinHeader1xN(symbol, 2);
-      }
-      return this.createResistor0805(symbol);
-    }
-
-    // 3-Pin Transistors / Regulators / Diodes
-    if (pinCount === 3) {
-      if (prefix === 'Q' || prefix === 'T' || val.includes('BJT') || val.includes('MOSFET') || val.includes('NPN') || val.includes('PNP')) {
-        return this.createSOT23(symbol);
-      }
-      if (prefix === 'J') {
-        return this.createPinHeader1xN(symbol, 3);
-      }
-      return this.createSOT23(symbol);
-    }
-
-    // 5-Pin Regulators (e.g. SOT-23-5)
-    if (pinCount === 5) {
-      return this.createSOT23_5(symbol);
-    }
-
-    // Connectors / Headers
-    if (prefix === 'J' || val.includes('CONN') || val.includes('USB') || val.includes('HEADER')) {
-      if (val.includes('USB') || pinCount >= 12) {
-        const usbFp = BUILTIN_FOOTPRINTS.find((f) => f.id.includes('USB'));
-        if (usbFp) return this.adaptFootprintToSymbolPins(usbFp, symbol);
-      }
-      return this.createPinHeader1xN(symbol, pinCount);
-    }
-
-    // ICs & Controllers: Dual-in-Line / SOIC / QFP
-    if (pinCount <= 8) {
-      return this.createSOIC8(symbol);
-    }
-    if (pinCount <= 14) {
-      return this.createSOIC14(symbol);
-    }
-    if (pinCount <= 16) {
-      return this.createSOIC16(symbol);
-    }
-    if (pinCount <= 28) {
-      return this.createSOIC_N(symbol, pinCount);
-    }
-    if (pinCount <= 48) {
-      return this.createQFP_N(symbol, pinCount);
-    }
-
-    // Generic IC with N pins (Quad Flat Package)
-    return this.createQFP_N(symbol, pinCount);
+  /** Pins that have no pad on the footprint */
+  public static unmatchedPins(pins: SchematicPin[], footprint: FootprintDefinition): SchematicPin[] {
+    return pins.filter((p) => padNumbersForPin(p, footprint.id, footprint.pads).length === 0);
   }
 
-  /**
-   * Adapts an existing footprint definition so that pad numbers match the symbol's actual pin numbers.
-   */
-  private static adaptFootprintToSymbolPins(
-    fp: FootprintDefinition,
-    symbol: SchematicSymbolInstance
-  ): FootprintDefinition {
-    const clone: FootprintDefinition = JSON.parse(JSON.stringify(fp));
-    const pinNumberSet = new Set(symbol.pins.map((p) => p.number));
+  /** The footprint to use for a symbol. Never returns fewer pads than the symbol has pins unless the user chose such a footprint. */
+  public static resolveOrSynthesizeFootprint(symbol: SymbolLike): FootprintDefinition {
+    const assigned = symbol.footprint ? footprintLibrary.getFootprint(symbol.footprint) : undefined;
+    if (assigned) return assigned;
 
-    // If the footprint has pads that match the symbol's pin numbers, keep only those matching pads
-    const matchingPads = clone.pads.filter((p) => pinNumberSet.has(p.number));
-    if (matchingPads.length === symbol.pins.length) {
-      clone.pads = matchingPads;
-      return clone;
+    const numbers = [...new Set(symbol.pins.map((p) => p.number))];
+    for (const id of usualPackages(symbol, Math.max(numbers.length, 1))) {
+      const candidate = footprintLibrary.getFootprint(id);
+      if (!candidate) continue;
+      if (this.unmatchedPins(symbol.pins, candidate).length === 0) return candidate;
+      const named = this.withPinNames(candidate, symbol.pins, numbers);
+      if (named) return named;
     }
-
-    // If footprint has at least as many pads as symbol pins, take exactly symbol.pins.length pads and renumber
-    if (clone.pads.length >= symbol.pins.length) {
-      clone.pads = clone.pads.slice(0, symbol.pins.length);
-      symbol.pins.forEach((pin, idx) => {
-        clone.pads[idx].number = pin.number;
-        clone.pads[idx].name = pin.name || pin.number;
-      });
-      return clone;
-    }
-
-    return clone;
+    return this.genericHeader(numbers.length > 0 ? numbers : ['1']);
   }
 
-  // ---------------------------------------------------------------------------
-  // 1. Resistor SMD 0805
-  // ---------------------------------------------------------------------------
-  public static createResistor0805(symbol: SchematicSymbolInstance): FootprintDefinition {
-    const p1Num = symbol.pins[0]?.number || '1';
-    const p2Num = symbol.pins[1]?.number || '2';
-
+  /** The same package with pads named after pins such as '+' and '-', which carry no pad number */
+  private static withPinNames(candidate: FootprintDefinition, pins: SchematicPin[], numbers: string[]): FootprintDefinition | null {
+    const padNumbers = [...new Set(candidate.pads.map((p) => p.number).filter(Boolean))].sort(byNumber);
+    if (padNumbers.length !== numbers.length || numbers.some((n) => /^\d+$/.test(n))) return null;
+    const minusFirst = numbers.length === 2 && /^(-|K|C)$/i.test(numbers[0]);
+    const ordered = minusFirst && /^Capacitor/.test(candidate.id) ? [...numbers].reverse() : numbers;
+    const nameOf = new Map(padNumbers.map((n, i) => [n, ordered[i]]));
     return {
-      id: `Resistor_SMD:R_0805_${symbol.reference}`,
-      name: 'R_0805_2012Metric',
-      library: 'Resistor_SMD',
-      description: `Resistor SMD 0805 for ${symbol.reference} (${symbol.value})`,
-      category: 'Resistors',
-      keywords: ['0805', 'resistor', 'smd'],
-      isSMD: true,
-      courtyard: { minX: -1.7, minY: -1.0, maxX: 1.7, maxY: 1.0 },
-      model3D: {
-        modelPath: 'packages/R_0805.glb',
-        packageType: '0805',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.45,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#1e293b',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: 2.2, height: 1.45, strokeWidth: 0.12 },
-        { type: 'rect', layer: 'F.Fab', x: 0, y: 0, width: 2.0, height: 1.25, strokeWidth: 0.1 },
-      ],
-      pads: [
-        { id: 'pad_1', number: p1Num, name: '1', type: 'smd', shape: 'roundrect', x: -0.95, y: 0, width: 1.0, height: 1.3, roundRadiusRatio: 0.25, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_2', number: p2Num, name: '2', type: 'smd', shape: 'roundrect', x: 0.95, y: 0, width: 1.0, height: 1.3, roundRadiusRatio: 0.25, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-      ],
+      ...candidate,
+      pads: candidate.pads
+        .map((p) => ({ ...p, number: nameOf.get(p.number) ?? p.number, name: pins.find((x) => x.number === nameOf.get(p.number))?.name || p.name }))
+        .sort((a, b) => numbers.indexOf(a.number) - numbers.indexOf(b.number)),
     };
   }
 
-  // ---------------------------------------------------------------------------
-  // 2. Capacitor SMD 0805 (with polarity marking option)
-  // ---------------------------------------------------------------------------
-  public static createCapacitor0805(symbol: SchematicSymbolInstance, isPolarized = false): FootprintDefinition {
-    const p1Num = symbol.pins[0]?.number || '1';
-    const p2Num = symbol.pins[1]?.number || '2';
-
-    const shapes: FootprintGraphicShape[] = [
-      { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: 2.2, height: 1.45, strokeWidth: 0.12 },
-    ];
-
-    if (isPolarized) {
-      shapes.push({
-        type: 'text',
-        layer: 'F.Silkscreen',
-        text: '+',
-        x: -1.8,
-        y: 0,
-        fontSize: 1.2,
-        strokeWidth: 0.15,
-      });
-    }
-
-    return {
-      id: `Capacitor_SMD:C_0805_${symbol.reference}`,
-      name: isPolarized ? 'CP_Elec_0805' : 'C_0805_2012Metric',
-      library: 'Capacitor_SMD',
-      description: `Capacitor SMD 0805 for ${symbol.reference} (${symbol.value})`,
-      category: 'Capacitors',
-      keywords: ['0805', 'capacitor', 'smd', isPolarized ? 'polarized' : 'ceramic'],
-      isSMD: true,
-      courtyard: { minX: -1.7, minY: -1.0, maxX: 1.7, maxY: 1.0 },
-      model3D: {
-        modelPath: 'packages/C_0805.glb',
-        packageType: '0805',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.45,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: isPolarized ? '#78350f' : '#b45309',
-      },
-      shapes,
-      pads: [
-        { id: 'pad_1', number: p1Num, name: isPolarized ? '+' : '1', type: 'smd', shape: isPolarized ? 'rect' : 'roundrect', x: -0.95, y: 0, width: 1.0, height: 1.3, roundRadiusRatio: 0.25, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_2', number: p2Num, name: isPolarized ? '-' : '2', type: 'smd', shape: 'roundrect', x: 0.95, y: 0, width: 1.0, height: 1.3, roundRadiusRatio: 0.25, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-      ],
-    };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 3. LED / Diode SMD 0805 (with cathode indicator)
-  // ---------------------------------------------------------------------------
-  public static createDiode0805(symbol: SchematicSymbolInstance): FootprintDefinition {
-    const p1Num = symbol.pins[0]?.number || 'A';
-    const p2Num = symbol.pins[1]?.number || 'K';
-
-    return {
-      id: `LED_SMD:LED_0805_${symbol.reference}`,
-      name: 'LED_0805_2012Metric',
-      library: 'LED_SMD',
-      description: `LED / Diode SMD 0805 for ${symbol.reference} (${symbol.value})`,
-      category: 'LEDs',
-      keywords: ['0805', 'led', 'diode', 'smd'],
-      isSMD: true,
-      courtyard: { minX: -1.7, minY: -1.0, maxX: 1.7, maxY: 1.0 },
-      model3D: {
-        modelPath: 'packages/LED_0805.glb',
-        packageType: '0805',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.5,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#22c55e',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: 2.2, height: 1.45, strokeWidth: 0.12 },
-        { type: 'line', layer: 'F.Silkscreen', points: [{ x: 0.4, y: -0.7 }, { x: 0.4, y: 0.7 }], strokeWidth: 0.2 },
-      ],
-      pads: [
-        { id: 'pad_a', number: p1Num, name: 'A', type: 'smd', shape: 'roundrect', x: -0.95, y: 0, width: 1.0, height: 1.3, roundRadiusRatio: 0.25, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_k', number: p2Num, name: 'K', type: 'smd', shape: 'rect', x: 0.95, y: 0, width: 1.0, height: 1.3, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-      ],
-    };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 4. SOT-23 (3-Pin Transistor / Small Regulator)
-  // ---------------------------------------------------------------------------
-  public static createSOT23(symbol: SchematicSymbolInstance): FootprintDefinition {
-    const p1 = symbol.pins[0]?.number || '1';
-    const p2 = symbol.pins[1]?.number || '2';
-    const p3 = symbol.pins[2]?.number || '3';
-
-    return {
-      id: `Package_TO_SOT_SMD:SOT-23_${symbol.reference}`,
-      name: 'SOT-23',
-      library: 'Package_TO_SOT_SMD',
-      description: `SOT-23 Transistor/Diode Package for ${symbol.reference}`,
-      category: 'Transistors',
-      keywords: ['sot-23', 'transistor', 'smd'],
-      isSMD: true,
-      courtyard: { minX: -1.7, minY: -1.6, maxX: 1.7, maxY: 1.6 },
-      model3D: {
-        modelPath: 'packages/SOT-23.glb',
-        packageType: 'SOT-23',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.6,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#111827',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: 2.9, height: 1.3, strokeWidth: 0.12 },
-        { type: 'circle', layer: 'F.Silkscreen', x: -0.95, y: -0.2, radius: 0.15, strokeWidth: 0.1 },
-      ],
-      pads: [
-        { id: 'pad_1', number: p1, name: '1', type: 'smd', shape: 'rect', x: -0.95, y: -1.0, width: 0.6, height: 0.8, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_2', number: p2, name: '2', type: 'smd', shape: 'rect', x: 0.95, y: -1.0, width: 0.6, height: 0.8, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_3', number: p3, name: '3', type: 'smd', shape: 'rect', x: 0, y: 1.0, width: 0.6, height: 0.8, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-      ],
-    };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. SOT-23-5 (5-Pin Voltage Regulator)
-  // ---------------------------------------------------------------------------
-  public static createSOT23_5(symbol: SchematicSymbolInstance): FootprintDefinition {
-    const pins = symbol.pins;
-    return {
-      id: `Package_TO_SOT_SMD:SOT-23-5_${symbol.reference}`,
-      name: 'SOT-23-5',
-      library: 'Package_TO_SOT_SMD',
-      description: `SOT-23-5 Package for ${symbol.reference}`,
-      category: 'Regulators',
-      keywords: ['sot-23-5', 'regulator', 'smd'],
-      isSMD: true,
-      courtyard: { minX: -1.8, minY: -1.9, maxX: 1.8, maxY: 1.9 },
-      model3D: {
-        modelPath: 'packages/SOT-23-5.glb',
-        packageType: 'SOT-23',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.6,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#111827',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: 3.0, height: 1.7, strokeWidth: 0.12 },
-        { type: 'circle', layer: 'F.Silkscreen', x: -1.0, y: -0.4, radius: 0.2, strokeWidth: 0.1 },
-      ],
-      pads: [
-        { id: 'pad_1', number: pins[0]?.number || '1', name: pins[0]?.name || 'VIN', type: 'smd', shape: 'rect', x: -0.95, y: -1.3, width: 0.6, height: 1.0, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_2', number: pins[1]?.number || '2', name: pins[1]?.name || 'GND', type: 'smd', shape: 'rect', x: 0, y: -1.3, width: 0.6, height: 1.0, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_3', number: pins[2]?.number || '3', name: pins[2]?.name || 'EN', type: 'smd', shape: 'rect', x: 0.95, y: -1.3, width: 0.6, height: 1.0, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_4', number: pins[3]?.number || '4', name: pins[3]?.name || 'NC', type: 'smd', shape: 'rect', x: 0.95, y: 1.3, width: 0.6, height: 1.0, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-        { id: 'pad_5', number: pins[4]?.number || '5', name: pins[4]?.name || 'VOUT', type: 'smd', shape: 'rect', x: -0.95, y: 1.3, width: 0.6, height: 1.0, layers: ['F.Cu', 'F.Mask', 'F.Paste'] },
-      ],
-    };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 6. SOIC-8 / DIP-8 (8-Pin IC)
-  // ---------------------------------------------------------------------------
-  public static createSOIC8(symbol: SchematicSymbolInstance): FootprintDefinition {
-    return this.createDualInLineFootprint(symbol, 8, 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm', 'SOIC-8', 1.27, 4.9, 3.9);
-  }
-
-  public static createSOIC14(symbol: SchematicSymbolInstance): FootprintDefinition {
-    return this.createDualInLineFootprint(symbol, 14, 'Package_SO:SOIC-14_3.9x8.65mm_P1.27mm', 'SOIC-14', 1.27, 8.65, 3.9);
-  }
-
-  public static createSOIC16(symbol: SchematicSymbolInstance): FootprintDefinition {
-    return this.createDualInLineFootprint(symbol, 16, 'Package_SO:SOIC-16_3.9x9.9mm_P1.27mm', 'SOIC-16', 1.27, 9.9, 3.9);
-  }
-
-  public static createSOIC_N(symbol: SchematicSymbolInstance, pinCount: number): FootprintDefinition {
-    const pitch = 1.27;
-    const bodyLength = (pinCount / 2) * pitch + 1.0;
-    return this.createDualInLineFootprint(symbol, pinCount, `Package_SO:SOIC-${pinCount}`, `SOIC-${pinCount}`, pitch, bodyLength, 3.9);
-  }
-
-  private static createDualInLineFootprint(
-    symbol: SchematicSymbolInstance,
-    pinCount: number,
-    id: string,
-    name: string,
-    pitch: number,
-    bodyLength: number,
-    bodyWidth: number
-  ): FootprintDefinition {
-    const halfCount = Math.floor(pinCount / 2);
-    const pads: PCBPad[] = [];
-    const padSpan = 2.6; // distance from centerline to pad centers
-
-    // Left column (Pads 1 to N/2, top to bottom)
-    for (let i = 0; i < halfCount; i++) {
-      const pin = symbol.pins[i];
-      const y = -((halfCount - 1) * pitch) / 2 + i * pitch;
-      pads.push({
-        id: `pad_${i + 1}`,
-        number: pin?.number || `${i + 1}`,
-        name: pin?.name || `${i + 1}`,
-        type: 'smd',
-        shape: i === 0 ? 'rect' : 'roundrect', // Pin 1 is square
-        x: -padSpan,
-        y: Math.round(y * 100) / 100,
-        width: 1.5,
-        height: 0.6,
-        roundRadiusRatio: 0.25,
-        layers: ['F.Cu', 'F.Mask', 'F.Paste'],
-      });
-    }
-
-    // Right column (Pads N/2 + 1 to N, bottom to top)
-    for (let i = 0; i < halfCount; i++) {
-      const padIdx = halfCount + i;
-      const pin = symbol.pins[padIdx];
-      const y = ((halfCount - 1) * pitch) / 2 - i * pitch;
-      pads.push({
-        id: `pad_${padIdx + 1}`,
-        number: pin?.number || `${padIdx + 1}`,
-        name: pin?.name || `${padIdx + 1}`,
-        type: 'smd',
-        shape: 'roundrect',
-        x: padSpan,
-        y: Math.round(y * 100) / 100,
-        width: 1.5,
-        height: 0.6,
-        roundRadiusRatio: 0.25,
-        layers: ['F.Cu', 'F.Mask', 'F.Paste'],
-      });
-    }
-
-    const halfW = bodyWidth / 2 + 1.2;
-    const halfH = bodyLength / 2 + 0.5;
-
-    return {
-      id,
-      name,
-      library: 'Package_SO',
-      description: `${name} IC Package for ${symbol.reference} (${symbol.value})`,
-      category: 'Integrated Circuits',
-      keywords: ['ic', 'soic', `${pinCount}-pin`],
-      isSMD: true,
-      courtyard: { minX: -halfW, minY: -halfH, maxX: halfW, maxY: halfH },
-      model3D: {
-        modelPath: `packages/${name}.glb`,
-        packageType: name.includes('8') ? 'SOIC-8' : 'SOIC',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.75,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#1e293b',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: bodyWidth, height: bodyLength, strokeWidth: 0.15 },
-        // Pin 1 Notch
-        { type: 'arc', layer: 'F.Silkscreen', x: 0, y: -bodyLength / 2, radius: 0.6, startAngle: 0, endAngle: Math.PI, strokeWidth: 0.15 },
-        // Pin 1 Dot
-        { type: 'circle', layer: 'F.Silkscreen', x: -padSpan - 1.2, y: -((halfCount - 1) * pitch) / 2, radius: 0.3, strokeWidth: 0.15 },
-      ],
-      pads,
-    };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 7. Quad Flat Package (QFP-32, QFP-48, etc.)
-  // ---------------------------------------------------------------------------
-  public static createQFP_N(symbol: SchematicSymbolInstance, pinCount: number): FootprintDefinition {
-    const pinsPerSide = Math.ceil(pinCount / 4);
-    const pitch = 0.5;
-    const bodySize = Math.max(7.0, (pinsPerSide * pitch) + 2.0);
-    const padSpan = bodySize / 2 + 0.8;
-    const pads: PCBPad[] = [];
-
-    let currentPinIdx = 0;
-
-    // Side 1: Left (Top to Bottom)
-    for (let i = 0; i < pinsPerSide && currentPinIdx < symbol.pins.length; i++) {
-      const pin = symbol.pins[currentPinIdx];
-      const y = -((pinsPerSide - 1) * pitch) / 2 + i * pitch;
-      pads.push({
-        id: `pad_${currentPinIdx + 1}`,
-        number: pin.number,
-        name: pin.name || pin.number,
-        type: 'smd',
-        shape: currentPinIdx === 0 ? 'rect' : 'roundrect',
-        x: -padSpan,
-        y: Math.round(y * 100) / 100,
-        width: 1.2,
-        height: 0.3,
-        layers: ['F.Cu', 'F.Mask', 'F.Paste'],
-      });
-      currentPinIdx++;
-    }
-
-    // Side 2: Bottom (Left to Right)
-    for (let i = 0; i < pinsPerSide && currentPinIdx < symbol.pins.length; i++) {
-      const pin = symbol.pins[currentPinIdx];
-      const x = -((pinsPerSide - 1) * pitch) / 2 + i * pitch;
-      pads.push({
-        id: `pad_${currentPinIdx + 1}`,
-        number: pin.number,
-        name: pin.name || pin.number,
-        type: 'smd',
-        shape: 'roundrect',
-        x: Math.round(x * 100) / 100,
-        y: padSpan,
-        width: 0.3,
-        height: 1.2,
-        layers: ['F.Cu', 'F.Mask', 'F.Paste'],
-      });
-      currentPinIdx++;
-    }
-
-    // Side 3: Right (Bottom to Top)
-    for (let i = 0; i < pinsPerSide && currentPinIdx < symbol.pins.length; i++) {
-      const pin = symbol.pins[currentPinIdx];
-      const y = ((pinsPerSide - 1) * pitch) / 2 - i * pitch;
-      pads.push({
-        id: `pad_${currentPinIdx + 1}`,
-        number: pin.number,
-        name: pin.name || pin.number,
-        type: 'smd',
-        shape: 'roundrect',
-        x: padSpan,
-        y: Math.round(y * 100) / 100,
-        width: 1.2,
-        height: 0.3,
-        layers: ['F.Cu', 'F.Mask', 'F.Paste'],
-      });
-      currentPinIdx++;
-    }
-
-    // Side 4: Top (Right to Left)
-    for (let i = 0; i < pinsPerSide && currentPinIdx < symbol.pins.length; i++) {
-      const pin = symbol.pins[currentPinIdx];
-      const x = ((pinsPerSide - 1) * pitch) / 2 - i * pitch;
-      pads.push({
-        id: `pad_${currentPinIdx + 1}`,
-        number: pin.number,
-        name: pin.name || pin.number,
-        type: 'smd',
-        shape: 'roundrect',
-        x: Math.round(x * 100) / 100,
-        y: -padSpan,
-        width: 0.3,
-        height: 1.2,
-        layers: ['F.Cu', 'F.Mask', 'F.Paste'],
-      });
-      currentPinIdx++;
-    }
-
-    const bound = bodySize / 2 + 1.6;
-
-    return {
-      id: `Package_QFP:LQFP-${pinCount}_${symbol.reference}`,
-      name: `LQFP-${pinCount}`,
-      library: 'Package_QFP',
-      description: `LQFP-${pinCount} Microcontroller Package for ${symbol.reference}`,
-      category: 'Microcontrollers',
-      keywords: ['mcu', 'qfp', 'lqfp', `${pinCount}-pin`],
-      isSMD: true,
-      courtyard: { minX: -bound, minY: -bound, maxX: bound, maxY: bound },
-      model3D: {
-        modelPath: 'packages/LQFP-48.glb',
-        packageType: 'LQFP-48',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 0.8,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#0f172a',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: bodySize, height: bodySize, strokeWidth: 0.15 },
-        // Pin 1 indicator dot
-        { type: 'circle', layer: 'F.Silkscreen', x: -bodySize / 2 + 1.0, y: -bodySize / 2 + 1.0, radius: 0.4, strokeWidth: 0.15 },
-      ],
-      pads,
-    };
-  }
-
-  // ---------------------------------------------------------------------------
-  // 8. Pin Header 1xN (Connectors / Test Points)
-  // ---------------------------------------------------------------------------
-  public static createPinHeader1xN(symbol: SchematicSymbolInstance, pinCount: number): FootprintDefinition {
+  /** Two-row 2.54 mm through-hole pattern carrying the symbol's own pin numbers */
+  private static genericHeader(numbers: string[]): FootprintDefinition {
     const pitch = 2.54;
-    const pads: PCBPad[] = [];
-    const totalH = (pinCount - 1) * pitch;
-
-    symbol.pins.forEach((pin, i) => {
-      const y = -totalH / 2 + i * pitch;
-      pads.push({
-        id: `pad_${i + 1}`,
-        number: pin.number,
-        name: pin.name || pin.number,
-        type: 'through_hole',
-        shape: i === 0 ? 'rect' : 'circle', // Pin 1 is square for orientation
-        x: 0,
-        y: Math.round(y * 100) / 100,
-        width: 1.7,
-        height: 1.7,
-        drillDiameter: 1.0,
-        layers: ['F.Cu', 'B.Cu', 'F.Mask', 'B.Mask'],
-      });
-    });
-
-    const halfW = 1.6;
-    const halfH = totalH / 2 + 1.6;
-
+    const rows = Math.ceil(numbers.length / 2);
+    const pads: PCBPad[] = [...numbers].sort(byNumber).map((number, i) => ({
+      id: `pad_${i + 1}`,
+      number,
+      name: number,
+      type: 'through_hole',
+      shape: i === 0 ? 'rect' : 'circle',
+      x: (i % 2) * pitch,
+      y: Math.floor(i / 2) * pitch,
+      width: 1.7,
+      height: 1.7,
+      drillDiameter: 1.0,
+      layers: ['F.Cu', 'B.Cu', 'F.Mask', 'B.Mask'],
+    }));
+    const box = { minX: -1.8, minY: -1.8, maxX: pitch + 1.8, maxY: (rows - 1) * pitch + 1.8 };
+    const outline = { x: pitch / 2, y: ((rows - 1) * pitch) / 2, width: pitch + 2.66, height: (rows - 1) * pitch + 2.66 };
     return {
-      id: `Connector_PinHeader_2.54mm:PinHeader_1x${pinCount.toString().padStart(2, '0')}_P2.54mm_Vertical`,
-      name: `PinHeader_1x${pinCount}`,
-      library: 'Connector_PinHeader_2.54mm',
-      description: `1x${pinCount} 2.54mm Pin Header for ${symbol.reference}`,
-      category: 'Connectors',
-      keywords: ['header', 'connector', '2.54mm'],
+      id: `FLOZ_Generic:Header_2x${String(rows).padStart(2, '0')}_P2.54mm`,
+      name: `Header_2x${String(rows).padStart(2, '0')}_P2.54mm`,
+      library: 'FLOZ_Generic',
+      description: `Generic ${numbers.length}-pin through-hole pattern. Assign the real package before manufacturing.`,
+      keywords: ['generic', 'header'],
+      category: 'FLOZ_Generic',
       isSMD: false,
-      courtyard: { minX: -halfW, minY: -halfH, maxX: halfW, maxY: halfH },
-      model3D: {
-        modelPath: 'packages/PinHeader_1x4.glb',
-        packageType: 'PinHeader',
-        offsetX: 0,
-        offsetY: 0,
-        offsetZ: 4.0,
-        rotationX: 0,
-        rotationY: 0,
-        rotationZ: 0,
-        scaleX: 1,
-        scaleY: 1,
-        scaleZ: 1,
-        colorBody: '#1e293b',
-      },
-      shapes: [
-        { type: 'rect', layer: 'F.Silkscreen', x: 0, y: 0, width: 2.54, height: (pinCount * 2.54), strokeWidth: 0.15 },
-      ],
       pads,
+      shapes: [
+        { type: 'rect', layer: 'F.Silkscreen', ...outline, strokeWidth: 0.12 },
+        { type: 'rect', layer: 'F.Fab', ...outline, strokeWidth: 0.1 },
+        { type: 'text', layer: 'F.Silkscreen', x: pitch / 2, y: -2.6, text: '${REFERENCE}', fontSize: 1, strokeWidth: 0.15 },
+      ],
+      courtyard: box,
+      model3D: {
+        modelPath: '', packageType: 'PinHeader', offsetX: 0, offsetY: 0, offsetZ: 0,
+        rotationX: 0, rotationY: 0, rotationZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1,
+      },
     };
   }
 }

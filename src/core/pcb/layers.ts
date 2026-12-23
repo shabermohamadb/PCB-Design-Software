@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Professional Multi-Layer PCB System
+ * FLOZ ECA - Professional Multi-Layer PCB System
  * Layer definitions, categories, standard color schemes, and layer helper utilities.
  */
 
@@ -130,6 +130,26 @@ export const STANDARD_PCB_LAYERS: LayerMetadata[] = [
     color: '#7c3aed', // Violet
     defaultOpacity: 0.85,
     description: 'Inner Copper Layer 4',
+    side: 'inner',
+  },
+  {
+    id: 'In5.Cu',
+    name: 'In5.Cu (Inner 5)',
+    category: 'copper',
+    isCopper: true,
+    color: '#db2777', // Pink
+    defaultOpacity: 0.85,
+    description: 'Inner Copper Layer 5',
+    side: 'inner',
+  },
+  {
+    id: 'In6.Cu',
+    name: 'In6.Cu (Inner 6)',
+    category: 'copper',
+    isCopper: true,
+    color: '#65a30d', // Lime
+    defaultOpacity: 0.85,
+    description: 'Inner Copper Layer 6',
     side: 'inner',
   },
   {

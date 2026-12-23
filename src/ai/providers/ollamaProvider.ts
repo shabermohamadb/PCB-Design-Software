@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Local Ollama Provider Client (Phase 2)
+ * FLOZ ECA - Local Ollama Provider Client (Phase 2)
  * Connects to local Ollama daemon for private offline LLM inference with AbortSignal cancellation.
  */
 
@@ -41,20 +41,16 @@ export class OllamaProvider implements IAIProvider {
         return { ok: true, message: `Ollama is running with ${count} installed model(s).` };
       }
       return { ok: false, message: `Ollama endpoint returned status ${res.status}` };
-    } catch (err: any) {
+    } catch {
       return { ok: false, message: `Cannot connect to Ollama at ${this.endpoint}. Ensure ollama is running.` };
     }
   }
 
   public async listModels(): Promise<string[]> {
-    try {
-      const res = await fetch(`${this.endpoint}/api/tags`);
-      if (res.ok) {
-        const json = await res.json();
-        return (json.models || []).map((m: any) => m.name);
-      }
-    } catch {}
-    return ['llama3:latest', 'mistral:latest', 'qwen2.5-coder:latest', 'codellama:latest'];
+    const res = await fetch(`${this.endpoint}/api/tags`);
+    if (!res.ok) throw new Error(`Ollama endpoint returned status ${res.status}`);
+    const json = await res.json();
+    return (json.models || []).map((m: any) => m.name);
   }
 
   public async chatStream(
@@ -66,7 +62,7 @@ export class OllamaProvider implements IAIProvider {
     abortSignal?: AbortSignal
   ): Promise<ProviderResponse> {
     const contextText = ContextBuilder.formatContextPrompt(context);
-    const systemPrompt = `You are FloZ AI, a professional electronic design automation (EDA) assistant for FloZ ECA.
+    const systemPrompt = `You are FLOZ AI, a professional electronic design automation (EDA) assistant for FLOZ ECA.
 Always format engineering answers with standard headers:
 ## Finding
 (Concise summary)
@@ -112,6 +108,8 @@ ${contextText}`;
       let fullText = '';
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
+      // A network chunk can end in the middle of a line
+      let rest = '';
 
       if (reader) {
         let done = false;
@@ -123,10 +121,11 @@ ${contextText}`;
 
           const { value, done: isDone } = await reader.read();
           done = isDone;
-          if (value) {
-            const raw = decoder.decode(value);
-            const lines = raw.split('\n').filter((l) => l.trim().length > 0);
-            for (const line of lines) {
+          rest += decoder.decode(value, { stream: !isDone });
+          const lines = rest.split('\n');
+          rest = isDone ? '' : (lines.pop() ?? '');
+          {
+            for (const line of lines.filter((l) => l.trim())) {
               try {
                 const json = JSON.parse(line);
                 const token = json.message?.content || '';
@@ -134,7 +133,9 @@ ${contextText}`;
                   fullText += token;
                   onChunk(token);
                 }
-              } catch {}
+              } catch (err) {
+                console.warn('Ollama sent a line that is not JSON:', line, err);
+              }
             }
           }
         }

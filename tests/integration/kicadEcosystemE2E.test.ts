@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Official KiCad Libraries Ecosystem End-to-End Test Suite
+ * FLOZ ECA — Official KiCad Libraries Ecosystem End-to-End Test Suite
  * Conforms to the 17 Core Requirements for https://gitlab.com/kicad/libraries integration:
  *
  * 1. Dynamic KiCad Repository Discovery & Ecosystem Manager
@@ -22,7 +22,7 @@ import { kicadUnifiedIndex } from '../../src/library/kicad/kicadUnifiedIndex';
 import { kicadTemplateRegistry } from '../../src/library/kicad/kicadTemplateRegistry';
 import { kicadResolutionEngine } from '../../src/library/kicad/kicadResolutionEngine';
 import { kicadIntegrityValidator } from '../../src/library/kicad/kicadIntegrityValidator';
-import { SymbolDefinition, FootprintDefinition, PCBFootprintInstance, ApexProject } from '../../src/core/types';
+import { SymbolDefinition, FootprintDefinition, PCBFootprintInstance } from '../../src/core/types';
 import { createBlankProject } from '../../src/examples/demoProject';
 
 describe('Official KiCad Libraries Ecosystem Architecture', () => {
@@ -47,8 +47,15 @@ describe('Official KiCad Libraries Ecosystem Architecture', () => {
       repos.forEach((repo) => {
         expect(repo.readOnly).toBe(true);
         expect(repo.repoUrl).toMatch(/^https:\/\/gitlab\.com\/kicad\/libraries\//);
-        expect(repo.status).toBe('offline_available');
       });
+
+      // Only what is really packed is called available without a network
+      const status = Object.fromEntries(repos.map((r) => [r.id, r.status]));
+      expect(status['kicad-symbols']).toBe('offline_available');
+      expect(status['kicad-footprints']).toBe('offline_available');
+      expect(status['kicad-packages3d']).toBe('offline_available');
+      expect(status['kicad-packages3d-source']).toBe('remote_only');
+      expect(status['kicad-worksheets']).toBe('remote_only');
     });
 
     it('supports dynamic registration of newly discovered official repositories', () => {
@@ -58,13 +65,9 @@ describe('Official KiCad Libraries Ecosystem Architecture', () => {
         repoUrl: 'https://gitlab.com/kicad/libraries/kicad-color-themes.git',
         webUrl: 'https://gitlab.com/kicad/libraries/kicad-color-themes',
         type: 'other',
-        defaultBranch: 'master',
-        installedVersion: '8.0.0',
-        latestCommit: 'a1b2c3d4e5f6',
         status: 'offline_available',
         readOnly: true,
         assetCount: 15,
-        lastChecked: Date.now(),
       };
 
       kicadEcosystemManager.registerRepository(customRepo);
@@ -74,23 +77,24 @@ describe('Official KiCad Libraries Ecosystem Architecture', () => {
       expect(retrieved?.assetCount).toBe(15);
     });
 
-    it('performs "Refresh Libraries" check without mutating project data', async () => {
-      const summary = await kicadEcosystemManager.refreshLibraries();
-      expect(summary.reposUpdated).toBeGreaterThanOrEqual(6);
-      expect(summary.preservedProjectOverrides).toBe(0);
-      expect(summary.message).toContain('Local index synchronized with zero project mutations');
+    it('reads every packed footprint when the libraries are checked', () => {
+      const check = kicadEcosystemManager.checkLibraries();
+      expect(check.damaged).toEqual([]);
+      expect(check.footprints).toBeGreaterThanOrEqual(200);
+      expect(check.models).toBeGreaterThanOrEqual(200);
+      expect(check.symbols).toBeGreaterThanOrEqual(50);
     });
 
-    it('tags project metadata with exact KiCad repository versions for 100% reproducibility', () => {
-      const dummyProject = createBlankProject('Reproducible KiCad Board');
-
-      kicadEcosystemManager.tagProjectWithLibraryVersions(dummyProject);
-      const taggedVersions = (dummyProject.metadata as any).kicadLibraryVersions;
-      expect(taggedVersions).toBeDefined();
-      expect(taggedVersions['kicad-symbols']).toMatch(/8\.0\.4@[a-f0-9]{8}/);
-      expect(taggedVersions['kicad-footprints']).toMatch(/8\.0\.4@[a-f0-9]{8}/);
-      expect(taggedVersions['kicad-packages3d']).toMatch(/8\.0\.4@[a-f0-9]{8}/);
-      expect(taggedVersions['kicad-templates']).toMatch(/8\.0\.4@[a-f0-9]{8}/);
+    it('marks a project with the fingerprint of the packed libraries and notices other ones', () => {
+      const project = createBlankProject('Board');
+      expect(kicadEcosystemManager.checkProjectLibraryCompatibility(project).reproducible).toBe(false);
+      kicadEcosystemManager.tagProjectWithLibraryVersions(project);
+      const versions = project.metadata.kicadLibraryVersions!;
+      expect(Object.keys(versions).sort()).toEqual(['kicad-footprints', 'kicad-packages3d', 'kicad-symbols']);
+      Object.values(versions).forEach((v) => expect(v).toMatch(/^[a-f0-9]{8}$/));
+      expect(kicadEcosystemManager.checkProjectLibraryCompatibility(project).reproducible).toBe(true);
+      versions['kicad-footprints'] = '00000000';
+      expect(kicadEcosystemManager.checkProjectLibraryCompatibility(project).notes).toHaveLength(1);
     });
   });
 
@@ -139,7 +143,7 @@ describe('Official KiCad Libraries Ecosystem Architecture', () => {
     });
 
     it('tracks offline availability status for all assets', () => {
-      const results = kicadUnifiedIndex.searchUnified('usb');
+      const results = kicadUnifiedIndex.searchUnified('usb').filter((r) => ['symbol', 'footprint', 'model3d'].includes(r.assetType));
       expect(results.length).toBeGreaterThan(0);
       results.forEach((r) => {
         expect(['available', 'cached', 'offline_available']).toContain(r.availabilityStatus);

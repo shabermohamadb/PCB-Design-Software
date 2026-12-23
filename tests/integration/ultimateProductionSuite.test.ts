@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Ultimate Production Certification Test Suite
+ * FLOZ ECA - Ultimate Production Certification Test Suite
  * Comprehensive automated regression testing for:
  * 1. Startup flow (Dashboard default on '/')
  * 2. Dark theme default & persistence
@@ -19,7 +19,7 @@ import { RatsnestGenerator } from '../../src/pcb/ratsnest';
 import { TransactionManager } from '../../src/core/transaction';
 import { ApexProject } from '../../src/core/types';
 
-describe('FloZ EDA — Ultimate Production Verification Suite', () => {
+describe('FLOZ ECA — Ultimate Production Verification Suite', () => {
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {
@@ -117,12 +117,10 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
       expect(AuthService.isAuthenticated()).toBe(false);
     });
 
-    it('authenticates user and transitions from guest to authenticated', async () => {
-      const user = await AuthService.login('lead_engineer@floz.dev');
-      expect(user.email).toBe('lead_engineer@floz.dev');
-      expect(user.isGuest).toBe(false);
-      expect(AuthService.isGuest()).toBe(false);
-      expect(AuthService.isAuthenticated()).toBe(true);
+    it('does not sign anybody in without an account service', async () => {
+      await expect(AuthService.login('lead_engineer@floz.dev', 'password')).rejects.toThrow(/no account service/i);
+      expect(AuthService.isGuest()).toBe(true);
+      expect(AuthService.isAuthenticated()).toBe(false);
     });
 
     it('supports logging out and returning to Guest mode cleanly', () => {
@@ -161,8 +159,8 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
         { pin: '2', mode: 'INPUT_PULLUP' },
         { pin: '9', mode: 'OUTPUT' },
       ]);
-      expect(analysis.simulationAvailable).toBe(true);
-      expect(analysis.simulationStatus).toBe('supported');
+      // The tool must not claim to run code: it only reads it
+      expect(analysis.scopeMessage).toContain('does not compile Arduino (AVR)');
     });
 
     it('detects syntax errors such as unbalanced brackets', () => {
@@ -192,9 +190,7 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
 
       const analysis = CircuitCodeAnalyzer.analyze(esp32Code);
       expect(analysis.platform).toBe('ESP32 (Xtensa)');
-      expect(analysis.simulationAvailable).toBe(false);
-      expect(analysis.simulationStatus).toBe('unsupported_target');
-      expect(analysis.simulationMessage).toContain('Bare-metal ESP32 (Xtensa)');
+      expect(analysis.scopeMessage).toContain('does not compile ESP32 (Xtensa)');
     });
   });
 
@@ -228,11 +224,13 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
 
     it('dynamically recalculates ratsnest airwire coordinates when footprint moves', () => {
       const project = createDemoProject();
+      // The reference board is fully routed, so take its copper away to see the airwires
+      expect(RatsnestGenerator.generate(project.pcb)).toHaveLength(0);
+      project.pcb = { ...project.pcb, tracks: [], vias: [], zones: [] };
       const initialRats = RatsnestGenerator.generate(project.pcb);
       expect(initialRats.length).toBeGreaterThan(0);
 
       // Move a footprint
-      const fp0 = project.pcb.footprints[0];
       const updatedPcb = {
         ...project.pcb,
         footprints: project.pcb.footprints.map((fp, i) =>
@@ -242,6 +240,7 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
 
       const updatedRats = RatsnestGenerator.generate(updatedPcb);
       expect(updatedRats.length).toBeGreaterThan(0);
+      expect(updatedRats).not.toEqual(initialRats);
       // Airwire positions should adapt to new physical pad locations
       const line0 = updatedRats[0];
       expect(line0).toBeDefined();

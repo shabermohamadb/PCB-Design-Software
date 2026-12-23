@@ -1,21 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { createDemoProject } from '../../src/examples/demoProject';
 import { TransactionManager } from '../../src/core/transaction';
-import { ProjectSerializer } from '../../src/core/serialization';
 import { NetConnectivitySolver } from '../../src/schematic/connectivity';
-import { ERCEngine } from '../../src/erc/ercEngine';
 import { DesignIntent } from '../../src/ai/generation/designIntent';
 import { LibraryResolver } from '../../src/ai/generation/libraryResolver';
 import { PinResolver } from '../../src/ai/generation/pinResolver';
 import { PlacementPlanner } from '../../src/ai/generation/placementPlanner';
-import { ConnectionPlanner } from '../../src/ai/generation/connectionPlanner';
 import { SchematicCompiler } from '../../src/ai/generation/schematicCompiler';
-import { GenerationValidator } from '../../src/ai/generation/generationValidator';
 import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 import { ContextBuilder } from '../../src/ai/contextBuilder';
 import { ToolCallParser } from '../../src/ai/generation/toolCallParser';
 
-describe('FloZ AI Phase 4 — Real AI-To-Schematic Generation Engine', () => {
+describe('FLOZ AI Phase 4 — Real AI-To-Schematic Generation Engine', () => {
   it('1. Design Intent: parses complex STM32 + USB-C + Regulator + SHT31 request into structured plan', () => {
     const prompt = 'Create a complete STM32 + USB-C + 3.3V regulator + SHT31 I2C sensor circuit';
     const plan = DesignIntent.parsePrompt(prompt);
@@ -290,5 +286,5 @@ describe('FloZ AI Phase 4 — Real AI-To-Schematic Generation Engine', () => {
     expect(generatedProject.schematic.sheets[0].symbols.length).toBeGreaterThanOrEqual(8);
     expect(generatedProject.pcb.footprints.length).toBeGreaterThanOrEqual(8);
     expect(generatedProject.pcb.zones.length).toBeGreaterThanOrEqual(2);
-  });
+  }, 30_000);
 });

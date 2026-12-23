@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Professional Component Palette / Symbol Library Sidebar
+ * FLOZ ECA — Professional Component Palette / Symbol Library Sidebar
  * KiCad / Altium-grade component browser with real-time vector previews,
  * category filtering with live counts, pin details, and drag-and-drop placement.
  */

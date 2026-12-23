@@ -1,11 +1,11 @@
 /**
- * FloZ ECA — Privacy Policy Dialog
+ * FLOZ ECA — Privacy Policy Dialog
  * Clear, truthful privacy policy detailing local-first data processing, offline security, and telemetry preferences.
  */
 
-import React, { useEffect } from 'react';
-import { Shield, X, Lock, HardDrive, Cpu, Mail } from 'lucide-react';
-import { siteConfig } from '../config/siteConfig';
+import React from 'react';
+import { Shield, X } from 'lucide-react';
+import { Dialog } from './Dialog';
 
 interface Props {
   isOpen: boolean;
@@ -13,25 +13,10 @@ interface Props {
 }
 
 export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="privacy-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop p-4 select-none"
-    >
+    <Dialog labelledBy="privacy-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[680px] max-w-full max-h-[85vh] rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between shrink-0">
@@ -63,11 +48,11 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
 
           <p className="text-cad-text">
-            FloZ (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) respects your privacy.
+            FLOZ (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) respects your privacy.
           </p>
 
           <p className="text-cad-text">
-            This Privacy Policy explains what information may be collected when you use FloZ ECA and related FloZ services, how that information may be used, and the choices available to you.
+            This Privacy Policy explains what information may be collected when you use FLOZ ECA and related FLOZ services, how that information may be used, and the choices available to you.
           </p>
 
           <p className="text-cad-text font-medium">
@@ -78,7 +63,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-2 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">1. Information We May Collect</h4>
             <p className="text-cad-textMuted">
-              Depending on how you use FloZ ECA, we may collect information such as:
+              Depending on how you use FLOZ ECA, we may collect information such as:
             </p>
 
             <div className="space-y-1.5 pl-2 border-l-2 border-blue-500/40">
@@ -97,7 +82,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <div className="space-y-1.5 pl-2 border-l-2 border-emerald-500/40 pt-1">
               <h5 className="font-semibold text-cad-textHeading text-[11px]">Project Information</h5>
               <p className="text-cad-textMuted">
-                When you use FloZ ECA, you may create or upload electronic design projects. This may include:
+                When you use FLOZ ECA, you may create or upload electronic design projects. This may include:
               </p>
               <ul className="list-disc list-inside text-cad-textMuted space-y-0.5 pl-1">
                 <li>Schematics</li>
@@ -136,7 +121,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <h4 className="font-semibold text-cad-textHeading text-xs">2. How We Use Information</h4>
             <p className="text-cad-textMuted">We may use collected information to:</p>
             <ul className="list-disc list-inside text-cad-textMuted space-y-0.5 pl-1">
-              <li>Provide and operate FloZ ECA.</li>
+              <li>Provide and operate FLOZ ECA.</li>
               <li>Authenticate users.</li>
               <li>Save and manage projects.</li>
               <li>Process AI requests.</li>
@@ -156,10 +141,10 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">3. AI Processing</h4>
             <p className="text-cad-textMuted">
-              FloZ ECA includes AI-powered functionality.
+              FLOZ ECA includes AI-powered functionality.
             </p>
             <p className="text-cad-textMuted">
-              When you use FloZ AI, information you provide to the AI may be processed by third-party AI infrastructure or service providers that we use to operate the feature. Depending on the implementation of the service, this may include:
+              When you use FLOZ AI, information you provide to the AI may be processed by third-party AI infrastructure or service providers that we use to operate the feature. Depending on the implementation of the service, this may include:
             </p>
             <ul className="list-disc list-inside text-cad-textMuted space-y-0.5 pl-1">
               <li>Your AI prompt</li>
@@ -176,7 +161,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">4. Third-Party Services</h4>
             <p className="text-cad-textMuted">
-              FloZ may use third-party services for purposes such as authentication, hosting, database storage, AI processing, analytics, error monitoring, and infrastructure. These providers may process information on our behalf and are expected to handle information according to their applicable terms and privacy requirements.
+              FLOZ may use third-party services for purposes such as authentication, hosting, database storage, AI processing, analytics, error monitoring, and infrastructure. These providers may process information on our behalf and are expected to handle information according to their applicable terms and privacy requirements.
             </p>
           </section>
 
@@ -184,7 +169,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">5. Cookies and Similar Technologies</h4>
             <p className="text-cad-textMuted">
-              FloZ may use cookies or similar technologies to keep users signed in, remember preferences, maintain sessions, understand product usage, and improve service performance. Where required by applicable law, we will provide appropriate choices regarding non-essential cookies.
+              FLOZ may use cookies or similar technologies to keep users signed in, remember preferences, maintain sessions, understand product usage, and improve service performance. Where required by applicable law, we will provide appropriate choices regarding non-essential cookies.
             </p>
           </section>
 
@@ -219,7 +204,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">9. Children&apos;s Privacy</h4>
             <p className="text-cad-textMuted">
-              FloZ is not intentionally designed to collect personal information from children in violation of applicable laws. If you believe a child has provided personal information to us without appropriate authorization, please contact us.
+              FLOZ is not intentionally designed to collect personal information from children in violation of applicable laws. If you believe a child has provided personal information to us without appropriate authorization, please contact us.
             </p>
           </section>
 
@@ -243,7 +228,7 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">12. Contact</h4>
             <p className="text-cad-textMuted">
-              If you have questions about this Privacy Policy or how FloZ handles information, please contact us through the official FloZ support or contact channel.
+              If you have questions about this Privacy Policy or how FLOZ handles information, please contact us through the official FLOZ support or contact channel.
             </p>
             <p className="text-cad-textHeading font-semibold pt-1">
               Privacy matters. We take it seriously — even if we occasionally explain it without the legalese.
@@ -261,6 +246,6 @@ export const PrivacyPolicyModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

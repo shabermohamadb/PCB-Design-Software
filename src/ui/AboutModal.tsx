@@ -1,11 +1,11 @@
 /**
- * FloZ ECA — Official Information, Documentation, FAQ & Support Dialog
+ * FLOZ ECA — Official Information, Documentation, FAQ & Support Dialog
  * Contains comprehensive authentic details for:
- * 1. About FloZ ECA
- * 2. About FloZ
- * 3. FloZ AI
+ * 1. About FLOZ ECA
+ * 2. About FLOZ
+ * 3. FLOZ AI
  * 4. Features
- * 5. How FloZ ECA Works
+ * 5. How FLOZ ECA Works
  * 6. AI-Generated Design Disclaimer
  * 7. Frequently Asked Questions (FAQ)
  * 8. Contact & Support
@@ -24,8 +24,6 @@ import {
   X,
   Send,
   ExternalLink,
-  MessageSquare,
-  ChevronRight,
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
 import { LogoMark } from '../components/branding/LogoMark';
@@ -35,6 +33,7 @@ import {
   DiscordIcon,
   InstagramIcon,
 } from '../components/common/SocialIcons';
+import { Dialog } from './Dialog';
 
 export type AboutTabId =
   | 'about-eca'
@@ -68,22 +67,12 @@ export const AboutModal: React.FC<Props> = ({
     }
   }, [initialTab, isOpen]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const TABS = [
-    { id: 'about-eca' as AboutTabId, label: 'About FloZ ECA', icon: Info },
-    { id: 'about-floz' as AboutTabId, label: 'About FloZ', icon: Layers },
-    { id: 'floz-ai' as AboutTabId, label: 'FloZ AI', icon: Sparkles },
+    { id: 'about-eca' as AboutTabId, label: 'About FLOZ ECA', icon: Info },
+    { id: 'about-floz' as AboutTabId, label: 'About FLOZ', icon: Layers },
+    { id: 'floz-ai' as AboutTabId, label: 'FLOZ AI', icon: Sparkles },
     { id: 'features' as AboutTabId, label: 'Features', icon: CheckCircle2 },
     { id: 'how-it-works' as AboutTabId, label: 'How It Works', icon: GitMerge },
     { id: 'disclaimer' as AboutTabId, label: 'AI Disclaimer', icon: ShieldAlert },
@@ -103,12 +92,7 @@ export const AboutModal: React.FC<Props> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="about-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3 sm:p-4"
-    >
+    <Dialog labelledBy="about-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[860px] max-w-full h-[85vh] max-h-[700px] rounded-lg shadow-2xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="h-12 bg-cad-header border-b border-cad-border px-4 flex items-center justify-between shrink-0">
@@ -117,7 +101,7 @@ export const AboutModal: React.FC<Props> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 id="about-dialog-title" className="text-sm font-bold text-cad-textHeading leading-none">
-                  FloZ ECA
+                  FLOZ ECA
                 </h2>
                 <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-xs bg-blue-500/10 text-blue-500 border border-blue-500/20 font-semibold">
                   v{siteConfig.version}
@@ -164,26 +148,26 @@ export const AboutModal: React.FC<Props> = ({
 
           {/* Content Pane */}
           <main className="flex-1 p-5 md:p-6 overflow-y-auto space-y-6 text-xs text-cad-text leading-relaxed">
-            {/* 1. About FloZ ECA */}
+            {/* 1. About FLOZ ECA */}
             {activeTab === 'about-eca' && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-base font-bold text-cad-textHeading">About FloZ ECA</h3>
+                  <h3 className="text-base font-bold text-cad-textHeading">About FLOZ ECA</h3>
                   <p className="text-xs text-blue-500 font-medium mt-0.5">Electronics design, without the unnecessary headache.</p>
                 </div>
 
                 <p className="text-cad-text">
-                  FloZ ECA is an AI-integrated electronic design automation platform built to make PCB design more accessible, practical, and less intimidating.
+                  FLOZ ECA is an AI-integrated electronic design automation platform built to make PCB design more accessible, practical, and less intimidating.
                 </p>
 
                 <p className="text-cad-textMuted">
                   Traditional PCB design can involve a lot of things at once — schematic capture, components, connections, footprints, board layout, routing, validation, and finally getting everything into a usable project. That&apos;s great when you already know what you&apos;re doing. It can feel like a completely different language when you&apos;re just getting started.
                 </p>
 
-                <p className="text-cad-text font-medium">That&apos;s where FloZ ECA comes in.</p>
+                <p className="text-cad-text font-medium">That&apos;s where FLOZ ECA comes in.</p>
 
                 <p className="text-cad-text">
-                  With <strong className="text-cad-textHeading font-semibold">FloZ AI</strong>, you can describe what you want to build in plain language. Instead of starting with a completely empty canvas and wondering which symbol to place first, you can explain your idea and let the AI help turn that idea into an editable electronics design.
+                  With <strong className="text-cad-textHeading font-semibold">FLOZ AI</strong>, you can describe what you want to build in plain language. Instead of starting with a completely empty canvas and wondering which symbol to place first, you can explain your idea and let the AI help turn that idea into an editable electronics design.
                 </p>
 
                 <p className="text-cad-text italic">
@@ -192,16 +176,16 @@ export const AboutModal: React.FC<Props> = ({
 
                 <div className="space-y-2 pt-3 border-t border-cad-border">
                   <h4 className="text-xs font-bold text-cad-textHeading uppercase tracking-wider font-mono">
-                    What makes FloZ ECA different?
+                    What makes FLOZ ECA different?
                   </h4>
                   <p className="text-cad-textMuted">
-                    FloZ ECA combines a familiar PCB/EDA workflow with AI assistance. You can:
+                    FLOZ ECA combines a familiar PCB/EDA workflow with AI assistance. You can:
                   </p>
                   <ul className="list-disc list-inside space-y-1 text-cad-text pl-1">
                     <li>Create and edit electronic schematics.</li>
                     <li>Work with components and connections.</li>
                     <li>Build PCB designs from your schematic.</li>
-                    <li>Ask FloZ AI to create or modify designs using natural language.</li>
+                    <li>Ask FLOZ AI to create or modify designs using natural language.</li>
                     <li>Review and manually edit AI-generated designs.</li>
                     <li>Continue designing using traditional tools whenever you want.</li>
                     <li>Export your project for further development and manufacturing workflows.</li>
@@ -216,10 +200,10 @@ export const AboutModal: React.FC<Props> = ({
                     Built for curious minds and serious projects.
                   </h4>
                   <p className="text-cad-textMuted">
-                    Whether you&apos;re learning electronics, building a prototype, experimenting with an embedded system, or working on a more serious hardware project, FloZ ECA is designed to give you a faster starting point.
+                    Whether you&apos;re learning electronics, building a prototype, experimenting with an embedded system, or working on a more serious hardware project, FLOZ ECA is designed to give you a faster starting point.
                   </p>
                   <p className="text-cad-text font-medium">
-                    You bring the idea. FloZ helps you turn it into a design. Then you get to do the fun part — making sure it actually works.
+                    You bring the idea. FLOZ helps you turn it into a design. Then you get to do the fun part — making sure it actually works.
                   </p>
                 </div>
 
@@ -238,16 +222,16 @@ export const AboutModal: React.FC<Props> = ({
               </div>
             )}
 
-            {/* 2. About FloZ */}
+            {/* 2. About FLOZ */}
             {activeTab === 'about-floz' && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-base font-bold text-cad-textHeading">About FloZ</h3>
+                  <h3 className="text-base font-bold text-cad-textHeading">About FLOZ</h3>
                   <p className="text-xs text-blue-500 font-medium mt-0.5">We build tools for people who like building things.</p>
                 </div>
 
                 <p className="text-cad-text">
-                  FloZ is a technology-focused product and development brand creating software that makes complex digital and engineering workflows easier to use.
+                  FLOZ is a technology-focused product and development brand creating software that makes complex digital and engineering workflows easier to use.
                 </p>
 
                 <p className="text-cad-textMuted">
@@ -255,18 +239,18 @@ export const AboutModal: React.FC<Props> = ({
                 </p>
 
                 <p className="text-cad-text font-medium">
-                  FloZ ECA is one of those products — bringing AI assistance into electronic design so users can spend less time fighting complicated workflows and more time actually building.
+                  FLOZ ECA is one of those products — bringing AI assistance into electronic design so users can spend less time fighting complicated workflows and more time actually building.
                 </p>
 
                 <div className="space-y-2 pt-3 border-t border-cad-border">
                   <h4 className="text-xs font-bold text-cad-textHeading uppercase tracking-wider font-mono">
-                    Why FloZ exists
+                    Why FLOZ exists
                   </h4>
                   <p className="text-cad-textMuted">
                     Technology keeps getting more powerful. Unfortunately, the interfaces don&apos;t always get friendlier. We think they should.
                   </p>
                   <p className="text-cad-text">
-                    FloZ exists to explore that gap — taking powerful technology and turning it into tools that people can actually enjoy using.
+                    FLOZ exists to explore that gap — taking powerful technology and turning it into tools that people can actually enjoy using.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 font-mono text-[11px]">
                     <div className="p-2 bg-cad-subpanel border border-cad-border rounded text-center">
@@ -289,7 +273,7 @@ export const AboutModal: React.FC<Props> = ({
                     Building for the next generation of creators
                   </h4>
                   <p className="text-cad-textMuted">
-                    FloZ is particularly interested in tools that help students, developers, makers, engineers, and independent creators turn ideas into working projects.
+                    FLOZ is particularly interested in tools that help students, developers, makers, engineers, and independent creators turn ideas into working projects.
                   </p>
                   <p className="text-cad-text font-medium">
                     We&apos;re still building. And yes, there will probably be bugs. The important part is that we&apos;re fixing them.
@@ -298,16 +282,16 @@ export const AboutModal: React.FC<Props> = ({
               </div>
             )}
 
-            {/* 3. FloZ AI */}
+            {/* 3. FLOZ AI */}
             {activeTab === 'floz-ai' && (
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-base font-bold text-cad-textHeading">FloZ AI</h3>
+                  <h3 className="text-base font-bold text-cad-textHeading">FLOZ AI</h3>
                   <p className="text-xs text-blue-500 font-medium mt-0.5">Tell it what you&apos;re building.</p>
                 </div>
 
                 <p className="text-cad-text">
-                  FloZ AI is the AI-powered design assistant inside FloZ ECA. Instead of requiring you to know every step before starting a project, you can describe your intended circuit or electronic system using natural language.
+                  FLOZ AI is the AI-powered design assistant inside FLOZ ECA. Instead of requiring you to know every step before starting a project, you can describe your intended circuit or electronic system using natural language.
                 </p>
 
                 <div className="p-3 bg-blue-500/10 border border-blue-500/25 rounded-md">
@@ -318,7 +302,7 @@ export const AboutModal: React.FC<Props> = ({
                 </div>
 
                 <p className="text-cad-textMuted">
-                  FloZ AI can use that description to help generate the initial design structure. From there, you can inspect the result and continue editing it inside FloZ ECA.
+                  FLOZ AI can use that description to help generate the initial design structure. From there, you can inspect the result and continue editing it inside FLOZ ECA.
                 </p>
 
                 <div className="space-y-2 pt-3 border-t border-cad-border">
@@ -326,13 +310,13 @@ export const AboutModal: React.FC<Props> = ({
                     AI is your assistant. You&apos;re still the engineer.
                   </h4>
                   <p className="text-cad-textMuted">
-                    FloZ AI is designed to accelerate the design process, not make engineering decisions on your behalf without review.
+                    FLOZ AI is designed to accelerate the design process, not make engineering decisions on your behalf without review.
                   </p>
                   <p className="text-cad-textMuted">
                     AI-generated designs can contain mistakes, incorrect assumptions, unsuitable components, missing connections, or other issues. That&apos;s why every generated design should be reviewed before it is used in a real hardware project.
                   </p>
                   <p className="text-cad-text font-semibold">
-                    Think of FloZ AI as the extremely fast teammate who never gets tired of suggesting things. You should still check their work.
+                    Think of FLOZ AI as the extremely fast teammate who never gets tired of suggesting things. You should still check their work.
                   </p>
                 </div>
 
@@ -365,7 +349,7 @@ export const AboutModal: React.FC<Props> = ({
                       AI-Assisted Design
                     </h5>
                     <p className="text-cad-textMuted text-[11px] leading-relaxed">
-                      Describe your electronics project in natural language and let FloZ AI help create the initial design.
+                      Describe your electronics project in natural language and let FLOZ AI help create the initial design.
                     </p>
                   </div>
 
@@ -375,7 +359,7 @@ export const AboutModal: React.FC<Props> = ({
                       Schematic Capture
                     </h5>
                     <p className="text-cad-textMuted text-[11px] leading-relaxed">
-                      Create, connect, inspect, and modify electronic schematics using the FloZ ECA editor.
+                      Create, connect, inspect, and modify electronic schematics using the FLOZ ECA editor.
                     </p>
                   </div>
 
@@ -415,7 +399,7 @@ export const AboutModal: React.FC<Props> = ({
                       Design Validation
                     </h5>
                     <p className="text-cad-textMuted text-[11px] leading-relaxed">
-                      Review your design before taking it further. FloZ ECA helps identify potential issues, but validation results should always be reviewed by the designer.
+                      Review your design before taking it further. FLOZ ECA helps identify potential issues, but validation results should always be reviewed by the designer.
                     </p>
                   </div>
 
@@ -446,7 +430,7 @@ export const AboutModal: React.FC<Props> = ({
               </div>
             )}
 
-            {/* 5. How FloZ ECA Works */}
+            {/* 5. How FLOZ ECA Works */}
             {activeTab === 'how-it-works' && (
               <div className="space-y-4">
                 <div>
@@ -460,7 +444,7 @@ export const AboutModal: React.FC<Props> = ({
                     <div className="space-y-0.5">
                       <h5 className="font-semibold text-cad-textHeading text-xs">Describe your project</h5>
                       <p className="text-cad-textMuted text-[11px]">
-                        Tell FloZ AI what you&apos;re trying to build. You don&apos;t need to write a 14-page specification just to get started.
+                        Tell FLOZ AI what you&apos;re trying to build. You don&apos;t need to write a 14-page specification just to get started.
                       </p>
                     </div>
                   </div>
@@ -468,9 +452,9 @@ export const AboutModal: React.FC<Props> = ({
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md flex items-start gap-3">
                     <span className="font-mono font-bold text-sm text-blue-500 shrink-0">02</span>
                     <div className="space-y-0.5">
-                      <h5 className="font-semibold text-cad-textHeading text-xs">Let FloZ AI build the starting point</h5>
+                      <h5 className="font-semibold text-cad-textHeading text-xs">Let FLOZ AI build the starting point</h5>
                       <p className="text-cad-textMuted text-[11px]">
-                        FloZ AI interprets your request and creates a design based on the information you&apos;ve provided.
+                        FLOZ AI interprets your request and creates a design based on the information you&apos;ve provided.
                       </p>
                     </div>
                   </div>
@@ -520,7 +504,7 @@ export const AboutModal: React.FC<Props> = ({
                   <span className="font-mono font-bold text-xs text-cad-textHeading block">
                     Idea → AI → Schematic → PCB → Review → Export
                   </span>
-                  <span className="text-[11px] text-cad-textMuted mt-0.5 block">That&apos;s FloZ ECA.</span>
+                  <span className="text-[11px] text-cad-textMuted mt-0.5 block">That&apos;s FLOZ ECA.</span>
                 </div>
               </div>
             )}
@@ -535,7 +519,7 @@ export const AboutModal: React.FC<Props> = ({
 
                 <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-md space-y-2.5 text-xs">
                   <p className="text-cad-text">
-                    FloZ AI can help generate electronic designs from natural-language instructions, but AI-generated output is not guaranteed to be accurate, complete, safe, or suitable for your specific application.
+                    FLOZ AI can help generate electronic designs from natural-language instructions, but AI-generated output is not guaranteed to be accurate, complete, safe, or suitable for your specific application.
                   </p>
                   <p className="text-cad-textMuted">
                     Generated designs may contain errors such as incorrect components, pin assignments, values, connections, footprints, routing, or other technical assumptions.
@@ -550,7 +534,7 @@ export const AboutModal: React.FC<Props> = ({
 
                 <div className="p-3.5 bg-cad-subpanel border border-cad-border rounded-md space-y-1 text-center">
                   <p className="font-semibold text-cad-textHeading text-xs">
-                    FloZ AI helps you design faster. It does not remove the need to verify your design.
+                    FLOZ AI helps you design faster. It does not remove the need to verify your design.
                   </p>
                   <p className="font-mono font-bold text-blue-500 text-xs mt-1">
                     Trust the workflow. Verify the circuit.
@@ -564,28 +548,28 @@ export const AboutModal: React.FC<Props> = ({
               <div className="space-y-4">
                 <div>
                   <h3 className="text-base font-bold text-cad-textHeading">Frequently Asked Questions</h3>
-                  <p className="text-xs text-blue-500 font-medium mt-0.5">Everything you might wonder about FloZ ECA</p>
+                  <p className="text-xs text-blue-500 font-medium mt-0.5">Everything you might wonder about FLOZ ECA</p>
                 </div>
 
                 <div className="space-y-3">
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
-                    <h5 className="font-semibold text-cad-textHeading text-xs">What is FloZ ECA?</h5>
+                    <h5 className="font-semibold text-cad-textHeading text-xs">What is FLOZ ECA?</h5>
                     <p className="text-cad-textMuted text-[11px]">
-                      FloZ ECA is an electronic design automation platform that combines traditional PCB design workflows with AI assistance.
+                      FLOZ ECA is an electronic design automation platform that combines traditional PCB design workflows with AI assistance.
                     </p>
                   </div>
 
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
-                    <h5 className="font-semibold text-cad-textHeading text-xs">What is FloZ AI?</h5>
+                    <h5 className="font-semibold text-cad-textHeading text-xs">What is FLOZ AI?</h5>
                     <p className="text-cad-textMuted text-[11px]">
-                      FloZ AI is the AI-powered assistant inside FloZ ECA. It can interpret natural-language instructions and help generate or modify electronic design projects.
+                      FLOZ AI is the AI-powered assistant inside FLOZ ECA. It can interpret natural-language instructions and help generate or modify electronic design projects.
                     </p>
                   </div>
 
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
                     <h5 className="font-semibold text-cad-textHeading text-xs">Do I need PCB design knowledge?</h5>
                     <p className="text-cad-textMuted text-[11px]">
-                      Not necessarily. FloZ AI is designed to make getting started easier, even if you&apos;re still learning electronics. However, understanding electronics becomes increasingly important as your designs become more complex. AI can help you start. Learning helps you know whether the result makes sense.
+                      Not necessarily. FLOZ AI is designed to make getting started easier, even if you&apos;re still learning electronics. However, understanding electronics becomes increasingly important as your designs become more complex. AI can help you start. Learning helps you know whether the result makes sense.
                     </p>
                   </div>
 
@@ -599,26 +583,26 @@ export const AboutModal: React.FC<Props> = ({
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
                     <h5 className="font-semibold text-cad-textHeading text-xs">Can I export my designs?</h5>
                     <p className="text-cad-textMuted text-[11px]">
-                      FloZ ECA supports project export through the formats and workflows currently available in the application.
+                      FLOZ ECA supports project export through the formats and workflows currently available in the application.
                     </p>
                   </div>
 
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
-                    <h5 className="font-semibold text-cad-textHeading text-xs">Is FloZ AI always correct?</h5>
+                    <h5 className="font-semibold text-cad-textHeading text-xs">Is FLOZ AI always correct?</h5>
                     <p className="text-cad-textMuted text-[11px]">
                       No. And we&apos;d rather tell you that directly. AI can make mistakes. Always review and validate generated designs before using them.
                     </p>
                   </div>
 
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
-                    <h5 className="font-semibold text-cad-textHeading text-xs">Can I use FloZ ECA for real hardware?</h5>
+                    <h5 className="font-semibold text-cad-textHeading text-xs">Can I use FLOZ ECA for real hardware?</h5>
                     <p className="text-cad-textMuted text-[11px]">
-                      FloZ ECA can be used as part of a real hardware design workflow, but designs should always be properly reviewed, validated, tested, and prepared for manufacturing. For safety-critical applications, professional engineering review is strongly recommended.
+                      FLOZ ECA can be used as part of a real hardware design workflow, but designs should always be properly reviewed, validated, tested, and prepared for manufacturing. For safety-critical applications, professional engineering review is strongly recommended.
                     </p>
                   </div>
 
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
-                    <h5 className="font-semibold text-cad-textHeading text-xs">Does FloZ own my designs?</h5>
+                    <h5 className="font-semibold text-cad-textHeading text-xs">Does FLOZ own my designs?</h5>
                     <p className="text-cad-textMuted text-[11px]">
                       Your project content remains yours, subject to third-party rights and the permissions required to operate the service. See our Terms &amp; Conditions and Privacy Policy for more information.
                     </p>
@@ -627,12 +611,12 @@ export const AboutModal: React.FC<Props> = ({
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
                     <h5 className="font-semibold text-cad-textHeading text-xs">Why should I use AI for PCB design?</h5>
                     <p className="text-cad-textMuted text-[11px]">
-                      Because starting from a blank schematic can be surprisingly intimidating. FloZ AI can help turn an idea into a starting point faster, while still allowing you to take control and edit the result.
+                      Because starting from a blank schematic can be surprisingly intimidating. FLOZ AI can help turn an idea into a starting point faster, while still allowing you to take control and edit the result.
                     </p>
                   </div>
 
                   <div className="p-3 bg-cad-subpanel border border-cad-border rounded-md space-y-1">
-                    <h5 className="font-semibold text-cad-textHeading text-xs">Is FloZ trying to replace PCB engineers?</h5>
+                    <h5 className="font-semibold text-cad-textHeading text-xs">Is FLOZ trying to replace PCB engineers?</h5>
                     <p className="text-cad-textMuted text-[11px]">
                       No. We&apos;re trying to make their tools better. There&apos;s still a human who needs to ask: <strong className="text-cad-textHeading">&quot;Why is this connected to that?&quot;</strong> And honestly, that&apos;s a pretty important person to keep around.
                     </p>
@@ -662,7 +646,7 @@ export const AboutModal: React.FC<Props> = ({
                     <CheckCircle2 size={24} className="text-emerald-500 mx-auto" />
                     <h5 className="font-semibold text-cad-textHeading text-xs">Message Sent</h5>
                     <p className="text-[11px] text-cad-textMuted">
-                      Thank you for the feedback. We&apos;re building FloZ ECA with users, not just for users.
+                      Thank you for the feedback. We&apos;re building FLOZ ECA with users, not just for users.
                     </p>
                   </div>
                 ) : (
@@ -736,7 +720,7 @@ export const AboutModal: React.FC<Props> = ({
                           <GithubIcon size={15} className="text-cad-text shrink-0" />
                           <div className="truncate">
                             <div className="font-medium text-cad-textHeading">GitHub</div>
-                            <div className="text-[11px] text-cad-textMuted truncate">FloZ-Official</div>
+                            <div className="text-[11px] text-cad-textMuted truncate">FLOZ-Official</div>
                           </div>
                         </div>
                         <ExternalLink size={13} className="text-cad-textMuted shrink-0 ml-1.5" />
@@ -754,7 +738,7 @@ export const AboutModal: React.FC<Props> = ({
                           <LinkedinIcon size={15} className="text-blue-500 shrink-0" />
                           <div className="truncate">
                             <div className="font-medium text-cad-textHeading">LinkedIn</div>
-                            <div className="text-[11px] text-cad-textMuted truncate">FloZ Hub</div>
+                            <div className="text-[11px] text-cad-textMuted truncate">FLOZ Hub</div>
                           </div>
                         </div>
                         <ExternalLink size={13} className="text-cad-textMuted shrink-0 ml-1.5" />
@@ -772,7 +756,7 @@ export const AboutModal: React.FC<Props> = ({
                           <DiscordIcon size={15} className="text-indigo-400 shrink-0" />
                           <div className="truncate">
                             <div className="font-medium text-cad-textHeading">Discord Community</div>
-                            <div className="text-[11px] text-cad-textMuted truncate">Join FloZ Server</div>
+                            <div className="text-[11px] text-cad-textMuted truncate">Join FLOZ Server</div>
                           </div>
                         </div>
                         <ExternalLink size={13} className="text-cad-textMuted shrink-0 ml-1.5" />
@@ -817,6 +801,6 @@ export const AboutModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

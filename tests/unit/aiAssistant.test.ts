@@ -4,7 +4,7 @@ import { ContextBuilder } from '../../src/ai/contextBuilder';
 import { AITools } from '../../src/ai/aiTools';
 import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 
-describe('FloZ AI - Engineering Context & Controlled Tools Tests', () => {
+describe('FLOZ AI - Engineering Context & Controlled Tools Tests', () => {
   it('should extract structured schematic engineering context correctly', () => {
     const project = createDemoProject();
     const schContext = ContextBuilder.buildSchematicContext(project);

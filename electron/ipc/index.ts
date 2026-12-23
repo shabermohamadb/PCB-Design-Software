@@ -1,165 +1,154 @@
 /**
- * FloZ EDA - Electron IPC Handlers
- * Handles native file dialogs, filesystem persistence, and OS integrations.
+ * FLOZ ECA - File access of the desktop app
+ * The page never names a file to write on its own: it can only write to files that the user picked
+ * in a dialog or opened, and read those plus the recent ones.
  */
 
-import { ipcMain, dialog, BrowserWindow, Notification, app } from 'electron';
-import fs from 'fs';
+import { app, BrowserWindow, dialog, FileFilter, ipcMain, IpcMainInvokeEvent } from 'electron';
+import { promises as fs } from 'fs';
 import path from 'path';
+import { PROJECT_FILE_EXTENSIONS } from '../../src/core/projectFiles';
+import type { FileResult, PlatformInfo } from '../../src/platform/types';
 
-const RECENT_PROJECTS_FILE = path.join(app.getPath('userData'), 'recent_projects.json');
+const PROJECT_FILTERS: FileFilter[] = [
+  { name: 'FLOZ ECA project', extensions: PROJECT_FILE_EXTENSIONS },
+  { name: 'All files', extensions: ['*'] },
+];
+const MAX_RECENT = 15;
 
-function getStoredRecentProjects(): string[] {
+/** Files the user has picked or opened since the start */
+const allowed = new Set<string>();
+const recentFile = () => path.join(app.getPath('userData'), 'recent_projects.json');
+
+/** Lets the page read this project file, because the user or the system asked to open it */
+export function allowFile(filePath: string): string {
+  const full = path.resolve(filePath);
+  allowed.add(full);
+  return full;
+}
+
+async function recentProjects(): Promise<string[]> {
   try {
-    if (fs.existsSync(RECENT_PROJECTS_FILE)) {
-      const data = fs.readFileSync(RECENT_PROJECTS_FILE, 'utf-8');
-      return JSON.parse(data);
+    const list = JSON.parse(await fs.readFile(recentFile(), 'utf-8'));
+    return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error('The list of recent projects could not be read:', err);
+    return [];
+  }
+}
+
+async function rememberProject(filePath: string) {
+  const list = [filePath, ...(await recentProjects()).filter((p) => p !== filePath)].slice(0, MAX_RECENT);
+  try {
+    await writeWhole(recentFile(), JSON.stringify(list, null, 2));
+    app.addRecentDocument(filePath);
+  } catch (err) {
+    console.error('The list of recent projects could not be updated:', err);
+  }
+}
+
+/** Writes next to the target and then renames, so that a crash or full disk never leaves half a file */
+async function writeWhole(filePath: string, data: string | Uint8Array) {
+  const temporary = `${filePath}.${process.pid}.tmp`;
+  try {
+    const file = await fs.open(temporary, 'w');
+    try {
+      await file.writeFile(data);
+      await file.sync();
+    } finally {
+      await file.close();
     }
+    await fs.rename(temporary, filePath);
   } catch (err) {
-    console.error('Failed to read recent projects:', err);
+    await fs.rm(temporary, { force: true });
+    throw err;
   }
-  return [];
 }
 
-function addStoredRecentProject(filePath: string) {
+const failure = (err: unknown): FileResult => ({ success: false, error: err instanceof Error ? err.message : String(err) });
+
+async function readProject(filePath: string): Promise<FileResult> {
   try {
-    const list = getStoredRecentProjects().filter((p) => p !== filePath);
-    list.unshift(filePath);
-    fs.writeFileSync(RECENT_PROJECTS_FILE, JSON.stringify(list.slice(0, 15), null, 2), 'utf-8');
+    const content = await fs.readFile(filePath, 'utf-8');
+    await rememberProject(filePath);
+    return { success: true, filePath, fileName: path.basename(filePath), content };
   } catch (err) {
-    console.error('Failed to update recent projects:', err);
+    return failure(err);
   }
 }
 
-export function registerIPCHandlers(mainWindow: BrowserWindow) {
-  // Synchronous Platform Info
+async function saveAs(window: BrowserWindow, data: string | Uint8Array, defaultName: string, filters: FileFilter[], title: string): Promise<FileResult> {
+  const picked = await dialog.showSaveDialog(window, { title, defaultPath: defaultName, filters });
+  if (picked.canceled || !picked.filePath) return { success: false, canceled: true };
+  try {
+    await writeWhole(picked.filePath, data);
+    return { success: true, filePath: picked.filePath, fileName: path.basename(picked.filePath) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+async function saveProjectAs(window: BrowserWindow, content: string, defaultName: string): Promise<FileResult> {
+  const result = await saveAs(window, content, defaultName, PROJECT_FILTERS, 'Save project');
+  if (result.success && result.filePath) {
+    allowFile(result.filePath);
+    await rememberProject(result.filePath);
+  }
+  return result;
+}
+
+/** Registers the handlers once for the whole program; each call acts on the window it came from */
+export function registerIPCHandlers() {
+  const windowOf = (event: IpcMainInvokeEvent) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) throw new Error('The window is closed.');
+    return window;
+  };
+
   ipcMain.on('platform:info', (event) => {
-    event.returnValue = {
+    const info: PlatformInfo = {
       isElectron: true,
       isWindows: process.platform === 'win32',
       isLinux: process.platform === 'linux',
       isMacOS: process.platform === 'darwin',
       isWeb: false,
-      platformName: process.platform,
+      platformName: process.platform as PlatformInfo['platformName'],
       appVersion: app.getVersion(),
     };
+    event.returnValue = info;
   });
 
-  // Open Project File Dialog
-  ipcMain.handle('dialog:openProject', async () => {
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open FloZ PCB Project',
-      filters: [
-        { name: 'FloZ PCB Project (*.floz)', extensions: ['floz', 'json'] },
-        { name: 'All Files (*.*)', extensions: ['*'] },
-      ],
-      properties: ['openFile'],
-    });
+  ipcMain.handle('project:open', async (event): Promise<FileResult> => {
+    const picked = await dialog.showOpenDialog(windowOf(event), { title: 'Open project', filters: PROJECT_FILTERS, properties: ['openFile'] });
+    if (picked.canceled || picked.filePaths.length === 0) return { success: false, canceled: true };
+    return readProject(allowFile(picked.filePaths[0]));
+  });
 
-    if (result.canceled || result.filePaths.length === 0) {
-      return { success: false };
+  ipcMain.handle('project:open-recent', async (_event, filePath: unknown): Promise<FileResult> => {
+    if (typeof filePath !== 'string') return { success: false, error: 'No file was named.' };
+    const full = path.resolve(filePath);
+    if (!allowed.has(full) && !(await recentProjects()).includes(full)) return { success: false, error: 'This file is not one of the recent projects.' };
+    return readProject(allowFile(full));
+  });
+
+  ipcMain.handle('project:save', async (event, content: string, defaultName: string, filePath?: string): Promise<FileResult> => {
+    if (!filePath || !(allowed.has(path.resolve(filePath)) || (await recentProjects()).includes(filePath))) {
+      return saveProjectAs(windowOf(event), content, filePath || defaultName);
     }
-
-    const filePath = result.filePaths[0];
     try {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      addStoredRecentProject(filePath);
-      return {
-        success: true,
-        filePath,
-        fileName: path.basename(filePath),
-        content,
-      };
-    } catch (err: any) {
-      return { success: false, error: err.message };
+      await writeWhole(filePath, content);
+      await rememberProject(filePath);
+      return { success: true, filePath, fileName: path.basename(filePath) };
+    } catch (err) {
+      return failure(err);
     }
   });
 
-  // Save Project
-  ipcMain.handle('dialog:saveProject', async (_event, { content, filePath }) => {
-    if (!filePath) {
-      return saveProjectAsHelper(mainWindow, content);
-    }
+  ipcMain.handle('project:save-as', (event, content: string, defaultName: string) => saveProjectAs(windowOf(event), content, defaultName));
 
-    try {
-      fs.writeFileSync(filePath, content, 'utf-8');
-      addStoredRecentProject(filePath);
-      return { success: true, filePath };
-    } catch (err: any) {
-      return { success: false, error: err.message };
-    }
-  });
+  ipcMain.handle('file:export', (event, data: string | Uint8Array, defaultName: string, filters?: FileFilter[]) =>
+    saveAs(windowOf(event), data, defaultName, [...(filters || []), { name: 'All files', extensions: ['*'] }], 'Export file')
+  );
 
-  // Save Project As
-  ipcMain.handle('dialog:saveProjectAs', async (_event, { content, defaultName }) => {
-    return saveProjectAsHelper(mainWindow, content, defaultName);
-  });
-
-  // Export Arbitrary File
-  ipcMain.handle('dialog:exportFile', async (_event, { data, defaultName, filters }) => {
-    const result = await dialog.showSaveDialog(mainWindow, {
-      title: 'Export File',
-      defaultPath: defaultName,
-      filters: filters || [{ name: 'All Files', extensions: ['*'] }],
-    });
-
-    if (result.canceled || !result.filePath) {
-      return { success: false };
-    }
-
-    try {
-      if (typeof data === 'string') {
-        fs.writeFileSync(result.filePath, data, 'utf-8');
-      } else {
-        fs.writeFileSync(result.filePath, Buffer.from(data));
-      }
-      return { success: true, filePath: result.filePath };
-    } catch (err: any) {
-      return { success: false, error: err.message };
-    }
-  });
-
-  // Recent Projects
-  ipcMain.handle('recents:get', async () => {
-    return getStoredRecentProjects();
-  });
-
-  // Notifications
-  ipcMain.on('notification:show', (_event, { title, body }) => {
-    if (Notification.isSupported()) {
-      new Notification({ title, body }).show();
-    }
-  });
-
-  // Modified Status
-  ipcMain.on('window:setModified', (_event, modified) => {
-    mainWindow.setDocumentEdited(modified);
-  });
-}
-
-async function saveProjectAsHelper(
-  mainWindow: BrowserWindow,
-  content: string,
-  defaultName = 'Project.floz'
-) {
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: 'Save FloZ PCB Project As',
-    defaultPath: defaultName,
-    filters: [
-      { name: 'FloZ PCB Project (*.floz)', extensions: ['floz'] },
-      { name: 'JSON Project (*.json)', extensions: ['json'] },
-    ],
-  });
-
-  if (result.canceled || !result.filePath) {
-    return { success: false };
-  }
-
-  try {
-    fs.writeFileSync(result.filePath, content, 'utf-8');
-    addStoredRecentProject(result.filePath);
-    return { success: true, filePath: result.filePath };
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
+  ipcMain.handle('project:recent', recentProjects);
 }

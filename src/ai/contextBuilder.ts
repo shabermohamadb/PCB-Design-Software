@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Engineering Context Builder (Phase 3)
+ * FLOZ ECA - Engineering Context Builder (Phase 3)
  * Assembles compact, structured representations of schematic, PCB, selection, and diagnostics
  * with prompt-injection sanitization and granular context levels (minimal, schematic, pcb, diagnostic, full).
  */

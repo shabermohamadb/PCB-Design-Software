@@ -1,12 +1,11 @@
 /**
- * FloZ ECA - Tool Call & Generation Output Parser
+ * FLOZ ECA - Tool Call & Generation Output Parser
  * Intercepts LLM tool-calling JSON lines and design intents, converting them into
  * clean human-readable summaries and authoritative, transaction-safe ActionProposals.
  */
 
 import { ApexProject, SchematicSymbolInstance, SchematicWireSegment, SchematicNetLabel } from '../../core/types';
 import { libraryRegistry } from '../../library/libraryRegistry';
-import { SchematicHelper } from '../../schematic/helper';
 import { ActionProposal, ToolActivity } from '../types';
 import { ActionValidator } from '../actionValidator';
 import { DesignIntent } from './designIntent';
@@ -41,17 +40,15 @@ export class ToolCallParser {
           const parsed = JSON.parse(trimmed);
           jsonToolCalls.push(parsed);
           continue;
-        } catch {}
+        } catch {
+          // Not a complete command: it is shown as text below
+        }
       }
       nonJsonLines.push(line);
     }
 
     // 2. If JSON tool calls were detected, compile them into an ActionProposal
     if (jsonToolCalls.length > 0) {
-      const activeSheet =
-        project.schematic.sheets.find((s) => s.id === project.schematic.activeSheetId) ||
-        project.schematic.sheets[0];
-
       const addedSymbols: SchematicSymbolInstance[] = [];
       const addedWires: SchematicWireSegment[] = [];
       const addedLabels: SchematicNetLabel[] = [];
@@ -68,7 +65,7 @@ export class ToolCallParser {
 
           // Resolve symbol definition from prefix or value
           const prefix = ref.replace(/[0-9]/g, '').toUpperCase() || 'R';
-          let symDef = LibraryResolver.resolveSymbol(val) ||
+          const symDef = LibraryResolver.resolveSymbol(val) ||
             libraryRegistry.getAllSymbols().find((s) => s.defaultPrefix.toUpperCase() === prefix) ||
             libraryRegistry.getAllSymbols()[0];
 
@@ -174,7 +171,7 @@ export class ToolCallParser {
         const cleanText = `## Verified Project Facts\n` +
           `- Components Resolved (${addedSymbols.length}): ${addedSymbols.map((s) => `${s.reference} (${s.value})`).join(', ')}\n` +
           `- Wires Generated: ${addedWires.length} electrical wire segments.\n\n` +
-          `The schematic circuit has been compiled into real FloZ ECA objects.\n\n` +
+          `The schematic circuit has been compiled into real FLOZ ECA objects.\n\n` +
           `Click **[Apply Change]** below to commit these components to the active schematic canvas.`;
 
         return { cleanText, proposals, toolActivities };

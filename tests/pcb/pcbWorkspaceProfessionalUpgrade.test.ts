@@ -1,9 +1,10 @@
 /**
- * FloZ EDA - Professional PCB Layout Workspace Upgrade Verification Suite
+ * FLOZ ECA - Professional PCB Layout Workspace Upgrade Verification Suite
  * Tests footprint data integrity, on-board automatic placement, mounting holes,
  * dynamic copper track attachment on move and rotate, layer switching, and 3D compatibility.
  */
 
+import { padNumbersForPin } from '../../src/core/pcb/pinMapping';
 import { describe, it, expect } from 'vitest';
 import { FootprintSynthesizer } from '../../src/pcb/footprintSynthesizer';
 import { AutoPlacer } from '../../src/pcb/autoPlacer';
@@ -68,15 +69,18 @@ describe('Professional PCB Layout Workspace Upgrade', () => {
       expect(fp.pads.length).toBe(2);
       expect(fp.pads[0].number).toBe('+');
       expect(fp.pads[1].number).toBe('-');
-      expect(fp.shapes.some((s) => s.text === '+')).toBe(true);
+      // The plus sign of the KiCad footprint is drawn next to the positive pad on the left
+      expect(fp.pads[0].x).toBeLessThan(0);
+      expect(fp.shapes.some((s) => s.layer === 'F.Silkscreen' && s.points?.every((p) => p.x < fp.pads[0].x))).toBe(true);
     });
 
     it('creates 2 pads for LED with cathode indicator', () => {
       const sym = createMockSymbol('D1', 'LED_RED', ['A', 'K']);
       const fp = FootprintSynthesizer.resolveOrSynthesizeFootprint(sym);
       expect(fp.pads.length).toBe(2);
-      expect(fp.pads[0].number).toBe('A');
-      expect(fp.pads[1].number).toBe('K');
+      // KiCad numbers the cathode of every LED as pad 1
+      expect(padNumbersForPin({ number: 'K', name: 'K' }, fp.id, fp.pads)).toEqual(['1']);
+      expect(padNumbersForPin({ number: 'A', name: 'A' }, fp.id, fp.pads)).toEqual(['2']);
       expect(fp.shapes.length).toBeGreaterThan(0);
     });
 
@@ -99,10 +103,18 @@ describe('Professional PCB Layout Workspace Upgrade', () => {
       const fp = FootprintSynthesizer.resolveOrSynthesizeFootprint(sym);
       expect(fp.pads.length).toBe(8);
       expect(fp.pads.map((p) => p.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
-      // Pin 1 is square
-      expect(fp.pads[0].shape).toBe('rect');
-      // Silkscreen has pin 1 notch/arc
-      expect(fp.shapes.some((s) => s.type === 'arc')).toBe(true);
+      // Pads run counter-clockwise seen from above, as on the real part: 1 to 4 down the left
+      // side, 5 to 8 up the right side
+      const at = (n: string) => fp.pads.find((p) => p.number === n)!;
+      expect(at('1').x).toBeLessThan(0);
+      expect(at('4').y).toBeGreaterThan(at('1').y);
+      expect(at('5').x).toBeGreaterThan(0);
+      expect(at('8').y).toBeLessThan(at('5').y);
+      // Pin 1 is marked on the silkscreen beside its pad
+      const pin1 = at('1');
+      expect(
+        fp.shapes.some((s) => s.layer === 'F.Silkscreen' && s.type === 'polygon' && s.points!.some((p) => Math.hypot(p.x - pin1.x, p.y - pin1.y) < 1.5))
+      ).toBe(true);
     });
 
     it('creates 14 pads for 14-pin logic IC', () => {
@@ -347,6 +359,7 @@ describe('Professional PCB Layout Workspace Upgrade', () => {
       const btmTracks = project.pcb.tracks.filter((t) => t.layer === 'B.Cu');
 
       expect(topTracks.length).toBeGreaterThan(0);
+      expect(btmTracks.length).toBeGreaterThan(0);
       // Both F.Cu and B.Cu tracks are valid PCB tracks
       project.pcb.tracks.forEach((track) => {
         expect(['F.Cu', 'B.Cu', 'In1.Cu', 'In2.Cu']).toContain(track.layer);

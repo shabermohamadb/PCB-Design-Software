@@ -1,249 +1,215 @@
 /**
- * FloZ EDA - Electron Main Process
- * Creates application window, builds native engineering menus, registers IPC, and handles OS events.
+ * FLOZ ECA - Desktop app (Electron main process)
+ * Opens the window, builds the native menu and guards unsaved work.
  */
 
-import { app, BrowserWindow, Menu, MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItemConstructorOptions, session, shell } from 'electron';
 import path from 'path';
-import { registerIPCHandlers } from '../ipc/index';
+import { CommandId, commandDefinition } from '../../src/core/commands';
+import { PROJECT_FILE_EXTENSION } from '../../src/core/projectFiles';
+import { allowFile, registerIPCHandlers } from '../ipc/index';
+
+const APP_NAME = 'FLOZ ECA';
+const isMac = process.platform === 'darwin';
+const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
 
 let mainWindow: BrowserWindow | null = null;
+/** The project has changes that are not in a file */
+let modified = false;
+/** Project file to open as soon as the page listens */
+let fileToOpen: string | null = null;
 
-function createWindow(): BrowserWindow {
-  mainWindow = new BrowserWindow({
+const projectFileIn = (args: string[]) => args.slice(1).find((a) => a.toLowerCase().endsWith(`.${PROJECT_FILE_EXTENSION}`));
+
+function openFile(filePath: string) {
+  fileToOpen = allowFile(filePath);
+  mainWindow?.webContents.send('file:open', fileToOpen);
+}
+
+function createWindow() {
+  const window = new BrowserWindow({
     width: 1366,
     height: 850,
     minWidth: 1024,
     minHeight: 700,
-    title: 'FloZ AI PCB Editor — Professional EDA Suite',
-    backgroundColor: '#111418',
-    icon: path.join(__dirname, '../assets/icon.png'),
+    title: APP_NAME,
+    backgroundColor: '#1e1e1e',
+    icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      spellcheck: false,
     },
     show: false,
   });
+  mainWindow = window;
+  modified = false;
 
-  // Register IPC Communication Channels
-  registerIPCHandlers(mainWindow);
+  window.once('ready-to-show', () => window.show());
+  window.on('page-title-updated', (event) => event.preventDefault());
 
-  // Build Native Application Menu
-  const menu = buildApplicationMenu(mainWindow);
-  Menu.setApplicationMenu(menu);
-
-  // Smooth Show on Ready to prevent white flash
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
+  // The window only ever shows the program itself. Web links open in the user's browser.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (devServerUrl && url.startsWith(devServerUrl)) return;
+    event.preventDefault();
+    if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
   });
 
-  const devServerUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devServerUrl) {
-    mainWindow.loadURL(devServerUrl);
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-  }
-
-  mainWindow.on('closed', () => {
+  window.on('close', (event) => {
+    if (!modified) return;
+    event.preventDefault();
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      title: APP_NAME,
+      message: 'Save the changes to your project before closing?',
+      detail: 'The project stays on this computer either way and opens again next time, but its file will not have your latest changes.',
+      buttons: ['Save', "Don't Save", 'Cancel'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    });
+    if (choice === 0) window.webContents.send('menu:action', 'project-save-and-close');
+    if (choice === 1) {
+      modified = false;
+      window.close();
+    }
+  });
+  window.on('closed', () => {
     mainWindow = null;
   });
 
-  return mainWindow;
+  if (devServerUrl) void window.loadURL(devServerUrl);
+  else void window.loadFile(path.join(__dirname, '../dist-desktop/index.html'));
 }
 
-function buildApplicationMenu(win: BrowserWindow): Menu {
-  const isMac = process.platform === 'darwin';
+function buildApplicationMenu(): Menu {
+  const command = (id: CommandId): MenuItemConstructorOptions => {
+    const { title, shortcut } = commandDefinition(id);
+    return {
+      label: title,
+      accelerator: shortcut?.replace('Ctrl', 'CmdOrCtrl'),
+      // The page handles the keys itself, because it knows when the user is typing in a field
+      registerAccelerator: false,
+      click: () => mainWindow?.webContents.send('menu:action', id),
+    };
+  };
+  const separator: MenuItemConstructorOptions = { type: 'separator' };
 
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              { role: 'about' as const },
-              { type: 'separator' as const },
-              { role: 'services' as const },
-              { type: 'separator' as const },
-              { role: 'hide' as const },
-              { role: 'hideOthers' as const },
-              { role: 'unhide' as const },
-              { type: 'separator' as const },
-              { role: 'quit' as const },
-            ],
-          },
-        ]
-      : []),
-
-    // 1. File Menu
+    ...(isMac ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
     {
       label: '&File',
       submenu: [
-        {
-          label: 'New Project',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => win.webContents.send('menu:action', 'new-project'),
-        },
-        {
-          label: 'Open Project...',
-          accelerator: 'CmdOrCtrl+O',
-          click: () => win.webContents.send('menu:action', 'open-project'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Save Project',
-          accelerator: 'CmdOrCtrl+S',
-          click: () => win.webContents.send('menu:action', 'save-project'),
-        },
-        {
-          label: 'Save Project As...',
-          accelerator: 'CmdOrCtrl+Shift+S',
-          click: () => win.webContents.send('menu:action', 'save-project-as'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Export Manufacturing Package (Gerber/Drill)...',
-          click: () => win.webContents.send('menu:action', 'export-gerber'),
-        },
-        {
-          label: 'Export Bill of Materials (BOM CSV)...',
-          click: () => win.webContents.send('menu:action', 'export-bom'),
-        },
-        {
-          label: 'Export Pick and Place (CPL CSV)...',
-          click: () => win.webContents.send('menu:action', 'export-cpl'),
-        },
-        { type: 'separator' },
+        command('project-new'),
+        command('project-open'),
+        command('project-start'),
+        separator,
+        command('project-save'),
+        command('project-save-as'),
+        separator,
+        command('export-fabrication'),
+        command('export-bom'),
+        command('export-placement'),
+        separator,
         { role: isMac ? 'close' : 'quit' },
       ],
     },
-
-    // 2. Edit Menu
     {
       label: '&Edit',
-      submenu: [
-        {
-          label: 'Undo',
-          accelerator: 'CmdOrCtrl+Z',
-          click: () => win.webContents.send('menu:action', 'undo'),
-        },
-        {
-          label: 'Redo',
-          accelerator: isMac ? 'Cmd+Shift+Z' : 'Ctrl+Y',
-          click: () => win.webContents.send('menu:action', 'redo'),
-        },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
+      submenu: [command('edit-undo'), command('edit-redo'), separator, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }],
     },
-
-    // 3. View Menu
     {
       label: '&View',
       submenu: [
-        {
-          label: 'Zoom In',
-          accelerator: 'CmdOrCtrl+=',
-          click: () => win.webContents.send('menu:action', 'zoom-in'),
-        },
-        {
-          label: 'Zoom Out',
-          accelerator: 'CmdOrCtrl+-',
-          click: () => win.webContents.send('menu:action', 'zoom-out'),
-        },
-        {
-          label: 'Zoom to Fit Board',
-          accelerator: 'CmdOrCtrl+0',
-          click: () => win.webContents.send('menu:action', 'zoom-fit'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Schematic Editor',
-          accelerator: 'F1',
-          click: () => win.webContents.send('menu:action', 'tab-schematic'),
-        },
-        {
-          label: 'PCB Layout Editor',
-          accelerator: 'F2',
-          click: () => win.webContents.send('menu:action', 'tab-pcb'),
-        },
-        {
-          label: '3D Board Viewer',
-          accelerator: 'F3',
-          click: () => win.webContents.send('menu:action', 'tab-3d'),
-        },
-        { type: 'separator' },
-        { role: 'togglefullscreen' },
+        command('view-schematic'),
+        command('view-pcb'),
+        command('view-3d'),
+        command('view-simulation'),
+        command('view-gerbview'),
+        command('view-calculator'),
+        separator,
+        command('view-properties'),
+        command('view-palette'),
+        separator,
+        { role: 'togglefullscreen', accelerator: 'F11' },
       ],
     },
-
-    // 4. Route & PCB Tools
     {
-      label: '&Route',
+      label: '&Project',
       submenu: [
-        {
-          label: 'Interactive Route Track',
-          accelerator: 'X',
-          click: () => win.webContents.send('menu:action', 'tool-route'),
-        },
-        {
-          label: 'Place Through-Hole Via',
-          accelerator: 'V',
-          click: () => win.webContents.send('menu:action', 'tool-via'),
-        },
-        {
-          label: 'Refill All Copper Zones',
-          accelerator: 'B',
-          click: () => win.webContents.send('menu:action', 'fill-zones'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Board Setup & Physical Stackup...',
-          click: () => win.webContents.send('menu:action', 'open-board-setup'),
-        },
-        {
-          label: 'Run Design Rules Check (DRC)',
-          accelerator: 'F8',
-          click: () => win.webContents.send('menu:action', 'run-drc'),
-        },
+        command('board-sync'),
+        command('inspect-erc'),
+        command('inspect-drc'),
+        command('inspect-health'),
+        separator,
+        command('library-manager'),
+        command('library-footprints'),
+        command('library-missing'),
+        separator,
+        command('project-settings'),
       ],
     },
-
-    // 5. Help Menu
-    {
-      label: '&Help',
-      submenu: [
-        {
-          label: 'Keyboard Shortcuts Reference',
-          click: () => win.webContents.send('menu:action', 'help-shortcuts'),
-        },
-        {
-          label: 'About FloZ AI PCB Editor',
-          click: () => win.webContents.send('menu:action', 'help-about'),
-        },
-      ],
-    },
+    { label: '&Help', submenu: [command('help-about')] },
   ];
-
   return Menu.buildFromTemplate(template);
 }
 
-app.whenReady().then(() => {
-  createWindow();
+// The browser inside looks for updates of its own parts; the program works without a network
+app.commandLine.appendSwitch('disable-component-update');
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+if (!app.requestSingleInstanceLock()) {
+  // Another window is open already; it receives the file through second-instance
+  app.quit();
+} else {
+  const startFile = projectFileIn(process.argv);
+  if (startFile) fileToOpen = allowFile(startFile);
+
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const file = projectFileIn(argv);
+    if (file) openFile(path.resolve(workingDirectory, file));
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
     }
   });
-});
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    openFile(filePath);
+  });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+  ipcMain.on('file:ready', (event) => {
+    if (!fileToOpen) return;
+    event.sender.send('file:open', fileToOpen);
+    fileToOpen = null;
+  });
+  ipcMain.on('window:modified', (_event, value: unknown) => {
+    modified = value === true;
+    mainWindow?.setDocumentEdited(modified);
+    mainWindow?.setTitle(modified ? `${APP_NAME} (unsaved changes)` : APP_NAME);
+  });
+  ipcMain.on('window:close', () => mainWindow?.close());
+
+  void app.whenReady().then(() => {
+    // The program needs none of the browser's device permissions
+    session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
+    // It would download dictionaries from the internet
+    session.defaultSession.setSpellCheckerEnabled(false);
+    session.defaultSession.setSpellCheckerLanguages([]);
+    registerIPCHandlers();
+    Menu.setApplicationMenu(buildApplicationMenu());
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (!isMac) app.quit();
+  });
+}

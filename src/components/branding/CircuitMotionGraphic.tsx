@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Kinetic Circuit Motion Graphic
+ * FLOZ ECA — Kinetic Circuit Motion Graphic
  * Hardware-grade interactive PCB trace simulation.
  * Procedurally draws 45-degree octilinear tracks, SMD component pads,
  * microvias, and kinetic electron/signal pulses flowing across circuit nets.
@@ -138,15 +138,14 @@ export const CircuitMotionGraphic: React.FC<Props> = ({
         const absDx = Math.abs(dx);
         const absDy = Math.abs(dy);
 
-        let curX = x1;
-        let curY = y1;
+        const curX = x1;
+        const curY = y1;
 
         if (absDx > absDy) {
           // Horizontal primary then 45° bevel
           const bevelLen = absDy;
           const directLen = absDx - absDy;
           const dirX = Math.sign(dx);
-          const dirY = Math.sign(dy);
 
           const midX = curX + dirX * directLen;
           segments.push({
@@ -168,7 +167,6 @@ export const CircuitMotionGraphic: React.FC<Props> = ({
           // Vertical primary then 45° bevel
           const bevelLen = absDx;
           const directLen = absDy - absDx;
-          const dirX = Math.sign(dx);
           const dirY = Math.sign(dy);
 
           const midY = curY + dirY * directLen;

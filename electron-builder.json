@@ -1,15 +1,16 @@
 {
   "appId": "com.floz.pcbeditor",
-  "productName": "FloZ AI PCB Editor",
+  "productName": "FLOZ ECA",
   "copyright": "Copyright © 2026 Shaber Mohamad B / FLOZ Tech",
   "directories": {
     "output": "release",
     "buildResources": "assets"
   },
   "files": [
-    "dist/**/*",
+    "dist-desktop/**/*",
     "dist-electron/**/*",
-    "package.json"
+    "package.json",
+    "!node_modules"
   ],
   "extraMetadata": {
     "main": "dist-electron/main.cjs"
@@ -18,46 +19,48 @@
     "target": [
       {
         "target": "zip",
-        "arch": ["x64"]
+        "arch": [
+          "x64"
+        ]
       },
       {
         "target": "portable",
-        "arch": ["x64"]
+        "arch": [
+          "x64"
+        ]
       }
     ],
     "icon": "assets/icon.png",
     "fileAssociations": [
       {
         "ext": "floz",
-        "name": "FloZ PCB Project",
-        "description": "FloZ EDA Circuit and PCB Layout Project",
+        "name": "FLOZ ECA Project",
+        "description": "FLOZ ECA circuit and board project",
         "role": "Editor"
       }
     ]
-  },
-  "nsis": {
-    "oneClick": false,
-    "allowToChangeInstallationDirectory": true,
-    "createDesktopShortcut": true,
-    "createStartMenuShortcut": true,
-    "shortcutName": "FloZ AI PCB Editor"
   },
   "linux": {
     "target": [
       {
         "target": "AppImage",
-        "arch": ["x64"]
+        "arch": [
+          "x64"
+        ]
       }
     ],
-    "category": "Development;Electronics;Engineering;",
+    "category": "Electronics",
     "icon": "assets/icon.png",
     "fileAssociations": [
       {
         "ext": "floz",
-        "name": "FloZ PCB Project",
-        "description": "FloZ EDA Circuit and PCB Layout Project",
+        "name": "FLOZ ECA Project",
+        "description": "FLOZ ECA circuit and board project",
         "role": "Editor"
       }
-    ]
-  }
+    ],
+    "executableName": "floz-eca",
+    "syncDesktopName": true
+  },
+  "publish": null
 }

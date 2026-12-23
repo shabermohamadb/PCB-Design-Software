@@ -1,3 +1,12 @@
+// Colours come from CSS variables. This form lets utilities such as `border-cad-border/50` work on them.
+const themed = (colors) =>
+  Object.fromEntries(
+    Object.entries(colors).map(([name, value]) => [
+      name,
+      typeof value === 'object' ? themed(value) : value.startsWith('var(') ? `color-mix(in srgb, ${value} calc(<alpha-value> * 100%), transparent)` : value,
+    ])
+  );
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -7,7 +16,8 @@ export default {
   darkMode: ['class', '[data-theme="dark"]'],
   theme: {
     extend: {
-      colors: {
+      borderColor: { DEFAULT: 'var(--cad-border)' },
+      colors: themed({
         theme: {
           background: 'var(--theme-background)',
           foreground: 'var(--theme-foreground)',
@@ -91,10 +101,10 @@ export default {
           inputBorder: 'var(--cad-input-border)',
           inputText: 'var(--cad-input-text)',
         }
-      },
+      }),
       fontFamily: {
-        mono: ['Cascadia Code', 'Consolas', 'JetBrains Mono', 'Fira Code', 'Roboto Mono', 'monospace'],
-        sans: ['Segoe UI', '-apple-system', 'BlinkMacSystemFont', 'Inter', 'Roboto', 'sans-serif']
+        mono: ['Cascadia Code', 'Consolas', 'JetBrains Mono Variable', 'Fira Code', 'Roboto Mono', 'monospace'],
+        sans: ['Segoe UI', '-apple-system', 'BlinkMacSystemFont', 'Inter Variable', 'Roboto', 'sans-serif']
       },
       borderRadius: {
         xs: '2px',

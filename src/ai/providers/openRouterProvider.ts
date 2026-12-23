@@ -1,6 +1,6 @@
 /**
- * FloZ ECA - FloZ AI Cloud Provider Client (Phase 2)
- * High-performance engineering inference utilizing NVIDIA Nemtron (FloZ Super & FloZ Ultra)
+ * FLOZ ECA - FLOZ AI Cloud Provider Client (Phase 2)
+ * High-performance engineering inference utilizing NVIDIA Nemtron (FLOZ Super & FLOZ Ultra)
  * with automatic environment API key discovery, streaming, and deterministic local fallback.
  */
 
@@ -11,15 +11,13 @@ import {
   FullEngineeringContext,
   ToolActivity,
   AISettings,
-  FLOZ_AI_MODELS,
   getFloZAIKey,
 } from '../types';
 import { ContextBuilder } from '../contextBuilder';
-import { LocalEngineeringEngine } from './localEngine';
 import { ToolCallParser } from '../generation/toolCallParser';
 
 export class OpenRouterProvider implements IAIProvider {
-  public name = 'FloZ AI';
+  public name = 'FLOZ AI';
   private settings: AISettings;
 
   constructor(settings: AISettings) {
@@ -52,23 +50,23 @@ export class OpenRouterProvider implements IAIProvider {
       raw.includes('nemotron-4') ||
       raw.includes('nemotron-3-ultra')
     ) {
-      return { backendId: 'nvidia/nemotron-3-ultra-550b-a55b:free', displayName: 'FloZ Ultra' };
+      return { backendId: 'nvidia/nemotron-3-ultra-550b-a55b:free', displayName: 'FLOZ Ultra' };
     }
-    // Default to FloZ Super
-    return { backendId: 'nvidia/nemotron-3-super-120b-a12b:free', displayName: 'FloZ Super' };
+    // Default to FLOZ Super
+    return { backendId: 'nvidia/nemotron-3-super-120b-a12b:free', displayName: 'FLOZ Super' };
   }
 
   public async testConnection(): Promise<{ ok: boolean; message: string }> {
     const key = this.resolveApiKey();
     if (!key) {
-      return { ok: false, message: 'No FloZ AI API key configured.' };
+      return { ok: false, message: 'No FLOZ AI API key configured.' };
     }
     try {
       const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
         headers: { Authorization: `Bearer ${key}` },
       });
       if (res.ok) {
-        return { ok: true, message: 'FloZ AI Neural Service connected successfully.' };
+        return { ok: true, message: 'FLOZ AI Neural Service connected successfully.' };
       }
       return { ok: false, message: `Neural service status code: ${res.status}` };
     } catch (err: any) {
@@ -99,7 +97,7 @@ export class OpenRouterProvider implements IAIProvider {
     }
 
     const contextText = ContextBuilder.formatContextPrompt(context);
-    const systemPrompt = `You are FloZ AI (${displayName}), a world-class Electronic Design Automation (EDA) Copilot for FloZ ECA.
+    const systemPrompt = `You are FLOZ AI (${displayName}), a world-class Electronic Design Automation (EDA) Copilot for FLOZ ECA.
 You assist electrical engineers with schematic capture, PCB layout, 45° trace routing, and ERC/DRC diagnostics.
 Respond directly and concisely in clean Markdown, similar to GitHub Copilot.
 Do not use verbose boilerplate headers or repetitious disclaimers. Focus on actionable circuit design, exact component values, pinouts, and PCB layout guidelines.
@@ -127,7 +125,7 @@ ${contextText}`;
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
             'HTTP-Referer': 'https://floz.eda',
-            'X-Title': 'FloZ AI',
+            'X-Title': 'FLOZ AI',
           },
           body: JSON.stringify({
             model: backendId,
@@ -144,12 +142,14 @@ ${contextText}`;
             await new Promise((r) => setTimeout(r, 1000));
             continue;
           }
-          throw new Error(`FloZ AI service returned HTTP ${response.status}`);
+          throw new Error(`FLOZ AI service returned HTTP ${response.status}`);
         }
 
         let fullText = '';
         const reader = response.body?.getReader();
         const decoder = new TextDecoder();
+        // A network chunk can end in the middle of a line
+        let rest = '';
 
         if (reader) {
           let done = false;
@@ -161,9 +161,10 @@ ${contextText}`;
 
             const { value, done: isDone } = await reader.read();
             done = isDone;
-            if (value) {
-              const chunk = decoder.decode(value);
-              const lines = chunk.split('\n');
+            rest += decoder.decode(value, { stream: !isDone });
+            const lines = rest.split('\n');
+            rest = isDone ? '' : (lines.pop() ?? '');
+            {
               for (const line of lines) {
                 if (line.startsWith('data: ')) {
                   const dataStr = line.replace('data: ', '').trim();
@@ -175,7 +176,9 @@ ${contextText}`;
                       fullText += token;
                       onChunk(token);
                     }
-                  } catch {}
+                  } catch (err) {
+                    console.warn('The service sent a line that is not JSON:', dataStr, err);
+                  }
                 }
               }
             }

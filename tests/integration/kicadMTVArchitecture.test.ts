@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - KiCad-Class Model-Tool-View (MTV) Architecture Test Suite
+ * FLOZ ECA - KiCad-Class Model-Tool-View (MTV) Architecture Test Suite
  * Validates AffineTransform2D, RubberBandRouter, ZoneToolFSM, CADDrawingEngine, and Schema 2.0 Migrations.
  */
 

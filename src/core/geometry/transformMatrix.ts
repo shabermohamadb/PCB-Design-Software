@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Homogeneous 2D Affine Transformation Matrix
+ * FLOZ ECA - Homogeneous 2D Affine Transformation Matrix
  * Provides high-precision world <-> screen coordinate transforms, DPI scaling, and transform matrix caching.
  *
  * Matrix Representation:

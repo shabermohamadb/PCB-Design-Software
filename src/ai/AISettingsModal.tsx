@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { AISettings, AIProviderType, ContextLevel } from './types';
+import { AISettings, ContextLevel } from './types';
 import { AIProviderFactory } from './providers/aiProvider';
 import {
   Sparkles,
-  Server,
   Key,
-  Cpu,
   Layers,
   ShieldCheck,
   RefreshCw,
@@ -15,6 +13,7 @@ import {
   EyeOff,
   X,
 } from 'lucide-react';
+import { Dialog } from '../ui/Dialog';
 
 interface Props {
   isOpen?: boolean;
@@ -34,7 +33,6 @@ export const AISettingsModal: React.FC<Props> = ({
   const [testStatus, setTestStatus] = useState<{ testing: boolean; result?: { ok: boolean; message: string } }>({
     testing: false,
   });
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
 
   if (!isOpen) return null;
 
@@ -43,8 +41,6 @@ export const AISettingsModal: React.FC<Props> = ({
     try {
       const provider = AIProviderFactory.createProvider(localSettings);
       const res = await provider.testConnection();
-      const models = await provider.listModels();
-      setDiscoveredModels(models);
       setTestStatus({ testing: false, result: res });
     } catch (err: any) {
       setTestStatus({ testing: false, result: { ok: false, message: err.message } });
@@ -57,12 +53,7 @@ export const AISettingsModal: React.FC<Props> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="ai-settings-title"
-      aria-modal="true"
-      className="fixed inset-0 bg-theme-modalBackdrop z-50 flex items-center justify-center p-4 select-none"
-    >
+    <Dialog labelledBy="ai-settings-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border rounded-sm shadow-xl w-full max-w-lg overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-100 text-cad-text">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between">
@@ -72,7 +63,7 @@ export const AISettingsModal: React.FC<Props> = ({
             </div>
             <div>
               <h2 id="ai-settings-title" className="text-xs sm:text-sm font-semibold text-cad-textHeading font-sans">
-                FloZ AI Assistant Settings
+                FLOZ AI Assistant Settings
               </h2>
               <p className="text-[10px] text-cad-textMuted font-mono">Provider &amp; Context Configuration</p>
             </div>
@@ -91,7 +82,7 @@ export const AISettingsModal: React.FC<Props> = ({
           {/* Model Selection */}
           <div className="space-y-1.5">
             <label className="text-[11px] text-cad-textHeading font-semibold flex items-center gap-1.5">
-              <Sparkles size={13} className="text-blue-600 dark:text-blue-400" /> Active FloZ Neural Model
+              <Sparkles size={13} className="text-blue-600 dark:text-blue-400" /> Active FLOZ Neural Model
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -109,7 +100,7 @@ export const AISettingsModal: React.FC<Props> = ({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-xs text-cad-textHeading">FloZ Super</span>
+                  <span className="font-semibold text-xs text-cad-textHeading">FLOZ Super</span>
                   <span className="text-[9px] font-mono px-1 py-0.2 rounded-xs bg-blue-600 text-white font-bold">Fast</span>
                 </div>
                 <p className="text-[10px] text-cad-textMuted mt-1 leading-snug">
@@ -132,7 +123,7 @@ export const AISettingsModal: React.FC<Props> = ({
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-xs text-cad-textHeading">FloZ Ultra</span>
+                  <span className="font-semibold text-xs text-cad-textHeading">FLOZ Ultra</span>
                   <span className="text-[9px] font-mono px-1 py-0.2 rounded-xs bg-amber-600 text-white font-bold">Deep</span>
                 </div>
                 <p className="text-[10px] text-cad-textMuted mt-1 leading-snug">
@@ -146,7 +137,7 @@ export const AISettingsModal: React.FC<Props> = ({
           <div className="space-y-1.5">
             <label className="text-[11px] text-cad-textHeading font-semibold flex items-center justify-between">
               <span className="flex items-center gap-1.5">
-                <Key size={13} className="text-blue-600 dark:text-blue-400" /> FloZ AI Neural Key
+                <Key size={13} className="text-blue-600 dark:text-blue-400" /> FLOZ AI Neural Key
               </span>
               <span className="text-[10px] text-cad-textMuted font-mono">Configured in .env</span>
             </label>
@@ -280,6 +271,6 @@ export const AISettingsModal: React.FC<Props> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

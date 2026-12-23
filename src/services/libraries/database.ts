@@ -1,9 +1,10 @@
 /**
- * Apex EDA - Built-in Comprehensive Component Symbol Database
+ * FLOZ ECA - Built-in Comprehensive Component Symbol Database
  * Categorized symbols with electrical pin definitions, default footprints, and metadata.
  */
 
 import { SymbolDefinition } from '@core/types';
+import { CONNECTOR_SYMBOLS } from './connectorSymbols';
 
 export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
   // --- PASSIVES ---
@@ -96,7 +97,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultFootprint: 'Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm',
     pins: [
       { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -3, y: 0, length: 3, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 3, y: 0, length: 3, orientation: 0, visible: true },
+      { id: 'p2', number: '3', name: '2', electricalType: 'passive', x: 3, y: 0, length: 3, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.35, points: [{ x: -3, y: -3 }, { x: -3, y: 3 }] },
@@ -157,8 +158,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23',
     pins: [
       { id: 'p1', number: '1', name: 'B', electricalType: 'input', x: -2, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'C', electricalType: 'passive', x: 3, y: -4, length: 3, orientation: 270, visible: true },
-      { id: 'p3', number: '3', name: 'E', electricalType: 'passive', x: 3, y: 4, length: 3, orientation: 90, visible: true },
+      { id: 'p2', number: '3', name: 'C', electricalType: 'passive', x: 3, y: -4, length: 3, orientation: 270, visible: true },
+      { id: 'p3', number: '2', name: 'E', electricalType: 'passive', x: 3, y: 4, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.4, points: [{ x: -2, y: -3.5 }, { x: -2, y: 3.5 }] },
@@ -178,8 +179,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23',
     pins: [
       { id: 'p1', number: '1', name: 'G', electricalType: 'input', x: -2, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'D', electricalType: 'passive', x: -0.5, y: -4, length: 3, orientation: 270, visible: true },
-      { id: 'p3', number: '3', name: 'S', electricalType: 'passive', x: -0.5, y: 4, length: 3, orientation: 90, visible: true },
+      { id: 'p2', number: '3', name: 'D', electricalType: 'passive', x: -0.5, y: -4, length: 3, orientation: 270, visible: true },
+      { id: 'p3', number: '2', name: 'S', electricalType: 'passive', x: -0.5, y: 4, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'line', strokeWidth: 0.35, points: [{ x: -2, y: -4 }, { x: -2, y: 4 }] },
@@ -207,14 +208,20 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
       { id: 'p5', number: '7', name: 'NRST', electricalType: 'input', x: -15, y: 0, length: 5, orientation: 180, visible: true },
       { id: 'p6', number: '8', name: 'VSSA', electricalType: 'power_in', x: -15, y: 5, length: 5, orientation: 180, visible: true },
       { id: 'p7', number: '9', name: 'VDDA', electricalType: 'power_in', x: -15, y: 10, length: 5, orientation: 180, visible: true },
-      { id: 'p8', number: '21', name: 'PA11/DM', electricalType: 'bidirectional', x: 15, y: -20, length: 5, orientation: 0, visible: true },
-      { id: 'p9', number: '22', name: 'PA12/DP', electricalType: 'bidirectional', x: 15, y: -15, length: 5, orientation: 0, visible: true },
-      { id: 'p10', number: '24', name: 'PA13/SWDIO', electricalType: 'bidirectional', x: 15, y: -10, length: 5, orientation: 0, visible: true },
-      { id: 'p11', number: '25', name: 'PA14/SWCLK', electricalType: 'input', x: 15, y: -5, length: 5, orientation: 0, visible: true },
+      { id: 'p8', number: '32', name: 'PA11/DM', electricalType: 'bidirectional', x: 15, y: -20, length: 5, orientation: 0, visible: true },
+      { id: 'p9', number: '33', name: 'PA12/DP', electricalType: 'bidirectional', x: 15, y: -15, length: 5, orientation: 0, visible: true },
+      { id: 'p10', number: '34', name: 'PA13/SWDIO', electricalType: 'bidirectional', x: 15, y: -10, length: 5, orientation: 0, visible: true },
+      { id: 'p11', number: '37', name: 'PA14/SWCLK', electricalType: 'input', x: 15, y: -5, length: 5, orientation: 0, visible: true },
       { id: 'p12', number: '42', name: 'PB6/SCL', electricalType: 'open_collector', x: 15, y: 0, length: 5, orientation: 0, visible: true },
       { id: 'p13', number: '43', name: 'PB7/SDA', electricalType: 'open_collector', x: 15, y: 5, length: 5, orientation: 0, visible: true },
       { id: 'p14', number: '47', name: 'VSS', electricalType: 'power_in', x: 0, y: 25, length: 5, orientation: 90, visible: true },
       { id: 'p15', number: '48', name: 'VDD', electricalType: 'power_in', x: 0, y: -25, length: 5, orientation: 270, visible: true },
+      { id: 'p16', number: '35', name: 'VSS', electricalType: 'power_in', x: 5, y: 25, length: 5, orientation: 90, visible: true },
+      { id: 'p17', number: '36', name: 'VDD', electricalType: 'power_in', x: 5, y: -25, length: 5, orientation: 270, visible: true },
+      { id: 'p18', number: '23', name: 'VSS', electricalType: 'power_in', x: -5, y: 25, length: 5, orientation: 90, visible: true },
+      { id: 'p19', number: '24', name: 'VDD', electricalType: 'power_in', x: -5, y: -25, length: 5, orientation: 270, visible: true },
+      { id: 'p20', number: '22', name: 'VCAP1', electricalType: 'passive', x: -15, y: 15, length: 5, orientation: 180, visible: true },
+      { id: 'p21', number: '44', name: 'BOOT0', electricalType: 'input', x: 15, y: 15, length: 5, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 30, height: 50, filled: false },
@@ -315,12 +322,16 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     category: 'Sensors',
     keywords: ['sensor', 'temperature', 'humidity', 'i2c', 'sht31'],
     defaultPrefix: 'U',
-    defaultFootprint: 'Package_DFN_QFN:Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm',
+    defaultFootprint: 'Sensor_Humidity:Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm_EP1.1x1.7mm',
     pins: [
       { id: 'p1', number: '1', name: 'SDA', electricalType: 'bidirectional', x: -10, y: -4, length: 4, orientation: 180, visible: true },
       { id: 'p2', number: '4', name: 'SCL', electricalType: 'input', x: -10, y: 4, length: 4, orientation: 180, visible: true },
       { id: 'p3', number: '5', name: 'VDD', electricalType: 'power_in', x: 0, y: -8, length: 4, orientation: 270, visible: true },
       { id: 'p4', number: '8', name: 'VSS', electricalType: 'power_in', x: 0, y: 8, length: 4, orientation: 90, visible: true },
+      { id: 'p5', number: '2', name: 'ADDR', electricalType: 'input', x: 10, y: -4, length: 4, orientation: 0, visible: true },
+      { id: 'p6', number: '3', name: 'ALERT', electricalType: 'output', x: 10, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p7', number: '6', name: '~RESET', electricalType: 'input', x: 10, y: 4, length: 4, orientation: 0, visible: true },
+      { id: 'p8', number: '7_9', name: 'R/EP', electricalType: 'passive', x: 4, y: 8, length: 4, orientation: 90, visible: true },
     ],
     shapes: [
       { type: 'rectangle', strokeWidth: 0.3, x: 0, y: 0, width: 20, height: 16, filled: false },
@@ -336,13 +347,14 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     category: 'Connectors',
     keywords: ['usb', 'usb-c', 'type-c', 'connector'],
     defaultPrefix: 'J',
-    defaultFootprint: 'Connector_USB:USB_C_Receptacle_TYPE-C-31-M-12',
+    defaultFootprint: 'Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',
     pins: [
-      { id: 'p1', number: 'A1_B12', name: 'GND', electricalType: 'power_in', x: 10, y: 12, length: 4, orientation: 0, visible: true },
-      { id: 'p2', number: 'A4_B9', name: 'VBUS', electricalType: 'power_out', x: 10, y: -12, length: 4, orientation: 0, visible: true },
-      { id: 'p3', number: 'A6', name: 'DP', electricalType: 'bidirectional', x: 10, y: -4, length: 4, orientation: 0, visible: true },
-      { id: 'p4', number: 'A7', name: 'DM', electricalType: 'bidirectional', x: 10, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: 'A1_A12_B1_B12', name: 'GND', electricalType: 'power_in', x: 10, y: 12, length: 4, orientation: 0, visible: true },
+      { id: 'p2', number: 'A4_A9_B4_B9', name: 'VBUS', electricalType: 'power_out', x: 10, y: -12, length: 4, orientation: 0, visible: true },
+      { id: 'p3', number: 'A6_B6', name: 'DP', electricalType: 'bidirectional', x: 10, y: -4, length: 4, orientation: 0, visible: true },
+      { id: 'p4', number: 'A7_B7', name: 'DM', electricalType: 'bidirectional', x: 10, y: 0, length: 4, orientation: 0, visible: true },
       { id: 'p5', number: 'A5', name: 'CC1', electricalType: 'passive', x: 10, y: 4, length: 4, orientation: 0, visible: true },
+      { id: 'p7', number: 'SH', name: 'SHIELD', electricalType: 'passive', x: -4, y: 15, length: 4, orientation: 90, visible: true },
       { id: 'p6', number: 'B5', name: 'CC2', electricalType: 'passive', x: 10, y: 8, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
@@ -446,6 +458,26 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     ],
   },
   {
+    id: 'sim_vsource',
+    name: 'VSOURCE',
+    library: 'Simulation',
+    description: "Voltage source for simulation. Value: '5V', 'SIN(0 1 1k)' or 'PULSE(0 5 0 1u 1u 0.5m 1m)'",
+    category: 'Power Symbols',
+    keywords: ['voltage', 'source', 'simulation', 'spice', 'sine', 'pulse', 'battery'],
+    defaultPrefix: 'V',
+    defaultFootprint: '',
+    pins: [
+      { id: 'p1', number: '1', name: '+', electricalType: 'power_out', x: 0, y: -4, length: 4, orientation: 270, visible: true },
+      { id: 'p2', number: '2', name: '-', electricalType: 'passive', x: 0, y: 4, length: 4, orientation: 90, visible: true },
+    ],
+    shapes: [
+      { type: 'circle', strokeWidth: 0.3, x: 0, y: 0, radius: 4 },
+      { type: 'line', strokeWidth: 0.3, points: [{ x: -1, y: -2 }, { x: 1, y: -2 }] },
+      { type: 'line', strokeWidth: 0.3, points: [{ x: 0, y: -3 }, { x: 0, y: -1 }] },
+      { type: 'line', strokeWidth: 0.3, points: [{ x: -1, y: 2 }, { x: 1, y: 2 }] },
+    ],
+  },
+  {
     id: 'pwr_flag',
     name: 'PWR_FLAG',
     library: 'Power',
@@ -510,8 +542,8 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'D',
     defaultFootprint: 'Diode_SMD:D_SOD-123',
     pins: [
-      { id: 'p1', number: '1', name: 'A', electricalType: 'passive', x: -2, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '2', name: 'K', electricalType: 'passive', x: 2, y: 0, length: 4, orientation: 0, visible: true },
+      { id: 'p1', number: 'A', name: 'A', electricalType: 'passive', x: -2, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: 'K', name: 'K', electricalType: 'passive', x: 2, y: 0, length: 4, orientation: 0, visible: true },
     ],
     shapes: [
       { type: 'polygon', strokeWidth: 0.25, points: [{ x: -2, y: -2.5 }, { x: -2, y: 2.5 }, { x: 2, y: 0 }], filled: true },
@@ -526,7 +558,7 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     category: 'Switches',
     keywords: ['switch', 'push', 'button', 'tactile', 'spst', 'reset'],
     defaultPrefix: 'SW',
-    defaultFootprint: 'Button_Switch_SMD:SW_Push_SPST_NO_6x6mm_H5mm',
+    defaultFootprint: 'Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm',
     pins: [
       { id: 'p1', number: '1', name: '1', electricalType: 'passive', x: -3, y: 0, length: 4, orientation: 180, visible: true },
       { id: 'p2', number: '2', name: '2', electricalType: 'passive', x: 3, y: 0, length: 4, orientation: 0, visible: true },
@@ -826,5 +858,6 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
       },
     ],
   },
+  ...CONNECTOR_SYMBOLS,
 ];
 

@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Board Setup & Physical Stackup Dialog
+ * FLOZ ECA - Board Setup & Physical Stackup Dialog
  * Multi-tab engineering setup for Physical Stackup, Board Finish, Solder Mask, Design Rules & Net Classes.
  */
 
@@ -10,8 +10,12 @@ import {
   BoardFinish,
   NetClass,
   DesignRules,
+  PCBLayerId,
 } from '@core/types';
-import { STANDARD_PCB_LAYERS } from '@core/pcb/layers';
+import { MASK_COLORS, SILKSCREEN_COLORS } from '@core/pcb/boardColors';
+import { boardCopperLayers } from '@core/pcb/boardItems';
+import { NumberField } from '../../ui/inspector/fields';
+import { ProjectMigrationAdapter } from '@core/migrationAdapter';
 import {
   Settings,
   Layers,
@@ -22,31 +26,23 @@ import {
   Check,
   X,
   Sliders,
-  Sparkles,
-  HelpCircle,
 } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   project: ApexProject;
-  isOpen: boolean;
   onClose: () => void;
   onSave: (updater: (prev: ApexProject) => ApexProject, actionName?: string) => void;
 }
 
-export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onSave }) => {
-  const [activeTab, setActiveTab] = useState<'stackup' | 'finish' | 'layers' | 'netclasses' | 'constraints'>('stackup');
+export const BoardSetupModal: React.FC<Props> = ({ project, onClose, onSave }) => {
+  const [activeTab, setActiveTab] = useState<'stackup' | 'finish' | 'netclasses' | 'constraints'>('stackup');
 
   // Local draft state
   const [stackup, setStackup] = useState<StackupLayer[]>(
     project.pcb.stackup && project.pcb.stackup.length > 0
       ? project.pcb.stackup
-      : [
-          { id: 'sm_top', name: 'F.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#15803d' },
-          { id: 'cu_top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035, color: '#e05638' },
-          { id: 'dielectric_1', name: 'Core (FR4)', type: 'core', thicknessMm: 1.5, dielectricConstant: 4.5, color: '#d97706' },
-          { id: 'cu_bot', name: 'B.Cu', type: 'copper', thicknessMm: 0.035, color: '#3b82f6' },
-          { id: 'sm_bot', name: 'B.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#047857' },
-        ]
+      : ProjectMigrationAdapter.createDefaultStackup(2)
   );
 
   const [boardFinish, setBoardFinish] = useState<BoardFinish>(project.pcb.boardFinish || 'hasl_lead_free');
@@ -78,8 +74,29 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
 
   const [defaultNetClass, setDefaultNetClass] = useState<NetClass>(project.designRules.defaultNetClass);
   const [rules, setRules] = useState<DesignRules>(project.designRules);
+  const [newClass, setNewClass] = useState('');
+  const nets = Object.keys(project.netGraph?.nets ?? {}).sort();
+  const [classOfNet, setClassOfNet] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(project.netGraph?.nets ?? {}).map(([name, net]) => [name, net.netClass || 'Default'])));
 
-  if (!isOpen) return null;
+  const classField = (name: string, nc: NetClass, change: (next: NetClass) => void, remove?: () => void) => (
+    <div key={name} className="p-3 bg-cad-subpanel rounded-lg border border-cad-border space-y-2">
+      <div className="flex justify-between items-center gap-3">
+        <span className="font-bold text-xs text-blue-600 dark:text-blue-400 font-mono">{name}</span>
+        <span className="text-[11px] text-cad-textMuted flex-1 text-right truncate">{nc.description}</span>
+        {remove && (
+          <button type="button" onClick={remove} aria-label={`Remove class ${name}`} title="Remove this class. Its nets go back to Default." className="p-1 rounded-xs text-cad-textMuted hover:text-red-500">
+            <Trash2 size={12} />
+          </button>
+        )}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <NumberField label="Clearance (mm)" value={nc.clearance} min={0.01} max={20} onCommit={(clearance) => change({ ...nc, clearance })} />
+        <NumberField label="Track width (mm)" value={nc.trackWidth} min={0.01} max={50} onCommit={(trackWidth) => change({ ...nc, trackWidth })} />
+        <NumberField label="Via diameter (mm)" value={nc.viaDiameter} min={0.1} max={10} onCommit={(viaDiameter) => change({ ...nc, viaDiameter })} />
+        <NumberField label="Via drill (mm)" value={nc.viaDrill} min={0.05} max={10} onCommit={(viaDrill) => change({ ...nc, viaDrill })} />
+      </div>
+    </div>
+  );
 
   const totalThickness = stackup.reduce((acc, l) => acc + l.thicknessMm, 0);
 
@@ -99,84 +116,30 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
         defaultNetClass,
         customNetClasses: netClasses,
       },
+      netGraph: { ...prev.netGraph, nets: Object.fromEntries(Object.entries(prev.netGraph.nets).map(([name, net]) => [name, { ...net, netClass: classOfNet[name] ?? net.netClass }])) },
     }), 'Update Board Setup');
 
     onClose();
   };
 
-  const setLayerPreset = (layersCount: 1 | 2 | 4 | 6 | 8, isFlex = false) => {
-    if (layersCount === 1) {
-      setStackup([
-        { id: 'sm_top', name: 'F.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#15803d' },
-        { id: 'cu_top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035, color: '#e05638' },
-        { id: 'core', name: 'Core (FR4)', type: 'core', thicknessMm: 1.5, dielectricConstant: 4.5, color: '#d97706' },
-      ]);
-    } else if (layersCount === 2) {
-      setStackup([
-        { id: 'sm_top', name: 'F.Mask', type: 'soldermask', thicknessMm: 0.015, color: isFlex ? '#f59e0b' : '#15803d', isCoverlay: isFlex },
-        { id: 'cu_top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035, color: '#e05638' },
-        { id: 'core', name: isFlex ? 'Polyimide Core' : 'Core (FR4)', type: 'core', thicknessMm: isFlex ? 0.1 : 1.5, dielectricConstant: isFlex ? 3.4 : 4.5, color: isFlex ? '#b45309' : '#d97706', isFlex },
-        { id: 'cu_bot', name: 'B.Cu', type: 'copper', thicknessMm: 0.035, color: '#3b82f6' },
-        { id: 'sm_bot', name: 'B.Mask', type: 'soldermask', thicknessMm: 0.015, color: isFlex ? '#f59e0b' : '#047857', isCoverlay: isFlex },
-      ]);
-    } else if (layersCount === 4) {
-      setStackup([
-        { id: 'sm_top', name: 'F.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#15803d' },
-        { id: 'cu_top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035, color: '#e05638' },
-        { id: 'pp1', name: 'Prepreg 2116', type: 'prepreg', thicknessMm: 0.2, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_in1', name: 'In1.Cu (GND)', type: 'copper', thicknessMm: 0.035, color: '#d97706' },
-        { id: 'core', name: isFlex ? 'Flex Polyimide Core' : 'Core (FR4)', type: 'core', thicknessMm: isFlex ? 0.2 : 1.0, dielectricConstant: isFlex ? 3.4 : 4.5, color: '#b45309', isFlex },
-        { id: 'cu_in2', name: 'In2.Cu (PWR)', type: 'copper', thicknessMm: 0.035, color: '#059669' },
-        { id: 'pp2', name: 'Prepreg 2116', type: 'prepreg', thicknessMm: 0.2, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_bot', name: 'B.Cu', type: 'copper', thicknessMm: 0.035, color: '#3b82f6' },
-        { id: 'sm_bot', name: 'B.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#047857' },
-      ]);
-    } else if (layersCount === 6) {
-      setStackup([
-        { id: 'sm_top', name: 'F.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#15803d' },
-        { id: 'cu_top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035, color: '#e05638' },
-        { id: 'pp1', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.15, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_in1', name: 'In1.Cu (GND)', type: 'copper', thicknessMm: 0.035, color: '#d97706' },
-        { id: 'core1', name: 'Core 1', type: 'core', thicknessMm: 0.4, dielectricConstant: 4.5, color: '#b45309' },
-        { id: 'cu_in2', name: 'In2.Cu (SIG1)', type: 'copper', thicknessMm: 0.035, color: '#059669' },
-        { id: 'pp2', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.2, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_in3', name: 'In3.Cu (PWR)', type: 'copper', thicknessMm: 0.035, color: '#0284c7' },
-        { id: 'core2', name: 'Core 2', type: 'core', thicknessMm: 0.4, dielectricConstant: 4.5, color: '#b45309' },
-        { id: 'cu_in4', name: 'In4.Cu (GND)', type: 'copper', thicknessMm: 0.035, color: '#7c3aed' },
-        { id: 'pp3', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.15, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_bot', name: 'B.Cu', type: 'copper', thicknessMm: 0.035, color: '#3b82f6' },
-        { id: 'sm_bot', name: 'B.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#047857' },
-      ]);
-    } else if (layersCount === 8) {
-      setStackup([
-        { id: 'sm_top', name: 'F.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#15803d' },
-        { id: 'cu_top', name: 'F.Cu', type: 'copper', thicknessMm: 0.035, color: '#e05638' },
-        { id: 'pp1', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.1, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_in1', name: 'In1.Cu (GND)', type: 'copper', thicknessMm: 0.035, color: '#d97706' },
-        { id: 'core1', name: 'Core 1', type: 'core', thicknessMm: 0.25, dielectricConstant: 4.5, color: '#b45309' },
-        { id: 'cu_in2', name: 'In2.Cu (SIG1)', type: 'copper', thicknessMm: 0.035, color: '#059669' },
-        { id: 'pp2', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.1, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_in3', name: 'In3.Cu (PWR1)', type: 'copper', thicknessMm: 0.035, color: '#0284c7' },
-        { id: 'core2', name: 'Core 2 (Center)', type: 'core', thicknessMm: 0.3, dielectricConstant: 4.5, color: '#b45309' },
-        { id: 'cu_in4', name: 'In4.Cu (PWR2)', type: 'copper', thicknessMm: 0.035, color: '#6366f1' },
-        { id: 'pp3', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.1, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_in5', name: 'In5.Cu (SIG2)', type: 'copper', thicknessMm: 0.035, color: '#ec4899' },
-        { id: 'core3', name: 'Core 3', type: 'core', thicknessMm: 0.25, dielectricConstant: 4.5, color: '#b45309' },
-        { id: 'cu_in6', name: 'In6.Cu (GND)', type: 'copper', thicknessMm: 0.035, color: '#7c3aed' },
-        { id: 'pp4', name: 'Prepreg', type: 'prepreg', thicknessMm: 0.1, dielectricConstant: 4.2, color: '#f59e0b' },
-        { id: 'cu_bot', name: 'B.Cu', type: 'copper', thicknessMm: 0.035, color: '#3b82f6' },
-        { id: 'sm_bot', name: 'B.Mask', type: 'soldermask', thicknessMm: 0.015, color: '#047857' },
-      ]);
-    }
-  };
+  const setLayerPreset = (layers: 1 | 2 | 4 | 6 | 8, isFlex = false) => setStackup(ProjectMigrationAdapter.createDefaultStackup(layers, isFlex));
+
+  // Copper on layers that the new stackup no longer has would be left out of the exports
+  const kept = boardCopperLayers({ stackup });
+  const orphaned = (items: Array<{ layer: PCBLayerId }>) => items.filter((i) => i.layer.endsWith('.Cu') && !kept.includes(i.layer)).length;
+  const lost = [
+    [orphaned(project.pcb.tracks), 'track'],
+    [orphaned(project.pcb.zones), 'copper zone'],
+    [orphaned(project.pcb.footprints), 'part'],
+  ].filter(([n]) => n) as Array<[number, string]>;
+  const lostText = lost.map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`).join(' and ');
+  const invalid =
+    !(totalThickness > 0) || stackup.some((l) => !(l.thicknessMm >= 0)) || [defaultNetClass, ...Object.values(netClasses)].some((c) => c.viaDrill >= c.viaDiameter)
+      ? 'A via needs a drill smaller than its diameter, and every layer a thickness.'
+      : null;
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="board-setup-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 bg-theme-modalBackdrop flex items-center justify-center p-4 select-none"
-    >
+    <Dialog labelledBy="board-setup-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border rounded-sm shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Modal Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between shrink-0">
@@ -318,22 +281,13 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
                         </td>
                         <td className="px-3 py-1.5 capitalize text-cad-textMuted">{layer.type}</td>
                         <td className="px-3 py-1.5">
-                          <input
-                            type="number"
-                            step="0.005"
-                            value={layer.thicknessMm}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
-                              setStackup(stackup.map((l, i) => (i === idx ? { ...l, thicknessMm: val } : l)));
-                            }}
-                            className="w-20 bg-cad-bg border border-cad-border rounded px-1.5 py-0.5 text-cad-text text-xs"
-                          />
+                          <NumberField label="" value={layer.thicknessMm} min={0} max={10} onCommit={(thicknessMm) => setStackup((all) => all.map((l, i) => (i === idx ? { ...l, thicknessMm } : l)))} />
                         </td>
                         <td className="px-3 py-1.5 text-cad-textMuted">
                           {layer.dielectricConstant ? layer.dielectricConstant.toFixed(1) : '—'}
                         </td>
                         <td className="px-3 py-1.5">
-                          <span className="text-xs text-cad-textMuted">{layer.color}</span>
+                          <span className="inline-block w-8 h-3 rounded-xs border border-cad-border" style={{ backgroundColor: layer.color }} />
                         </td>
                       </tr>
                     ))}
@@ -388,12 +342,11 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
                     onChange={(e) => setSolderMaskColor(e.target.value)}
                     className="w-full bg-cad-bg border border-cad-border rounded p-2 text-cad-text font-medium"
                   >
-                    <option value="#15803d">Green (Standard Gloss)</option>
-                    <option value="#1e293b">Matte Black</option>
-                    <option value="#1d4ed8">Blue (High Contrast)</option>
-                    <option value="#b91c1c">Red (Signal Pro)</option>
-                    <option value="#f8fafc">White (LED Lighting)</option>
-                    <option value="#7e22ce">Purple (OshPark Style)</option>
+                    {[...MASK_COLORS, ...(MASK_COLORS.some((c) => c.color === solderMaskColor) ? [] : [{ name: 'Custom', color: solderMaskColor }])].map((c) => (
+                      <option key={c.color} value={c.color}>
+                        {c.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -406,9 +359,11 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
                   onChange={(e) => setSilkscreenColor(e.target.value)}
                   className="w-full bg-cad-bg border border-cad-border rounded p-2 text-cad-text font-medium"
                 >
-                  <option value="#ffffff">Crisp White (Default)</option>
-                  <option value="#000000">Black Legend (For White Mask)</option>
-                  <option value="#eab308">Yellow Legend</option>
+                  {[...SILKSCREEN_COLORS, ...(SILKSCREEN_COLORS.some((c) => c.color === silkscreenColor) ? [] : [{ name: 'Custom', color: silkscreenColor }])].map((c) => (
+                    <option key={c.color} value={c.color}>
+                      {c.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -424,124 +379,56 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
                 </p>
               </div>
 
-              {/* Default NetClass */}
-              <div className="p-3 bg-cad-subpanel rounded-lg border border-cad-border space-y-3">
-                <span className="font-bold text-xs text-blue-400 font-mono">Default Net Class</span>
-                <div className="grid grid-cols-4 gap-3 font-mono">
-                  <div>
-                    <label className="text-[10px] text-cad-textMuted block mb-1">Clearance (mm)</label>
-                    <input
-                      type="number"
-                      step="0.05"
-                      value={defaultNetClass.clearance}
-                      onChange={(e) => setDefaultNetClass({ ...defaultNetClass, clearance: parseFloat(e.target.value) || 0.2 })}
-                      className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-cad-textMuted block mb-1">Track Width (mm)</label>
-                    <input
-                      type="number"
-                      step="0.05"
-                      value={defaultNetClass.trackWidth}
-                      onChange={(e) => setDefaultNetClass({ ...defaultNetClass, trackWidth: parseFloat(e.target.value) || 0.25 })}
-                      className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-cad-textMuted block mb-1">Via Diameter (mm)</label>
-                    <input
-                      type="number"
-                      step="0.05"
-                      value={defaultNetClass.viaDiameter}
-                      onChange={(e) => setDefaultNetClass({ ...defaultNetClass, viaDiameter: parseFloat(e.target.value) || 0.8 })}
-                      className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-cad-textMuted block mb-1">Via Drill (mm)</label>
-                    <input
-                      type="number"
-                      step="0.05"
-                      value={defaultNetClass.viaDrill}
-                      onChange={(e) => setDefaultNetClass({ ...defaultNetClass, viaDrill: parseFloat(e.target.value) || 0.4 })}
-                      className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                    />
-                  </div>
-                </div>
-              </div>
+              {classField('Default', defaultNetClass, setDefaultNetClass)}
+              {Object.entries(netClasses).map(([name, nc]) =>
+                classField(
+                  name,
+                  nc,
+                  (next) => setNetClasses((all) => ({ ...all, [name]: next })),
+                  () => {
+                    setNetClasses(({ [name]: _removed, ...rest }) => rest);
+                    setClassOfNet((all) => Object.fromEntries(Object.entries(all).map(([net, c]) => [net, c === name ? 'Default' : c])));
+                  }
+                )
+              )}
+              <form
+                className="flex items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = newClass.trim();
+                  if (!name || name === 'Default' || netClasses[name]) return;
+                  setNetClasses((all) => ({ ...all, [name]: { ...defaultNetClass, name, description: '' } }));
+                  setNewClass('');
+                }}
+              >
+                <label className="text-[11px] text-cad-textMuted">
+                  New class
+                  <input value={newClass} onChange={(e) => setNewClass(e.target.value)} placeholder="Name" className="block mt-0.5 bg-cad-inputBg border border-cad-inputBorder rounded-xs px-2 py-1 text-xs text-cad-inputText font-mono" />
+                </label>
+                <button type="submit" disabled={!newClass.trim() || newClass.trim() === 'Default' || !!netClasses[newClass.trim()]} className="px-2.5 py-1 bg-cad-subpanel hover:bg-cad-surfaceHover border border-cad-border rounded-xs text-cad-text flex items-center gap-1 disabled:opacity-40">
+                  <Plus size={12} /> Add class
+                </button>
+              </form>
 
-              {/* Custom NetClasses */}
-              {Object.entries(netClasses).map(([className, nc]) => (
-                <div key={className} className="p-3 bg-cad-subpanel rounded-lg border border-cad-border space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-xs text-amber-400 font-mono">{className} Class</span>
-                    <span className="text-[11px] text-cad-textMuted">{nc.description}</span>
+              <div>
+                <h4 className="font-bold text-sm text-cad-text mb-1.5">Class of each net</h4>
+                {nets.length === 0 ? (
+                  <p className="text-cad-textMuted text-[11px]">This project has no nets yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 max-h-56 overflow-y-auto pr-1">
+                    {nets.map((net) => (
+                      <label key={net} className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                        <span className="truncate" title={net}>{net}</span>
+                        <select value={netClasses[classOfNet[net]] ? classOfNet[net] : 'Default'} onChange={(e) => setClassOfNet((all) => ({ ...all, [net]: e.target.value }))} className="bg-cad-inputBg border border-cad-inputBorder rounded-xs px-1.5 py-0.5 text-cad-inputText">
+                          {['Default', ...Object.keys(netClasses)].map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
                   </div>
-                  <div className="grid grid-cols-4 gap-3 font-mono">
-                    <div>
-                      <label className="text-[10px] text-cad-textMuted block mb-1">Clearance (mm)</label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        value={nc.clearance}
-                        onChange={(e) =>
-                          setNetClasses({
-                            ...netClasses,
-                            [className]: { ...nc, clearance: parseFloat(e.target.value) || 0.2 },
-                          })
-                        }
-                        className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-cad-textMuted block mb-1">Track Width (mm)</label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        value={nc.trackWidth}
-                        onChange={(e) =>
-                          setNetClasses({
-                            ...netClasses,
-                            [className]: { ...nc, trackWidth: parseFloat(e.target.value) || 0.25 },
-                          })
-                        }
-                        className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-cad-textMuted block mb-1">Via Dia (mm)</label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        value={nc.viaDiameter}
-                        onChange={(e) =>
-                          setNetClasses({
-                            ...netClasses,
-                            [className]: { ...nc, viaDiameter: parseFloat(e.target.value) || 0.8 },
-                          })
-                        }
-                        className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] text-cad-textMuted block mb-1">Via Drill (mm)</label>
-                      <input
-                        type="number"
-                        step="0.05"
-                        value={nc.viaDrill}
-                        onChange={(e) =>
-                          setNetClasses({
-                            ...netClasses,
-                            [className]: { ...nc, viaDrill: parseFloat(e.target.value) || 0.4 },
-                          })
-                        }
-                        className="w-full bg-cad-bg border border-cad-border rounded p-1 text-xs text-cad-text"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
+                )}
+              </div>
             </div>
           )}
 
@@ -555,58 +442,31 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 font-mono">
-                <div>
-                  <label className="text-xs text-cad-text block mb-1">Minimum Copper Clearance (mm)</label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={rules.minClearance}
-                    onChange={(e) => setRules({ ...rules, minClearance: parseFloat(e.target.value) || 0.15 })}
-                    className="w-full bg-cad-bg border border-cad-border rounded p-2 text-xs text-cad-text"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs text-cad-text block mb-1">Minimum Track Width (mm)</label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={rules.minTrackWidth}
-                    onChange={(e) => setRules({ ...rules, minTrackWidth: parseFloat(e.target.value) || 0.15 })}
-                    className="w-full bg-cad-bg border border-cad-border rounded p-2 text-xs text-cad-text"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs text-cad-text block mb-1">Minimum Via Drill Hole (mm)</label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    value={rules.minDrillDiameter}
-                    onChange={(e) => setRules({ ...rules, minDrillDiameter: parseFloat(e.target.value) || 0.3 })}
-                    className="w-full bg-cad-bg border border-cad-border rounded p-2 text-xs text-cad-text"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs text-cad-text block mb-1">Board Edge Clearance (mm)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={rules.boardEdgeClearance}
-                    onChange={(e) => setRules({ ...rules, boardEdgeClearance: parseFloat(e.target.value) || 0.5 })}
-                    className="w-full bg-cad-bg border border-cad-border rounded p-2 text-xs text-cad-text"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-4">
+                {(
+                  [
+                    ['minClearance', 'Minimum copper clearance (mm)', 0.01],
+                    ['minTrackWidth', 'Minimum track width (mm)', 0.01],
+                    ['minViaDiameter', 'Minimum via diameter (mm)', 0.1],
+                    ['minDrillDiameter', 'Minimum drill (mm)', 0.05],
+                    ['minAnnularRing', 'Minimum annular ring (mm)', 0],
+                    ['boardEdgeClearance', 'Copper to board edge (mm)', 0],
+                    ['courtyardClearance', 'Between courtyards (mm)', 0],
+                    ['silkscreenClearance', 'Silkscreen to pads (mm)', 0],
+                  ] as const
+                ).map(([key, label, min]) => (
+                  <NumberField key={key} label={label} value={rules[key]} min={min} max={20} onCommit={(value) => setRules((r) => ({ ...r, [key]: value }))} />
+                ))}
               </div>
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="h-9 bg-cad-header border-t border-cad-border px-3.5 flex items-center justify-between shrink-0">
-          <span className="text-[11px] text-cad-textMuted font-mono">Changes take effect immediately on PCB &amp; 3D viewers</span>
+        <div className="min-h-9 py-1 gap-3 bg-cad-header border-t border-cad-border px-3.5 flex items-center justify-between shrink-0">
+          <span className={`text-[11px] ${invalid ? 'text-red-600 dark:text-red-400' : lostText ? 'text-amber-600 dark:text-amber-400' : 'text-cad-textMuted'}`} role={invalid || lostText ? 'alert' : undefined}>
+            {invalid ?? (lostText ? `${lostText} on layers this stackup does not have. They stay in the project but are not exported.` : 'Can be undone. Run the DRC after changing the rules.')}
+          </span>
           <div className="flex items-center space-x-1.5">
             <button
               onClick={onClose}
@@ -616,13 +476,14 @@ export const BoardSetupModal: React.FC<Props> = ({ project, isOpen, onClose, onS
             </button>
             <button
               onClick={handleApply}
-              className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xs text-xs font-medium flex items-center gap-1.5 shadow-xs transition-colors duration-fast"
+              disabled={invalid !== null}
+              className="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-xs text-xs font-medium flex items-center gap-1.5 shadow-xs transition-colors duration-fast shrink-0"
             >
               <Check size={13} /> Apply Settings
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

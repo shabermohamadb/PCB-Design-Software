@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Real-World Engineering Audit & Deep KiCad Parity Verification Test Suite
+ * FLOZ ECA — Real-World Engineering Audit & Deep KiCad Parity Verification Test Suite
  * Exhaustively tests realistic multi-stage workflows without mocks or placeholders.
  */
 
@@ -16,9 +16,6 @@ import {
   Point2D,
   PCBLayerId,
   PCBTrackSegment,
-  PCBVia,
-  PCBZone,
-  PCBFootprintInstance,
   DesignRules,
 } from '../../src/core/types';
 import { ProjectMigrationAdapter } from '../../src/core/migrationAdapter';
@@ -30,16 +27,12 @@ import { InteractiveRouter } from '../../src/router/router';
 import { DiffPairRouter } from '../../src/router/diffPair';
 import { LengthTuner } from '../../src/router/lengthTuning';
 import { ZoneEngine } from '../../src/pcb/zoneEngine';
-import { BOMGenerator } from '../../src/manufacturing/bomGenerator';
 import { GerberGenerator } from '../../src/manufacturing/gerberGenerator';
 import { ExcellonDrillGenerator } from '../../src/manufacturing/excellonDrill';
 import { GerberParser } from '../../src/gerbview/gerberParser';
-import { libraryRegistry } from '../../src/library/libraryRegistry';
-import { PCBCalculators } from '../../src/calculator/calculators';
-import { getCanvasColors } from '../../src/theme/themeManager';
 import { RubberBandRouter } from '../../src/schematic/rubberBandRouter';
 
-describe('FloZ ECA — Deep Real-World Engineering & Parity Audit', () => {
+describe('FLOZ ECA — Deep Real-World Engineering & Parity Audit', () => {
   // =========================================================================
   // Section 4 & 5: Schematic Real-World Workflow & Connectivity Integrity
   // =========================================================================
@@ -520,8 +513,9 @@ describe('FloZ ECA — Deep Real-World Engineering & Parity Audit', () => {
       const gbrContent = GerberGenerator.generateLayer(project, 'F.Cu');
       expect(gbrContent).toContain('%FSLAX46Y46*%');
       expect(gbrContent).toContain('%MOMM*%');
-      expect(gbrContent).toContain('%ADD12C,0.500000*%'); // 0.5mm aperture for track
-      expect(gbrContent).toContain('D12*'); // Select aperture
+      const pen = /%AD(D\d+)C,0\.500000\*%/.exec(gbrContent)?.[1]; // 0.5mm aperture for track
+      expect(pen).toBeDefined();
+      expect(gbrContent).toContain(`\n${pen}*\n`); // Select aperture
       expect(gbrContent).toContain('D01*'); // Draw line
 
       // 2. Parse generated Gerber with GerberParser
@@ -531,14 +525,15 @@ describe('FloZ ECA — Deep Real-World Engineering & Parity Audit', () => {
       expect(linePrim).toBeDefined();
       expect(linePrim?.x1).toBeCloseTo(10, 1);
       expect(linePrim?.x2).toBeCloseTo(40, 1);
+      expect(linePrim?.y1).toBeCloseTo(-10, 1);
 
       // 3. Generate Excellon NC Drill File
       const drillContent = ExcellonDrillGenerator.generate(project);
       expect(drillContent).toContain('M48');
-      expect(drillContent).toContain('METRIC,TZ');
-      expect(drillContent).toContain('T01C0.300'); // 0.3mm drill tool
-      expect(drillContent).toContain('T01');
-      expect(drillContent).toContain('X25.000Y15.000'); // Via location (25.000mm, 15.000mm)
+      expect(drillContent).toContain('METRIC');
+      expect(drillContent).toContain('T1C0.300'); // 0.3mm drill tool
+      // Fabrication files count Y upwards, the editor counts it downwards
+      expect(drillContent).toContain('X25.000Y-15.000');
     });
   });
 

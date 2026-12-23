@@ -4,8 +4,8 @@
 @tailwind utilities;
 
 /* ============================================================================
- * FloZ ECA — Centralized Semantic Design Tokens & Theme Specification
- * Precision-engineered FloZ Design System tokens for Dark & Light themes.
+ * FLOZ ECA — Centralized Semantic Design Tokens & Theme Specification
+ * Precision-engineered FLOZ Design System tokens for Dark & Light themes.
  * ============================================================================ */
 
 :root,
@@ -268,7 +268,7 @@ html, body {
   height: 100%;
   background-color: var(--cad-bg);
   color: var(--cad-text);
-  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', Roboto, sans-serif;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter Variable', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;

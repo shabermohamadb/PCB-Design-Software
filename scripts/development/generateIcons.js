@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-// Generate standard FloZ EDA icon SVG
+// Generate standard FLOZ ECA icon SVG
 const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">

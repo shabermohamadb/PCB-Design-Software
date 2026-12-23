@@ -15,7 +15,7 @@ function create512Png() {
     for (let x = 0; x < width; x++) {
       const pxOffset = rowOffset + 1 + x * 4;
 
-      // Draw FloZ EDA dark rounded icon
+      // Draw FLOZ ECA dark rounded icon
       const dx = x - 256;
       const dy = y - 256;
       const dist = Math.sqrt(dx * dx + dy * dy);

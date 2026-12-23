@@ -1,8 +1,10 @@
 /**
- * FloZ EDA - Official KiCad Footprint Library Index
+ * FLOZ ECA - Official KiCad Footprint Library Index
  * High-performance indexed metadata for instant sub-millisecond search across
  * official KiCad footprint libraries without disk I/O bottlenecks.
  */
+
+import footprintBundle from './generated/footprintBundle.json';
 
 export interface KiCadFootprintIndexEntry {
   id: string; // e.g. 'Resistor_SMD:R_0805_2012Metric'
@@ -64,7 +66,7 @@ export const OFFICIAL_KICAD_LIBRARIES: KiCadLibraryMeta[] = [
 /**
  * Pre-indexed catalog of high-demand standard KiCad footprints with accurate IPC dimensions
  */
-export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
+const CURATED_FOOTPRINTS: KiCadFootprintIndexEntry[] = [
   // --- RESISTORS SMD ---
   {
     id: 'Resistor_SMD:R_0805_2012Metric',
@@ -468,8 +470,8 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     path: 'Package_SO.pretty/SOIC-8_3.9x4.9mm_P1.27mm.kicad_mod',
   },
   {
-    id: 'Package_SO:SOIC-14_3.9x8.65mm_P1.27mm',
-    name: 'SOIC-14_3.9x8.65mm_P1.27mm',
+    id: 'Package_SO:SOIC-14_3.9x8.7mm_P1.27mm',
+    name: 'SOIC-14_3.9x8.7mm_P1.27mm',
     library: 'Package_SO',
     description: 'SOIC-14 Narrow Body, 3.9x8.65mm, 1.27mm Pitch (74HC00, LM324)',
     keywords: ['soic', 'soic-14', 'ic', 'logic', '74hc00', 'op-amp', '1.27mm'],
@@ -478,7 +480,7 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     packageType: 'SOIC',
     dimensions: { width: 3.9, height: 8.65 },
     pitch: 1.27,
-    path: 'Package_SO.pretty/SOIC-14_3.9x8.65mm_P1.27mm.kicad_mod',
+    path: 'Package_SO.pretty/SOIC-14_3.9x8.7mm_P1.27mm.kicad_mod',
   },
   {
     id: 'Package_SO:SOIC-16_3.9x9.9mm_P1.27mm',
@@ -494,8 +496,8 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     path: 'Package_SO.pretty/SOIC-16_3.9x9.9mm_P1.27mm.kicad_mod',
   },
   {
-    id: 'Package_SO:SOIC-20_7.5x12.8mm_P1.27mm',
-    name: 'SOIC-20_7.5x12.8mm_P1.27mm',
+    id: 'Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm',
+    name: 'SOIC-20W_7.5x12.8mm_P1.27mm',
     library: 'Package_SO',
     description: 'SOIC-20 Wide Body, 7.5x12.8mm, 1.27mm Pitch (74HC245, ATTiny2313)',
     keywords: ['soic', 'soic-20', 'ic', 'wide', '1.27mm'],
@@ -504,7 +506,7 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     packageType: 'SOIC',
     dimensions: { width: 7.5, height: 12.8 },
     pitch: 1.27,
-    path: 'Package_SO.pretty/SOIC-20_7.5x12.8mm_P1.27mm.kicad_mod',
+    path: 'Package_SO.pretty/SOIC-20W_7.5x12.8mm_P1.27mm.kicad_mod',
   },
   {
     id: 'Package_SO:TSSOP-8_4.4x3mm_P0.65mm',
@@ -611,9 +613,9 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     path: 'Package_QFP.pretty/LQFP-64_10x10mm_P0.5mm.kicad_mod',
   },
   {
-    id: 'Package_DFN_QFN:Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm',
-    name: 'Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm',
-    library: 'Package_DFN_QFN',
+    id: 'Sensor_Humidity:Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm_EP1.1x1.7mm',
+    name: 'Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm_EP1.1x1.7mm',
+    library: 'Sensor_Humidity',
     description: 'Sensirion DFN-8-1EP 2.5x2.5mm with Thermal Pad (SHT31-DIS, SHT35)',
     keywords: ['dfn', 'qfn', 'sht31', 'sensirion', 'sensor', 'i2c', 'humidity', 'temperature'],
     padCount: 9,
@@ -621,13 +623,13 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     packageType: 'DFN-8',
     dimensions: { width: 2.5, height: 2.5 },
     pitch: 0.5,
-    path: 'Package_DFN_QFN.pretty/Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm_EP1.1x1.7mm.kicad_mod',
+    path: 'Sensor_Humidity.pretty/Sensirion_DFN-8-1EP_2.5x2.5mm_P0.5mm_EP1.1x1.7mm.kicad_mod',
   },
 
   // --- CONNECTORS: USB & PIN HEADERS ---
   {
-    id: 'Connector_USB:USB_C_Receptacle_TYPE-C-31-M-12',
-    name: 'USB_C_Receptacle_TYPE-C-31-M-12',
+    id: 'Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12',
+    name: 'USB_C_Receptacle_HRO_TYPE-C-31-M-12',
     library: 'Connector_USB',
     description: 'USB 2.0 Type-C 16-Pin Mid-Mount Receptacle with Through-Hole Shield Pins',
     keywords: ['usb', 'usb-c', 'type-c', 'connector', '16pin', 'receptacle', 'power'],
@@ -638,8 +640,8 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     path: 'Connector_USB.pretty/USB_C_Receptacle_Amphenol_12401548E4-2A.kicad_mod',
   },
   {
-    id: 'Connector_USB:USB_Micro-B_Molex-47346-0001',
-    name: 'USB_Micro-B_Molex-47346-0001',
+    id: 'Connector_USB:USB_Micro-B_Molex_47346-0001',
+    name: 'USB_Micro-B_Molex_47346-0001',
     library: 'Connector_USB',
     description: 'Micro USB Type-B SMD Receptacle with Shield Tabs',
     keywords: ['usb', 'micro-b', 'usb-b', 'connector', '5pin', 'smd'],
@@ -647,7 +649,7 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     isSMD: true,
     packageType: 'USB_Micro_B',
     dimensions: { width: 7.5, height: 5.5 },
-    path: 'Connector_USB.pretty/USB_Micro-B_Molex-47346-0001.kicad_mod',
+    path: 'Connector_USB.pretty/USB_Micro-B_Molex_47346-0001.kicad_mod',
   },
   {
     id: 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
@@ -726,8 +728,8 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
 
   // --- BUTTONS & SWITCHES ---
   {
-    id: 'Button_Switch_SMD:SW_Push_SPST_NO_6x6mm_H5mm',
-    name: 'SW_Push_SPST_NO_6x6mm_H5mm',
+    id: 'Button_Switch_SMD:SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm',
+    name: 'SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm',
     library: 'Button_Switch_SMD',
     description: 'Tactile Push Button Switch 6x6mm SMD SPST-NO',
     keywords: ['switch', 'push', 'button', 'tactile', '6x6mm', 'smd', 'reset'],
@@ -735,7 +737,7 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     isSMD: true,
     packageType: 'SW_Push_6mm',
     dimensions: { width: 6.0, height: 6.0 },
-    path: 'Button_Switch_SMD.pretty/SW_Push_SPST_NO_6x6mm_H5mm.kicad_mod',
+    path: 'Button_Switch_SMD.pretty/SW_Push_1TS009xxxx-xxxx-xxxx_6x6x5mm.kicad_mod',
   },
   {
     id: 'Button_Switch_THT:SW_PUSH_6mm_H5mm',
@@ -751,3 +753,17 @@ export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = [
     path: 'Button_Switch_THT.pretty/SW_PUSH_6mm_H5mm.kicad_mod',
   },
 ];
+
+/**
+ * Every footprint that ships with the application. Hand-written entries come first because they
+ * carry better descriptions; pad count and mounting type always come from the footprint file.
+ */
+export const KICAD_FOOTPRINT_INDEX: KiCadFootprintIndexEntry[] = (() => {
+  const files = new Map((footprintBundle.index as KiCadFootprintIndexEntry[]).map((e) => [e.path, e]));
+  const curated = CURATED_FOOTPRINTS.filter((e) => files.has(e.path)).map((e) => {
+    const file = files.get(e.path)!;
+    files.delete(e.path);
+    return { ...e, id: file.id, name: file.name, library: file.library, padCount: file.padCount, isSMD: file.isSMD };
+  });
+  return [...curated, ...files.values()];
+})();

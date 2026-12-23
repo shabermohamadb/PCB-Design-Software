@@ -1,12 +1,12 @@
 /**
- * FloZ ECA — Missing Assets Management Dialog
- * Displays and auto-resolves missing symbols, footprints, and 3D packages.
+ * FLOZ ECA — Missing Assets Management Dialog
+ * Lists missing symbols, footprints and 3D models, and assigns footprints that are certain to fit.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ApexProject } from '../core/types';
 import { AssetResolver } from '../library/assetResolver';
-import { footprintLibrary } from '../library/footprintLibrary';
+import { assignMissingFootprints } from '../validation/autoFixEngine';
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { Dialog } from './Dialog';
 
 interface Props {
   project: ApexProject;
@@ -30,91 +31,18 @@ export const MissingAssetsModal: React.FC<Props> = ({
   onClose,
   onUpdateProject,
 }) => {
+  const [outcome, setOutcome] = useState<{ applied: string[]; failed: string[] } | null>(null);
+  const scanReport = useMemo(() => AssetResolver.scanProject(project), [project]);
   if (!isOpen) return null;
 
-  const [resolvedStatus, setResolvedStatus] = useState<string | null>(null);
-  const scanReport = AssetResolver.scanProject(project);
-
   const handleResolveAll = () => {
-    let fixCount = 0;
-
-    onUpdateProject((prev) => {
-      let updated = prev;
-      const sheet =
-        updated.schematic.sheets.find((s) => s.id === updated.schematic.activeSheetId) ||
-        updated.schematic.sheets[0];
-
-      // 1. Fix missing or unassigned footprints on schematic symbols
-      const updatedSymbols = sheet.symbols.map((sym) => {
-        if (!sym.footprint || !footprintLibrary.getFootprint(sym.footprint)) {
-          const res = AssetResolver.resolveAssetAutomatically(
-            {
-              id: `miss_fp_${sym.id}`,
-              type: 'footprint',
-              reference: sym.reference,
-              name: sym.value,
-              requiredPackage: sym.footprint,
-              status: 'missing',
-            },
-            updated
-          );
-          if (res.resolved && res.assetId) {
-            fixCount++;
-            return { ...sym, footprint: res.assetId };
-          }
-        }
-        return sym;
-      });
-
-      // 2. Fix missing footprint definitions or 3D models on PCB footprints
-      const updatedFootprints = updated.pcb.footprints.map((fp) => {
-        const correspondingSym = updatedSymbols.find((s) => s.reference === fp.reference);
-        let targetFpId = fp.footprintDefId;
-        if (!footprintLibrary.getFootprint(targetFpId) && correspondingSym?.footprint) {
-          targetFpId = correspondingSym.footprint;
-        }
-
-        const fpDef = footprintLibrary.getFootprint(targetFpId);
-        if (fpDef) {
-          return {
-            ...fp,
-            footprintDefId: fpDef.id,
-            model3D: fp.model3D || fpDef.model3D,
-          };
-        }
-        return fp;
-      });
-
-      return {
-        ...updated,
-        schematic: {
-          ...updated.schematic,
-          sheets: updated.schematic.sheets.map((s) =>
-            s.id === sheet.id ? { ...s, symbols: updatedSymbols } : s
-          ),
-        },
-        pcb: {
-          ...updated.pcb,
-          footprints: updatedFootprints,
-        },
-      };
-    });
-
-    if (fixCount > 0) {
-      setResolvedStatus(`Successfully resolved ${fixCount} asset dependencies.`);
-    } else {
-      setResolvedStatus('No automatically resolvable asset dependencies remaining.');
-    }
-    setTimeout(() => setResolvedStatus(null), 3000);
+    const { project: fixed, applied, failed } = assignMissingFootprints(project);
+    if (applied.length > 0) onUpdateProject(() => fixed, 'Assign missing footprints');
+    setOutcome({ applied, failed });
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="assets-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 bg-theme-modalBackdrop flex items-center justify-center z-50 p-4 select-none"
-    >
+    <Dialog labelledBy="assets-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-full max-w-xl rounded-sm shadow-xl overflow-hidden flex flex-col max-h-[80vh] text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 px-3.5 bg-cad-header border-b border-cad-border flex items-center justify-between">
@@ -124,7 +52,7 @@ export const MissingAssetsModal: React.FC<Props> = ({
               <h2 id="assets-dialog-title" className="text-xs sm:text-sm font-semibold text-cad-textHeading">
                 Missing Asset Manager
               </h2>
-              <p className="text-[10px] text-cad-textMuted">Component symbols, footprints &amp; 3D model resolver</p>
+              <p className="text-[10px] text-cad-textMuted">Symbols, footprints and 3D models</p>
             </div>
           </div>
           <button
@@ -138,10 +66,17 @@ export const MissingAssetsModal: React.FC<Props> = ({
 
         {/* Body */}
         <div className="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
-          {resolvedStatus && (
-            <div className="p-2 bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 rounded-xs flex items-center gap-2">
-              <CheckCircle2 size={14} />
-              <span>{resolvedStatus}</span>
+          {outcome && (
+            <div className="p-2 bg-cad-subpanel border border-cad-border rounded-xs space-y-1" role="status">
+              {outcome.applied.length > 0 && (
+                <p className="text-emerald-700 dark:text-emerald-400">
+                  Assigned: {outcome.applied.join(', ')}. Use Sync PCB to bring them to the board.
+                </p>
+              )}
+              {outcome.failed.map((reason) => (
+                <p key={reason} className="text-amber-700 dark:text-amber-400">{reason}</p>
+              ))}
+              {outcome.applied.length + outcome.failed.length === 0 && <p>Only missing footprints can be filled in automatically.</p>}
             </div>
           )}
 
@@ -157,14 +92,14 @@ export const MissingAssetsModal: React.FC<Props> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-cad-textHeading">
-                  {scanReport.missingCount} Missing Asset Dependencies Detected
+                  {scanReport.missingCount} missing
                 </span>
                 <button
                   onClick={handleResolveAll}
                   className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xs text-xs flex items-center gap-1.5 shadow-xs transition-colors duration-fast focus-visible:outline-none"
                 >
                   <Wrench size={12} />
-                  <span>Resolve Automatically</span>
+                  <span>Assign Footprints</span>
                 </button>
               </div>
 
@@ -180,7 +115,7 @@ export const MissingAssetsModal: React.FC<Props> = ({
                       {asset.type === 'model3d' && <Box size={14} className="text-purple-600 dark:text-purple-400" />}
                       <div>
                         <div className="font-semibold text-cad-textHeading text-xs">{asset.reference}</div>
-                        <div className="text-[11px] text-cad-textMuted font-mono">{asset.name}</div>
+                        <div className="text-[11px] text-cad-textMuted">{asset.errorDetails}</div>
                       </div>
                     </div>
                     <span className="px-1.5 py-0.2 rounded-xs bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-medium">
@@ -203,6 +138,6 @@ export const MissingAssetsModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

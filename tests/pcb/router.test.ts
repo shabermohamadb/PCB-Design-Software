@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { InteractiveRouter } from '../../src/router/router';
 import { LengthTuner } from '../../src/router/lengthTuning';
-import { DiffPairRouter } from '../../src/router/diffPair';
 import { MNASimulationEngine } from '../../src/simulation/mnaSolver';
 import { GerberGenerator } from '../../src/manufacturing/gerberGenerator';
 import { ExcellonDrillGenerator } from '../../src/manufacturing/excellonDrill';

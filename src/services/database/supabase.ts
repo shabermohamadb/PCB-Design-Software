@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Supabase Client & Configuration Singleton
+ * FLOZ ECA — Supabase Client & Configuration Singleton
  * Initializes the Supabase client using environment variables.
  * Provides graceful fallback when running in local/offline development.
  */

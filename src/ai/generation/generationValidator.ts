@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Generation Validator
+ * FLOZ ECA - Generation Validator
  * Rigorous topological, electrical, and geometrical validation of generated circuit designs.
  */
 

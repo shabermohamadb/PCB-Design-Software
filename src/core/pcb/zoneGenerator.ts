@@ -1,13 +1,15 @@
 /**
- * FloZ EDA - Copper Zone & Ground Pour Generator
+ * FLOZ ECA - Copper Zone & Ground Pour Generator
  * Generates continuous copper flood zones for GND nets on F.Cu / B.Cu layers with thermal reliefs.
  */
 
-import { ApexProject, PCBZone, Point2D, PCBLayerId } from '@core/types';
+import { ApexProject, PCBZone, PCBLayerId } from '@core/types';
+import { ZoneEngine } from './zoneEngine';
 
 export class ZoneGenerator {
   /**
-   * Generates Top and Bottom GND copper pour zones covering the active board outline
+   * Adds filled pour zones covering the board outline, replacing earlier pours of that net on the
+   * same layers
    */
   public static createGroundPlanes(
     project: ApexProject,
@@ -17,12 +19,12 @@ export class ZoneGenerator {
     const pcb = project.pcb;
     if (pcb.boardOutline.length < 3) return project;
 
-    const newZones: PCBZone[] = [...pcb.zones.filter((z) => z.netName !== netName)];
+    const newZones: PCBZone[] = [...pcb.zones.filter((z) => z.netName !== netName || !layers.includes(z.layer))];
 
     layers.forEach((layer, idx) => {
       newZones.push({
         id: `zone_gnd_${layer}_${Date.now()}_${idx}`,
-        netId: `net_${netName}`,
+        netId: `net_${netName.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`,
         netName,
         layer,
         priority: 1,
@@ -30,7 +32,7 @@ export class ZoneGenerator {
         minWidth: 0.25,
         thermalReliefWidth: 0.3,
         thermalReliefGap: 0.3,
-        points: JSON.parse(JSON.stringify(pcb.boardOutline)),
+        points: pcb.boardOutline.map((p) => ({ ...p })),
         isFilled: true,
         keepIslands: false,
       });
@@ -38,10 +40,7 @@ export class ZoneGenerator {
 
     return {
       ...project,
-      pcb: {
-        ...project.pcb,
-        zones: newZones,
-      },
+      pcb: ZoneEngine.refillAllZones({ ...project.pcb, zones: newZones }, project.designRules, project.netGraph),
     };
   }
 }

@@ -1,6 +1,6 @@
 /**
- * Apex EDA - Multi-Tab Engineering Calculators Workbench
- * IPC-2152 Track width, Microstrip impedance, RF attenuators, and 555/regulator circuit design.
+ * FLOZ ECA - Multi-Tab Engineering Calculators Workbench
+ * IPC-2221 Track width, Microstrip impedance, RF attenuators, and 555/regulator circuit design.
  */
 
 import React, { useState } from 'react';
@@ -67,7 +67,7 @@ export const Calculators: React.FC = () => {
         {/* Tab Switcher */}
         <div className="flex items-center space-x-1.5 border-b border-cad-border pb-1.5">
           {[
-            { id: 'track', label: 'IPC-2152 Track Width', icon: Zap },
+            { id: 'track', label: 'IPC-2221 Track Width', icon: Zap },
             { id: 'impedance', label: 'Microstrip Impedance', icon: Activity },
             { id: 'attenuator', label: 'RF Attenuator Pads', icon: Radio },
             { id: '555', label: '555 Timer Frequency', icon: Cpu },
@@ -91,7 +91,7 @@ export const Calculators: React.FC = () => {
           })}
         </div>
 
-        {/* Tab 1: IPC-2152 Track Width */}
+        {/* Tab 1: IPC-2221 Track Width */}
         {activeTab === 'track' && (
           <div className="grid grid-cols-2 gap-4 bg-cad-panel border border-cad-border p-4 rounded-xs">
             {/* Inputs */}
@@ -170,7 +170,7 @@ export const Calculators: React.FC = () => {
             <div className="bg-cad-subpanel border border-cad-border p-3.5 rounded-xs flex flex-col justify-between">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-mono mb-2.5">
-                  Calculated Results (IPC-2152)
+                  Calculated Results (IPC-2221)
                 </h3>
 
                 <div className="space-y-2 font-mono">

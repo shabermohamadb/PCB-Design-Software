@@ -1,165 +1,55 @@
 /**
- * Apex EDA - Electrical Rules Checker (ERC) Engine
- * Validates electrical graph integrity, pin-type compatibility matrix, and power connections.
+ * FLOZ ECA - Electrical Rules Checker (ERC)
+ *
+ * Checks the solved netlist of the whole project, across all sheets.
+ *
+ * Codes: ERC001 duplicate reference, ERC002 unconnected pin, ERC003 pin type error, ERC004 pin
+ * type warning, ERC005 missing power source, ERC006 no footprint, ERC007 supplies joined,
+ * ERC008 dangling wire, ERC009 empty value, ERC010 no-connect flag on a wired pin,
+ * ERC011 reference not numbered, ERC012 undriven input.
  */
 
 import {
   ApexProject,
+  DiagnosticSeverity,
   DiagnosticViolation,
   ERCConfiguration,
   PinElectricalType,
+  Point2D,
 } from '@core/types';
-import { NetConnectivitySolver } from '@core/schematic/connectivity';
+import { isBoardPart } from '@core/pcb/boardSync';
+import { NetConnectivitySolver, ResolvedPin, isPowerNetName } from '@core/schematic/connectivity';
 
-// Pin Electrical Type Compatibility Matrix
-// Matrix: [Driving/Source Pin] x [Connected Pin]
-type PinMatrixResult = 'OK' | 'WARNING' | 'ERROR';
+type PinCheck = 'OK' | 'WARNING' | 'ERROR';
 
-const PIN_MATRIX: Record<PinElectricalType, Record<PinElectricalType, PinMatrixResult>> = {
-  input: {
-    input: 'OK',
-    output: 'OK',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'WARNING',
-    power_out: 'OK',
-    open_collector: 'OK',
-    open_emitter: 'OK',
-    not_connected: 'WARNING',
-  },
-  output: {
-    input: 'OK',
-    output: 'ERROR', // Output to Output contention!
-    bidirectional: 'WARNING',
-    tri_state: 'WARNING',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'WARNING',
-    power_out: 'ERROR', // Output connected to Power Output!
-    open_collector: 'WARNING',
-    open_emitter: 'WARNING',
-    not_connected: 'WARNING',
-  },
-  bidirectional: {
-    input: 'OK',
-    output: 'WARNING',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'WARNING',
-    power_out: 'WARNING',
-    open_collector: 'OK',
-    open_emitter: 'OK',
-    not_connected: 'WARNING',
-  },
-  tri_state: {
-    input: 'OK',
-    output: 'WARNING',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'WARNING',
-    power_out: 'ERROR',
-    open_collector: 'OK',
-    open_emitter: 'OK',
-    not_connected: 'WARNING',
-  },
-  passive: {
-    input: 'OK',
-    output: 'OK',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'OK',
-    power_out: 'OK',
-    open_collector: 'OK',
-    open_emitter: 'OK',
-    not_connected: 'OK',
-  },
-  power_in: {
-    input: 'WARNING',
-    output: 'WARNING',
-    bidirectional: 'WARNING',
-    tri_state: 'ERROR',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'OK',
-    power_out: 'OK',
-    open_collector: 'ERROR',
-    open_emitter: 'ERROR',
-    not_connected: 'ERROR',
-  },
-  power_out: {
-    input: 'OK',
-    output: 'ERROR',
-    bidirectional: 'WARNING',
-    tri_state: 'ERROR',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'OK',
-    power_out: 'WARNING', // Dual power supplies without diodes
-    open_collector: 'OK',
-    open_emitter: 'OK',
-    not_connected: 'WARNING',
-  },
-  open_collector: {
-    input: 'OK',
-    output: 'WARNING',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'ERROR',
-    power_out: 'OK',
-    open_collector: 'OK', // Wired-AND is allowed
-    open_emitter: 'WARNING',
-    not_connected: 'WARNING',
-  },
-  open_emitter: {
-    input: 'OK',
-    output: 'WARNING',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'ERROR',
-    power_out: 'OK',
-    open_collector: 'WARNING',
-    open_emitter: 'OK',
-    not_connected: 'WARNING',
-  },
-  unspecified: {
-    input: 'OK',
-    output: 'OK',
-    bidirectional: 'OK',
-    tri_state: 'OK',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'OK',
-    power_out: 'OK',
-    open_collector: 'OK',
-    open_emitter: 'OK',
-    not_connected: 'OK',
-  },
-  not_connected: {
-    input: 'WARNING',
-    output: 'WARNING',
-    bidirectional: 'WARNING',
-    tri_state: 'WARNING',
-    passive: 'OK',
-    unspecified: 'OK',
-    power_in: 'ERROR',
-    power_out: 'WARNING',
-    open_collector: 'WARNING',
-    open_emitter: 'WARNING',
-    not_connected: 'OK',
-  },
+const TYPES: PinElectricalType[] = [
+  'input', 'output', 'bidirectional', 'tri_state', 'passive', 'unspecified',
+  'power_in', 'power_out', 'open_collector', 'open_emitter', 'not_connected',
+];
+
+/**
+ * Pin compatibility, following the default conflict map of KiCad. Rows and columns are in TYPES
+ * order and the table is symmetric. '.' is fine, 'w' a warning, 'E' an error.
+ */
+const MATRIX: Record<PinElectricalType, string> = {
+  //               I O B T P U pI pO OC OE NC
+  input:          '..........w',
+  output:         '.E.w...EEEw',
+  bidirectional:  '.......w.ww',
+  tri_state:      '.w....wEwww',
+  passive:        '...........',
+  unspecified:    '...........',
+  power_in:       '...w......E',
+  power_out:      '.EwE...EEEw',
+  open_collector: '.E.w...E..w',
+  open_emitter:   '.Eww...E..w',
+  not_connected:  'wwww..Ewww.',
 };
+
+function checkPair(a: PinElectricalType, b: PinElectricalType): PinCheck {
+  const c = MATRIX[a]?.[TYPES.indexOf(b)];
+  return c === 'E' ? 'ERROR' : c === 'w' ? 'WARNING' : 'OK';
+}
 
 export const DEFAULT_ERC_CONFIG: ERCConfiguration = {
   checkUnconnectedPins: true,
@@ -170,168 +60,143 @@ export const DEFAULT_ERC_CONFIG: ERCConfiguration = {
   checkEmptyValues: true,
 };
 
+const isGround = (net: string) => /^(?:[ADP]?GND|GND|VSS|EARTH|0V)/i.test(net);
+
 export class ERCEngine {
   public static run(project: ApexProject, config?: ERCConfiguration): DiagnosticViolation[] {
-    const activeConfig = config || project.ercConfig || DEFAULT_ERC_CONFIG;
+    const cfg = { ...DEFAULT_ERC_CONFIG, ...(config || project.ercConfig || {}) };
     const violations: DiagnosticViolation[] = [];
+    const add = (
+      code: string,
+      severity: DiagnosticSeverity,
+      id: string,
+      title: string,
+      description: string,
+      sheetId: string,
+      at: Point2D,
+      objectIds: string[]
+    ) => violations.push({ id: `erc_${id}`, code, severity, source: 'ERC', title, description, sheetId, x: at.x, y: at.y, objectIds });
 
-    project.schematic.sheets.forEach((sheet) => {
-      // 1. Solve electrical connectivity for this sheet
-      const analysis = NetConnectivitySolver.solveSheet(sheet);
+    const solved = NetConnectivitySolver.solveProject(project.schematic);
+    const parts = project.schematic.sheets.flatMap((sheet) => sheet.symbols.map((sym) => ({ sheet, sym }))).filter(({ sym }) => isBoardPart(sym));
 
-      // 2. Duplicate Reference Designator Check
-      if (activeConfig.checkDuplicateReferences) {
-        const unitMap: Map<string, string[]> = new Map();
-        sheet.symbols.forEach((sym) => {
-          if (!sym.reference.startsWith('#')) {
-            const key = `${sym.reference}#u${sym.unit || 1}`;
-            if (!unitMap.has(key)) unitMap.set(key, []);
-            unitMap.get(key)!.push(sym.id);
-          }
-        });
-
-        unitMap.forEach((ids, key) => {
-          if (ids.length > 1) {
-            const sym = sheet.symbols.find((s) => s.id === ids[0])!;
-            const unitSuffix = sym.unitSuffix ? ` (Unit ${sym.unitSuffix})` : (sym.unit && sym.unit > 1 ? ` (Unit ${sym.unit})` : '');
-            violations.push({
-              id: `erc_dup_${key}`,
-              code: 'ERC001',
-              severity: 'error',
-              source: 'ERC',
-              title: `Duplicate Reference '${sym.reference}'${unitSuffix}`,
-              description: `Multiple component instances share reference '${sym.reference}'${unitSuffix}. Run auto-annotation to renumber.`,
-              sheetId: sheet.id,
-              x: sym.x,
-              y: sym.y,
-              objectIds: ids,
-            });
-          }
-        });
-      }
-
-      // 3. Unconnected Pins Check
-      if (activeConfig.checkUnconnectedPins) {
-        analysis.unconnectedPins.forEach((upin) => {
-          violations.push({
-            id: `erc_unconn_${upin.symbolId}_${upin.pinNumber}`,
-            code: 'ERC002',
-            severity: 'warning',
-            source: 'ERC',
-            title: `Unconnected Pin ${upin.symbolRef}.${upin.pinNumber} (${upin.pinName})`,
-            description: `Pin ${upin.pinNumber} on ${upin.symbolRef} has no wire, label, or net connection.`,
-            sheetId: sheet.id,
-            x: upin.point.x,
-            y: upin.point.y,
-            objectIds: [upin.symbolId],
-          });
-        });
-      }
-
-      // 4. Pin-to-Pin Compatibility Matrix & Power Driver Check
-      if (activeConfig.checkPinTypeConflicts || activeConfig.checkMissingPowerDrivers) {
-        // Collect all pins in each net
-        const symbolLookup = new Map(sheet.symbols.map((s) => [s.id, s]));
-
-        Object.values(analysis.netGraph.nets).forEach((net) => {
-          const resolvedPins: Array<{
-            symRef: string;
-            pinNum: string;
-            pinName: string;
-            type: PinElectricalType;
-            x: number;
-            y: number;
-            symbolId: string;
-          }> = [];
-
-          net.pins.forEach((pRef) => {
-            const sym = symbolLookup.get(pRef.symbolId);
-            if (sym) {
-              const pin = sym.pins.find((p) => p.number === pRef.pinNumber);
-              if (pin) {
-                resolvedPins.push({
-                  symRef: sym.reference,
-                  pinNum: pin.number,
-                  pinName: pin.name,
-                  type: pin.electricalType,
-                  x: sym.x + pin.x,
-                  y: sym.y + pin.y,
-                  symbolId: sym.id,
-                });
-              }
-            }
-          });
-
-          // Check pairs
-          if (activeConfig.checkPinTypeConflicts) {
-            for (let i = 0; i < resolvedPins.length; i++) {
-              for (let j = i + 1; j < resolvedPins.length; j++) {
-                const p1 = resolvedPins[i];
-                const p2 = resolvedPins[j];
-                const matrixResult = PIN_MATRIX[p1.type]?.[p2.type] || 'OK';
-
-                if (matrixResult === 'ERROR' || matrixResult === 'WARNING') {
-                  violations.push({
-                    id: `erc_conflict_${p1.symRef}_${p2.symRef}_${i}_${j}`,
-                    code: matrixResult === 'ERROR' ? 'ERC003' : 'ERC004',
-                    severity: matrixResult === 'ERROR' ? 'error' : 'warning',
-                    source: 'ERC',
-                    title: `Pin Conflict on Net '${net.name}'`,
-                    description: `Pin ${p1.symRef}.${p1.pinNum} (${p1.type}) connected to ${p2.symRef}.${p2.pinNum} (${p2.type}).`,
-                    sheetId: sheet.id,
-                    x: p1.x,
-                    y: p1.y,
-                    objectIds: [p1.symbolId, p2.symbolId],
-                  });
-                }
-              }
-            }
-          }
-
-          // Check Power Input without Power Output driver
-          if (activeConfig.checkMissingPowerDrivers) {
-            const hasPowerIn = resolvedPins.some((p) => p.type === 'power_in');
-            const hasPowerOut = resolvedPins.some((p) => p.type === 'power_out');
-            const isPowerRail = ['GND', 'VCC', 'VDD', 'VSS', '+3.3V', '+5V', '+12V', 'VBUS', 'VBAT'].includes(net.name);
-
-            if (hasPowerIn && !hasPowerOut && !isPowerRail) {
-              const firstPin = resolvedPins.find((p) => p.type === 'power_in')!;
-              violations.push({
-                id: `erc_no_pwr_driver_${net.name}`,
-                code: 'ERC005',
-                severity: 'warning',
-                source: 'ERC',
-                title: `Missing Power Driver on Net '${net.name}'`,
-                description: `Net '${net.name}' has Power Input pins but no Power Output source or PWR_FLAG.`,
-                sheetId: sheet.id,
-                x: firstPin.x,
-                y: firstPin.y,
-                objectIds: [firstPin.symbolId],
-              });
-            }
-          }
-        });
-      }
-
-      // 5. Missing Footprints on physical components
-      sheet.symbols.forEach((sym) => {
-        if (!sym.reference.startsWith('#') && (!sym.footprint || sym.footprint.trim() === '')) {
-          violations.push({
-            id: `erc_missing_fp_${sym.id}`,
-            code: 'ERC006',
-            severity: 'warning',
-            source: 'ERC',
-            title: `Unassigned Footprint for '${sym.reference}'`,
-            description: `Component ${sym.reference} (${sym.value}) has no PCB footprint assigned.`,
-            sheetId: sheet.id,
-            x: sym.x,
-            y: sym.y,
-            objectIds: [sym.id],
-          });
+    // 1. References
+    if (cfg.checkDuplicateReferences) {
+      const byKey = new Map<string, typeof parts>();
+      parts.forEach((p) => {
+        if (!/\d$/.test(p.sym.reference)) {
+          add('ERC011', 'error', `unnumbered_${p.sym.id}`, `Reference '${p.sym.reference}' Is Not Numbered`,
+            'Run annotation so every component has its own reference.', p.sheet.id, p.sym, [p.sym.id]);
+          return;
         }
+        const key = `${p.sym.reference}#u${p.sym.unit || 1}`;
+        byKey.set(key, [...(byKey.get(key) || []), p]);
       });
+      byKey.forEach((group, key) => {
+        if (group.length < 2) return;
+        const { sym, sheet } = group[1];
+        const unit = sym.unitSuffix ? ` (Unit ${sym.unitSuffix})` : sym.unit > 1 ? ` (Unit ${sym.unit})` : '';
+        add('ERC001', 'error', `dup_${key}`, `Duplicate Reference '${sym.reference}'${unit}`,
+          `${group.length} components share reference '${sym.reference}'${unit}. Run auto-annotation to renumber.`,
+          sheet.id, sym, group.map((g) => g.sym.id));
+      });
+    }
+
+    solved.sheets.forEach((analysis, sheetId) => {
+      // 2. Pins with nothing on them
+      if (cfg.checkUnconnectedPins) {
+        analysis.unconnectedPins.forEach((p) =>
+          add('ERC002', 'warning', `unconn_${p.symbolId}_${p.pinNumber}`, `Unconnected Pin ${p.symbolRef}.${p.pinNumber} (${p.pinName})`,
+            `Pin ${p.pinNumber} on ${p.symbolRef} has no wire, label or net connection. Add a no-connect flag if that is intended.`,
+            sheetId, p.point, [p.symbolId])
+        );
+        analysis.connectedNoConnects.forEach((p) =>
+          add('ERC010', 'warning', `nc_${p.symbolId}_${p.pinNumber}`, `No-Connect Flag on Wired Pin ${p.symbolRef}.${p.pinNumber}`,
+            'This pin is marked as not connected but is wired to a net.', sheetId, p.point, [p.symbolId])
+        );
+      }
+      // 3. Loose wire ends
+      if (cfg.checkDanglingWires) {
+        analysis.danglingWires.forEach((d) =>
+          add('ERC008', 'warning', `dangling_${d.wireId}_${d.point.x}_${d.point.y}`, 'Dangling Wire End',
+            'This end of the wire does not reach a pin, label, junction or another wire.', sheetId, d.point, [d.wireId])
+        );
+      }
+    });
+
+    // 4. Pin types on each net
+    const byNet = new Map<string, ResolvedPin[]>();
+    solved.pins.forEach((p) => byNet.set(p.netName, [...(byNet.get(p.netName) || []), p]));
+    const reportPins = cfg.checkPinTypeConflicts;
+    byNet.forEach((netPins, net) => {
+      if (reportPins) this.checkNetPins(net, netPins, add);
+      if (cfg.checkMissingPowerDrivers) {
+        const sink = netPins.find((p) => p.electricalType === 'power_in' && !p.symbolRef.startsWith('#'));
+        const driven = netPins.some((p) => p.electricalType === 'power_out');
+        // Ground is the reference every supply is measured against, so it needs no source
+        if (sink && !driven && !isGround(net)) {
+          const feeders = netPins.length > 1 || isPowerNetName(net);
+          if (feeders) {
+            add('ERC005', 'warning', `no_pwr_driver_${net}`, `Missing Power Driver on Net '${net}'`,
+              `Net '${net}' feeds power input pins but nothing on it is a power output. Add the source, or a PWR_FLAG if power comes from a connector.`,
+              sink.sheetId, sink.point, [sink.symbolId]);
+          }
+        }
+        const inputs = netPins.filter((p) => p.electricalType === 'input');
+        if (inputs.length > 0 && netPins.length > 1 && netPins.every((p) => p.electricalType === 'input')) {
+          add('ERC012', 'warning', `undriven_${net}`, `Undriven Input on Net '${net}'`,
+            `Only inputs are connected to net '${net}', so its level is undefined.`, inputs[0].sheetId, inputs[0].point, inputs.map((p) => p.symbolId));
+        }
+      }
+    });
+
+    // 5. Two supplies on one net
+    solved.powerConflicts.forEach((c) =>
+      add('ERC007', 'error', `supply_${c.netName}`, `Supplies Joined on Net '${c.netName}'`,
+        `${c.names.map((n) => `'${n}'`).join(' and ')} are wired together.`, c.sheetId, c.point, [c.objectId])
+    );
+
+    // 6. Missing data on parts
+    const seen = new Set<string>();
+    parts.forEach(({ sheet, sym }) => {
+      if (seen.has(sym.reference) && (sym.unit || 1) > 1) return;
+      seen.add(sym.reference);
+      if (!sym.footprint?.trim()) {
+        add('ERC006', 'warning', `missing_fp_${sym.id}`, `Unassigned Footprint for '${sym.reference}'`,
+          `Component ${sym.reference} (${sym.value}) has no PCB footprint assigned.`, sheet.id, sym, [sym.id]);
+      }
+      if (cfg.checkEmptyValues && !sym.value?.trim()) {
+        add('ERC009', 'warning', `no_value_${sym.id}`, `Empty Value on '${sym.reference}'`,
+          `Component ${sym.reference} has no value, so it cannot be ordered or simulated.`, sheet.id, sym, [sym.id]);
+      }
     });
 
     return violations;
   }
+
+  /** Reports each conflicting pin once, against the first pin it conflicts with */
+  private static checkNetPins(net: string, pins: ResolvedPin[], add: (...args: AddArgs) => unknown): void {
+    const firstOf = new Map<PinElectricalType, ResolvedPin>();
+    pins.forEach((p, i) => {
+      let worst: { with: ResolvedPin; result: PinCheck } | null = null;
+      firstOf.forEach((q, type) => {
+        // The same physical pin drawn on two units is not a conflict with itself
+        if (q.symbolRef === p.symbolRef && q.pinNumber === p.pinNumber) return;
+        const result = checkPair(p.electricalType, type);
+        if (result === 'OK' || (worst && worst.result === 'ERROR')) return;
+        if (!worst || result === 'ERROR') worst = { with: q, result };
+      });
+      if (worst) {
+        const { with: q, result } = worst as { with: ResolvedPin; result: PinCheck };
+        const error = result === 'ERROR';
+        add(error ? 'ERC003' : 'ERC004', error ? 'error' : 'warning', `conflict_${q.symbolRef}_${p.symbolRef}_${net}_${i}`,
+          `Pin Conflict on Net '${net}'`,
+          `Pin ${q.symbolRef}.${q.pinNumber} (${q.electricalType}) connected to ${p.symbolRef}.${p.pinNumber} (${p.electricalType}).`,
+          p.sheetId, p.point, [q.symbolId, p.symbolId]);
+      }
+      if (!firstOf.has(p.electricalType)) firstOf.set(p.electricalType, p);
+    });
+  }
 }
+
+type AddArgs = [string, DiagnosticSeverity, string, string, string, string, Point2D, string[]];

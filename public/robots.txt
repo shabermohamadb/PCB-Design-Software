@@ -1,4 +1,4 @@
-# FloZ ECA — Robots Configuration
+# FLOZ ECA — Robots Configuration
 User-agent: *
 Allow: /
 Allow: /dashboard

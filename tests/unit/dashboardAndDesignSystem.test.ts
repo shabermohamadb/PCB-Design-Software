@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Dashboard, Design System & Motion Graphics Test Suite
+ * FLOZ ECA — Dashboard, Design System & Motion Graphics Test Suite
  * Validates full-screen Dashboard page, verified hardware templates,
  * kinetic motion graphic resilience, and refined auth flows.
  */
@@ -7,11 +7,11 @@
 import { describe, it, expect } from 'vitest';
 import { createDemoProject } from '../../src/examples/demoProject';
 
-describe('FloZ ECA — Full-Screen Dashboard & Modernized UI Suite', () => {
+describe('FLOZ ECA — Full-Screen Dashboard & Modernized UI Suite', () => {
   describe('1. Hardware Template Catalog & Verification', () => {
     it('creates a verified reference project with valid metadata and schematic sheets', () => {
       const prj = createDemoProject();
-      expect(prj.metadata.name).toBe('FloZ MCU Reference Board');
+      expect(prj.metadata.name).toBe('FLOZ MCU Reference Board');
       expect(prj.schematic.sheets.length).toBeGreaterThan(0);
       expect(prj.pcb.footprints.length).toBeGreaterThan(0);
       expect(prj.netGraph.nets).toBeDefined();
@@ -22,7 +22,7 @@ describe('FloZ ECA — Full-Screen Dashboard & Modernized UI Suite', () => {
       const prj2 = createDemoProject();
 
       prj1.metadata.name = 'Custom Modified Name';
-      expect(prj2.metadata.name).toBe('FloZ MCU Reference Board');
+      expect(prj2.metadata.name).toBe('FLOZ MCU Reference Board');
       expect(prj1.metadata.name).not.toBe(prj2.metadata.name);
     });
 
@@ -95,7 +95,7 @@ describe('FloZ ECA — Full-Screen Dashboard & Modernized UI Suite', () => {
     });
 
     it('rates complex passwords with mixed case, digits, and length >= 8 as strong', () => {
-      const res = computeStrength('FloZ#Engineering2026');
+      const res = computeStrength('FLOZ#Engineering2026');
       expect(res.score).toBe(4);
       expect(res.label).toBe('Strong');
     });
@@ -123,6 +123,7 @@ describe('FloZ ECA — Full-Screen Dashboard & Modernized UI Suite', () => {
       // Segment 2 is 45° diagonal (from 30,10 to 50,30)
       const diagDx = x2 - midX; // 20
       const diagDy = y2 - y1; // 20
+      expect(diagDx).toBe(bevelLen);
       expect(diagDx).toBe(diagDy); // Perfect 45-degree angle!
     });
   });

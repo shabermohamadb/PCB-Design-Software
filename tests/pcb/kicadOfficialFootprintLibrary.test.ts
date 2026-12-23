@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Official KiCad Footprint Library Integration Test Suite
+ * FLOZ ECA - Official KiCad Footprint Library Integration Test Suite
  * Comprehensive verification of official KiCad footprint parsing, indexing,
  * lazy-loading, pin-to-pad integrity, ECO synchronization, routing attachment,
  * and 3D board viewer compatibility.
@@ -10,12 +10,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   ApexProject,
-  SchematicSymbolInstance,
-  FootprintDefinition,
   PCBTrackSegment,
 } from '../../src/core/types';
 import { KiCadFootprintParser } from '../../src/library/kicadParser';
-import { kicadLibraryManager, KiCadLibraryManager } from '../../src/library/kicad/kicadLibraryManager';
+import { kicadLibraryManager } from '../../src/library/kicad/kicadLibraryManager';
 import {
   KICAD_FOOTPRINT_INDEX,
   OFFICIAL_KICAD_LIBRARIES,
@@ -65,7 +63,7 @@ describe('Official KiCad Footprint Library Integration Suite', () => {
       const passives = kicadLibraryManager.searchFootprints('', 'Passives');
       expect(passives.length).toBeGreaterThan(0);
       passives.forEach((p) => {
-        expect(['Resistor_SMD', 'Resistor_THT', 'Capacitor_SMD', 'Capacitor_THT', 'Inductor_SMD']).toContain(p.library);
+        expect(['Resistor_SMD', 'Resistor_THT', 'Capacitor_SMD', 'Capacitor_THT', 'Capacitor_Tantalum_SMD', 'Inductor_SMD']).toContain(p.library);
       });
 
       const icSearch = kicadLibraryManager.searchFootprints('SOIC');
@@ -81,7 +79,7 @@ describe('Official KiCad Footprint Library Integration Suite', () => {
       expect(fp?.pads[0].number).toBe('1');
       expect(fp?.pads[1].number).toBe('2');
       expect(fp?.courtyard).toBeDefined();
-      expect(fp?.courtyard.maxX).toBeGreaterThan(fp?.courtyard.minX!);
+      expect(fp?.courtyard.maxX).toBeGreaterThan(fp!.courtyard.minX);
 
       // Cached lookup
       const cached = kicadLibraryManager.getFootprint('Resistor_SMD:R_0805_2012Metric');

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - Schematic Geometry & Math Helpers
+ * FLOZ ECA - Schematic Geometry & Math Helpers
  * Exact world-space pin calculations, bounding boxes, magnetic snapping, and auto-referencing.
  */
 
@@ -24,7 +24,7 @@ export class SchematicHelper {
     pin: SchematicPin
   ): Point2D {
     let px = pin.x;
-    let py = pin.y;
+    const py = pin.y;
 
     if (sym.mirrorX) {
       px = -px;
@@ -364,9 +364,9 @@ export class SchematicHelper {
    */
   public static getNextReference(
     prefix: string,
-    existingSymbols: SchematicSymbolInstance[]
+    existingSymbols: Pick<SchematicSymbolInstance, 'reference'>[]
   ): string {
-    const cleanPrefix = (prefix || 'U').replace(/[^a-zA-Z]/g, '') || 'U';
+    const cleanPrefix = /^#?[a-zA-Z]+/.exec(prefix || '')?.[0] || 'U';
     const usedNumbers = new Set<number>();
 
     const regex = new RegExp(`^${cleanPrefix}(\\d+)$`);

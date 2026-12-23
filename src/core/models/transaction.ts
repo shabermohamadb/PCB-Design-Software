@@ -1,5 +1,5 @@
 /**
- * Apex EDA - Transaction & Undo/Redo Engine
+ * FLOZ ECA - Transaction & Undo/Redo Engine
  * Handles atomic state transitions with invertible action history.
  */
 
@@ -57,6 +57,16 @@ export class TransactionManager<T> {
 
   public canRedo(): boolean {
     return this.redoStack.length > 0;
+  }
+
+  /** Name of the change that undo would revert */
+  public undoName(): string | undefined {
+    return this.undoStack[this.undoStack.length - 1]?.name;
+  }
+
+  /** Name of the change that redo would repeat */
+  public redoName(): string | undefined {
+    return this.redoStack[this.redoStack.length - 1]?.name;
   }
 
   public clear(): void {

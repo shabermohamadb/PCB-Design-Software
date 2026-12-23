@@ -1,11 +1,11 @@
 /**
- * FloZ ECA — Terms & Conditions Dialog
+ * FLOZ ECA — Terms & Conditions Dialog
  * Software licensing, engineering warranty disclaimer, and intellectual property terms.
  */
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { X, AlertTriangle, Scale } from 'lucide-react';
-import { siteConfig } from '../config/siteConfig';
+import { Dialog } from './Dialog';
 
 interface Props {
   isOpen: boolean;
@@ -13,25 +13,10 @@ interface Props {
 }
 
 export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="terms-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop p-4 select-none"
-    >
+    <Dialog labelledBy="terms-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[680px] max-w-full max-h-[85vh] rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between shrink-0">
@@ -63,11 +48,11 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
 
           <p className="text-cad-text">
-            Welcome to FloZ ECA.
+            Welcome to FLOZ ECA.
           </p>
 
           <p className="text-cad-text">
-            These Terms &amp; Conditions (&quot;Terms&quot;) govern your use of FloZ ECA and related services provided by FloZ (&quot;FloZ&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;).
+            These Terms &amp; Conditions (&quot;Terms&quot;) govern your use of FLOZ ECA and related services provided by FLOZ (&quot;FLOZ&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;).
           </p>
 
           <p className="text-cad-text">
@@ -76,9 +61,9 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
           {/* Section 1 */}
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
-            <h4 className="font-semibold text-cad-textHeading text-xs">1. About FloZ ECA</h4>
+            <h4 className="font-semibold text-cad-textHeading text-xs">1. About FLOZ ECA</h4>
             <p className="text-cad-textMuted">
-              FloZ ECA is an electronic design automation platform that provides tools for schematic and PCB design, together with AI-assisted functionality through FloZ AI.
+              FLOZ ECA is an electronic design automation platform that provides tools for schematic and PCB design, together with AI-assisted functionality through FLOZ AI.
             </p>
             <p className="text-cad-textMuted">
               The service may allow users to create, edit, generate, import, export, save, and manage electronic design projects. Features may change over time as the product develops.
@@ -104,7 +89,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           {/* Section 3 */}
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">3. Acceptable Use</h4>
-            <p className="text-cad-textMuted">You agree not to use FloZ ECA to:</p>
+            <p className="text-cad-textMuted">You agree not to use FLOZ ECA to:</p>
             <ul className="list-disc list-inside text-cad-textMuted space-y-0.5 pl-1">
               <li>Break applicable laws or regulations.</li>
               <li>Attempt to gain unauthorized access to the service.</li>
@@ -124,10 +109,10 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">4. Your Projects and Content</h4>
             <p className="text-cad-textMuted">
-              You retain ownership of the designs, project files, prompts, and other content that you create or provide to FloZ, subject to any third-party rights that may apply.
+              You retain ownership of the designs, project files, prompts, and other content that you create or provide to FLOZ, subject to any third-party rights that may apply.
             </p>
             <p className="text-cad-textMuted">
-              You are responsible for ensuring that you have the necessary rights to upload or use any content you provide. You grant FloZ the permissions reasonably necessary to store, process, transmit, and display your content solely to provide and operate the services you request.
+              You are responsible for ensuring that you have the necessary rights to upload or use any content you provide. You grant FLOZ the permissions reasonably necessary to store, process, transmit, and display your content solely to provide and operate the services you request.
             </p>
           </section>
 
@@ -135,7 +120,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-2 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">5. AI-Generated Content</h4>
             <p className="text-cad-textMuted">
-              FloZ ECA includes AI-assisted functionality. AI-generated output may contain incorrect components, incorrect values, missing connections, incorrect pin assignments, incomplete designs, design assumptions, or other technical errors.
+              FLOZ ECA includes AI-assisted functionality. AI-generated output may contain incorrect components, incorrect values, missing connections, incorrect pin assignments, incomplete designs, design assumptions, or other technical errors.
             </p>
             <p className="text-cad-textMuted">
               AI output is therefore provided as an <strong>assistance tool</strong>, not as a guarantee of engineering correctness. You are responsible for reviewing and validating any AI-generated design before using it.
@@ -155,7 +140,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">6. No Guarantee of Design Accuracy</h4>
             <p className="text-cad-textMuted">
-              FloZ does not guarantee that every schematic, PCB layout, component selection, routing decision, calculation, or AI-generated output will be correct, complete, safe, manufacturable, or suitable for a particular purpose. You are responsible for determining whether a design is appropriate for your intended application.
+              FLOZ does not guarantee that every schematic, PCB layout, component selection, routing decision, calculation, or AI-generated output will be correct, complete, safe, manufacturable, or suitable for a particular purpose. You are responsible for determining whether a design is appropriate for your intended application.
             </p>
             <p className="text-cad-textMuted text-[11px]">
               For safety-critical, medical, aerospace, automotive, industrial, high-voltage, or other high-risk applications, appropriate professional engineering review and independent validation are strongly recommended.
@@ -166,7 +151,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">7. Third-Party Components and Services</h4>
             <p className="text-cad-textMuted">
-              FloZ may integrate with third-party services, component libraries, AI providers, hosting providers, or other external systems. Those services may have their own terms, licenses, and privacy policies. FloZ is not responsible for third-party services that we do not control.
+              FLOZ may integrate with third-party services, component libraries, AI providers, hosting providers, or other external systems. Those services may have their own terms, licenses, and privacy policies. FLOZ is not responsible for third-party services that we do not control.
             </p>
           </section>
 
@@ -174,7 +159,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">8. Intellectual Property</h4>
             <p className="text-cad-textMuted">
-              The FloZ ECA software, interface, branding, logos, documentation, and other FloZ-owned materials are protected by applicable intellectual property laws. Unless explicitly permitted, you may not copy, modify, redistribute, reverse engineer, resell, or commercially exploit FloZ-owned materials in violation of applicable law or these Terms.
+              The FLOZ ECA software, interface, branding, logos, documentation, and other FLOZ-owned materials are protected by applicable intellectual property laws. Unless explicitly permitted, you may not copy, modify, redistribute, reverse engineer, resell, or commercially exploit FLOZ-owned materials in violation of applicable law or these Terms.
             </p>
             <p className="text-cad-textMuted text-[11px]">
               Third-party libraries, components, symbols, footprints, and other resources remain subject to their respective licenses.
@@ -185,7 +170,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">9. Availability</h4>
             <p className="text-cad-textMuted">
-              We work hard to keep FloZ ECA available and reliable. However, we do not guarantee that the service will always be available, uninterrupted, error-free, secure, or free from bugs. Maintenance, updates, infrastructure failures, network problems, and other circumstances may temporarily affect availability.
+              We work hard to keep FLOZ ECA available and reliable. However, we do not guarantee that the service will always be available, uninterrupted, error-free, secure, or free from bugs. Maintenance, updates, infrastructure failures, network problems, and other circumstances may temporarily affect availability.
             </p>
           </section>
 
@@ -193,7 +178,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">10. Changes to the Service</h4>
             <p className="text-cad-textMuted">
-              FloZ may add, modify, suspend, or remove features from the service. We may also introduce new plans, limits, or pricing structures in the future. Where required, users will receive appropriate notice of significant changes.
+              FLOZ may add, modify, suspend, or remove features from the service. We may also introduce new plans, limits, or pricing structures in the future. Where required, users will receive appropriate notice of significant changes.
             </p>
           </section>
 
@@ -201,7 +186,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">11. Suspension or Termination</h4>
             <p className="text-cad-textMuted">
-              We may suspend or terminate access where reasonably necessary, including if these Terms are violated, the service is being abused, there is a security risk, required by law, or continued access could harm FloZ or other users. You may also stop using the service at any time.
+              We may suspend or terminate access where reasonably necessary, including if these Terms are violated, the service is being abused, there is a security risk, required by law, or continued access could harm FLOZ or other users. You may also stop using the service at any time.
             </p>
           </section>
 
@@ -209,7 +194,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">12. Disclaimer</h4>
             <p className="text-cad-textMuted">
-              FloZ ECA is provided on an &quot;as available&quot; and &quot;as is&quot; basis to the extent permitted by applicable law. FloZ does not guarantee that the service or its outputs will meet every user&apos;s requirements or that AI-generated designs will be technically correct. You remain responsible for reviewing, testing, validating, and approving your designs.
+              FLOZ ECA is provided on an &quot;as available&quot; and &quot;as is&quot; basis to the extent permitted by applicable law. FLOZ does not guarantee that the service or its outputs will meet every user&apos;s requirements or that AI-generated designs will be technically correct. You remain responsible for reviewing, testing, validating, and approving your designs.
             </p>
           </section>
 
@@ -217,7 +202,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">13. Limitation of Liability</h4>
             <p className="text-cad-textMuted">
-              To the maximum extent permitted by applicable law, FloZ will not be responsible for indirect, incidental, consequential, special, or similar damages resulting from your use of the service (including hardware, manufacturing, data, business interruption, lost profits, project delays, or incorrect AI-generated designs).
+              To the maximum extent permitted by applicable law, FLOZ will not be responsible for indirect, incidental, consequential, special, or similar damages resulting from your use of the service (including hardware, manufacturing, data, business interruption, lost profits, project delays, or incorrect AI-generated designs).
             </p>
           </section>
 
@@ -225,7 +210,7 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">14. Changes to These Terms</h4>
             <p className="text-cad-textMuted">
-              We may update these Terms as FloZ evolves. Continued use of the service after an updated version becomes effective constitutes acceptance of the revised Terms, where permitted by applicable law.
+              We may update these Terms as FLOZ evolves. Continued use of the service after an updated version becomes effective constitutes acceptance of the revised Terms, where permitted by applicable law.
             </p>
           </section>
 
@@ -233,14 +218,14 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <section className="space-y-1.5 pt-2 border-t border-cad-border">
             <h4 className="font-semibold text-cad-textHeading text-xs">15. Contact</h4>
             <p className="text-cad-textMuted">
-              If you have questions regarding these Terms, contact FloZ through our official support or contact channel.
+              If you have questions regarding these Terms, contact FLOZ through our official support or contact channel.
             </p>
           </section>
 
           <section className="p-3 bg-cad-subpanel border border-cad-border rounded-xs space-y-1">
             <h5 className="font-semibold text-cad-textHeading text-xs">Final Note</h5>
             <p className="text-cad-textMuted text-[11px]">
-              FloZ ECA is here to make electronics design easier. It is not here to convince you that engineering review is optional.
+              FLOZ ECA is here to make electronics design easier. It is not here to convince you that engineering review is optional.
             </p>
             <p className="text-cad-textHeading font-semibold text-xs">
               Use the AI. Question the AI. Check the circuit. Then build something awesome.
@@ -258,6 +243,6 @@ export const TermsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

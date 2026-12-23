@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Safe Rollback, Multi-Theme System & Performance Certification Suite
+ * FLOZ ECA — Safe Rollback, Multi-Theme System & Performance Certification Suite
  * Validates:
  * 1. Safe Rollback: KiCad bulk asset removal, instant library registry (<5ms)
  * 2. Default Dark Theme on startup
@@ -10,12 +10,14 @@
  * 7. Zero performance regression & instantaneous responsiveness
  */
 
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ThemeManager, AVAILABLE_THEMES, getCanvasColors, AppThemeId } from '../../src/theme/themeManager';
 import { libraryRegistry } from '../../src/library/libraryRegistry';
 import { KiCadSymbolParser } from '../../src/library/kicadParser';
 
-describe('FloZ EDA — Safe Rollback, Multi-Theme & Performance Suite', () => {
+describe('FLOZ ECA — Safe Rollback, Multi-Theme & Performance Suite', () => {
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {
@@ -118,8 +120,6 @@ describe('FloZ EDA — Safe Rollback, Multi-Theme & Performance Suite', () => {
     });
 
     it('contains all explicit core, component, overlay, canvas, and gerber semantic tokens in stylesheet', () => {
-      const fs = require('fs');
-      const path = require('path');
       const cssContent = fs.readFileSync(path.resolve(__dirname, '../../src/index.css'), 'utf-8');
 
       const requiredTokens = [

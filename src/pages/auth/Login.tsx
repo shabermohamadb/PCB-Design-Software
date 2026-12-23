@@ -1,5 +1,5 @@
 /**
- * FloZ — Animated Authentication Flow
+ * FLOZ — Animated Authentication Flow
  * Super cool, clean, and modern Sign In & Sign Up experience.
  * Features an interactive 3D card tilt, animated sliding tab toggle,
  * expanding/collapsing fields, real-time password strength meter,
@@ -32,6 +32,7 @@ interface AuthProps {
   onSwitchToSignup?: () => void;
   onSwitchToLogin?: () => void;
   onNavigateHome?: () => void;
+  onContinueAsGuest?: () => void;
   onOpenTerms?: () => void;
   onOpenPrivacyPolicy?: () => void;
 }
@@ -42,6 +43,7 @@ export const Login: React.FC<AuthProps> = ({
   onSwitchToSignup,
   onSwitchToLogin,
   onNavigateHome,
+  onContinueAsGuest,
   onOpenTerms,
   onOpenPrivacyPolicy,
 }) => {
@@ -129,11 +131,14 @@ export const Login: React.FC<AuthProps> = ({
     setIsLoading(true);
     try {
       if (mode === 'signup') {
-        await AuthService.signUp(trimmedEmail, password, name.trim());
-        // Require user to sign in to continue after first registration
-        setMode('login');
-        setPassword('');
-        setSuccessMessage('Account created successfully! Please enter your password to sign in.');
+        const user = await AuthService.signUp(trimmedEmail, password, name.trim());
+        if (user) {
+          onAuthSuccess?.(user);
+        } else {
+          setMode('login');
+          setPassword('');
+          setSuccessMessage('Your account was created. Open the link in the confirmation email, then sign in here.');
+        }
       } else {
         const user = await AuthService.login(trimmedEmail, password);
         onAuthSuccess?.(user);
@@ -194,12 +199,12 @@ export const Login: React.FC<AuthProps> = ({
         <div className="flex flex-col items-center text-center space-y-2">
           <Logo size="md" subtitle={false} onClick={onNavigateHome} />
           <h2 className="text-base font-bold text-cad-textHeading pt-1">
-            {mode === 'login' ? 'Sign in to FloZ' : 'Create your FloZ Account'}
+            {mode === 'login' ? 'Sign in to FLOZ ECA' : 'Create your FLOZ ECA account'}
           </h2>
           <p className="text-xs text-cad-textMuted">
             {mode === 'login'
-              ? 'Sign in to access your FloZ workspace and saved projects'
-              : 'Create an account to start designing electronic circuits'}
+              ? 'Sign in to access the projects in your cloud storage'
+              : 'An account adds cloud storage for your projects'}
           </p>
         </div>
 
@@ -436,7 +441,13 @@ export const Login: React.FC<AuthProps> = ({
           </button>
         </div>
 
-        {/* Official FloZ Contact & Social Links */}
+        {onContinueAsGuest && (
+          <button type="button" onClick={onContinueAsGuest} className="w-full py-2 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
+            Continue without an account
+          </button>
+        )}
+
+        {/* Official FLOZ Contact & Social Links */}
         <div className="pt-2 flex flex-col items-center gap-1.5 text-center text-[11px] text-cad-textMuted border-t border-cad-border/40">
           <div className="flex items-center gap-1.5">
             <span>Support:</span>

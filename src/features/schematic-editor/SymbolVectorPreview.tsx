@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Symbol Vector Preview Component
+ * FLOZ ECA — Symbol Vector Preview Component
  * Renders high-fidelity, resolution-independent SVG thumbnails and previews of schematic symbols.
  */
 

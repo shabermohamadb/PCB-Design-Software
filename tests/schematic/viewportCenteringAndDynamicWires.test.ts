@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { SchematicHelper } from '../../src/schematic/helper';
 import { RubberBandRouter } from '../../src/schematic/rubberBandRouter';
 import { BUILTIN_SYMBOLS } from '../../src/library/database';
-import { SchematicSymbolInstance, SchematicWireSegment, SchematicSheet } from '../../src/core/types';
+import { SchematicSymbolInstance, SchematicWireSegment } from '../../src/core/types';
 
 describe('Part 1 — Workspace Viewport Centering & Responsive Sizing', () => {
   const resDef = BUILTIN_SYMBOLS.find((s) => s.id === 'device_r')!;
@@ -338,7 +338,7 @@ describe('Part 2 — Dynamic Wire Attachment & Pin Identity', () => {
     const r1Pin1 = SchematicHelper.getSymbolPinWorldPosition(r1, r1.pins[0]);
     const c1Pin1 = SchematicHelper.getSymbolPinWorldPosition(c1, c1.pins[0]);
 
-    let wire: SchematicWireSegment = {
+    const wire: SchematicWireSegment = {
       id: 'wire_1',
       x1: r1Pin1.x,
       y1: r1Pin1.y,
@@ -383,7 +383,7 @@ describe('Part 2 — Dynamic Wire Attachment & Pin Identity', () => {
       pins: resDef.pins,
     };
 
-    let p1Pos = SchematicHelper.getSymbolPinWorldPosition(r1, r1.pins[0]);
+    const p1Pos = SchematicHelper.getSymbolPinWorldPosition(r1, r1.pins[0]);
     let wire: SchematicWireSegment = {
       id: 'w1',
       x1: p1Pos.x,
@@ -458,36 +458,6 @@ describe('Part 2 — Dynamic Wire Attachment & Pin Identity', () => {
   });
 
   it('TEST 9: component deletion filters out connected wires to prevent orphaned endpoints', () => {
-    const r1: SchematicSymbolInstance = {
-      id: 'r1',
-      symbolDefId: resDef.id,
-      reference: 'R1',
-      value: '10k',
-      footprint: '',
-      x: 50,
-      y: 50,
-      rotation: 0,
-      mirrorX: false,
-      unit: 1,
-      fields: {},
-      pins: resDef.pins,
-    };
-
-    const c1: SchematicSymbolInstance = {
-      id: 'c1',
-      symbolDefId: capDef.id,
-      reference: 'C1',
-      value: '100nF',
-      footprint: '',
-      x: 100,
-      y: 50,
-      rotation: 0,
-      mirrorX: false,
-      unit: 1,
-      fields: {},
-      pins: capDef.pins,
-    };
-
     const wires: SchematicWireSegment[] = [
       { id: 'w1', x1: 40, y1: 50, x2: 100, y2: 47, startConnection: { symbolId: 'r1', pinNumber: '1' } },
       { id: 'w2', x1: 100, y1: 53, x2: 150, y2: 53, startConnection: { symbolId: 'c1', pinNumber: '2' } },

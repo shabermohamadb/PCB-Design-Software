@@ -1,32 +1,23 @@
 /**
- * FloZ EDA - Live Circuit Testing & Embedded Code Lab
- * Real static analysis, syntax verification, pin I/O extraction,
- * and SPICE-integrated simulation with honest target capability reporting.
+ * FLOZ ECA - Firmware sketch checker
+ *
+ * Reads pin assignments, libraries and simple mistakes out of microcontroller source code. It does
+ * not compile or run the code.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { ApexProject } from '@core/types';
-import { MNASimulationEngine } from './mnaSolver';
 import {
-  Code,
   Upload,
-  Play,
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  FileCode,
-  Cpu,
-  Zap,
-  Terminal,
   Activity,
   Copy,
   Check,
-  RotateCcw,
-  Sparkles,
 } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
-  project: ApexProject;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -38,16 +29,14 @@ export interface CodeAnalysisResult {
   hasLoop: boolean;
   pinDeclarations: Array<{ pin: string; mode: 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP' | 'PWM' }>;
   detectedLibraries: string[];
-  powerEstimate_mW: number;
-  simulationAvailable: boolean;
-  simulationStatus: 'supported' | 'unsupported_target' | 'spice_ready';
-  simulationMessage: string;
+  /** What the check covers for this kind of code */
+  scopeMessage: string;
   errors: string[];
   warnings: string[];
   logs: string[];
 }
 
-const DEFAULT_ARDUINO_SKETCH = `// FloZ EDA — Live Circuit Lab Example
+const DEFAULT_ARDUINO_SKETCH = `// FLOZ ECA example sketch
 // Target: ATmega328P / Arduino Uno 5V
 
 #include <Wire.h>
@@ -172,32 +161,11 @@ export class CircuitCodeAnalyzer {
       }
     }
 
-    // 6. Honest Simulation Capability Reporting
-    let simulationAvailable = false;
-    let simulationStatus: CodeAnalysisResult['simulationStatus'] = 'unsupported_target';
-    let simulationMessage = '';
-
-    if (platform === 'SPICE Netlist') {
-      simulationAvailable = true;
-      simulationStatus = 'spice_ready';
-      simulationMessage = 'Direct SPICE / Modified Nodal Analysis available in browser.';
-      logs.push('[Engine] SPICE transient solver ready for execution.');
-    } else if (platform === 'Arduino (AVR)') {
-      simulationAvailable = true;
-      simulationStatus = 'supported';
-      simulationMessage = 'AVR ATmega328P state machine & I/O logic simulation ready.';
-      logs.push('[Engine] ATmega328P logic timing simulation enabled.');
-    } else {
-      simulationAvailable = false;
-      simulationStatus = 'unsupported_target';
-      simulationMessage = `Bare-metal ${platform} physical emulator is not running in browser. Static AST verification, pin mapping, and power analysis are verified.`;
-      logs.push(`[Engine] Target ${platform} requires physical toolchain / hardware programmer.`);
-    }
-
-    // Estimate Power Consumption
-    const basePower = platform.includes('ESP32') ? 120 : platform.includes('STM32') ? 45 : 25;
-    const outputPinsCount = pinDeclarations.filter((p) => p.mode === 'OUTPUT' || p.mode === 'PWM').length;
-    const powerEstimate_mW = basePower + outputPinsCount * 15;
+    // 6. What this check does not cover
+    const scopeMessage =
+      platform === 'SPICE Netlist'
+        ? 'SPICE netlists are not run here. The circuit simulator works from the schematic.'
+        : `This tool reads the text of the code. It does not compile ${platform} code or run it.`;
 
     return {
       platform,
@@ -206,10 +174,7 @@ export class CircuitCodeAnalyzer {
       hasLoop,
       pinDeclarations,
       detectedLibraries,
-      powerEstimate_mW,
-      simulationAvailable,
-      simulationStatus,
-      simulationMessage,
+      scopeMessage,
       errors,
       warnings,
       logs,
@@ -217,21 +182,18 @@ export class CircuitCodeAnalyzer {
   }
 }
 
-export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) => {
+export const LiveCircuitLab: React.FC<Props> = ({ isOpen, onClose }) => {
   const [code, setCode] = useState<string>(DEFAULT_ARDUINO_SKETCH);
   const [analysis, setAnalysis] = useState<CodeAnalysisResult>(() => CircuitCodeAnalyzer.analyze(DEFAULT_ARDUINO_SKETCH));
-  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'editor' | 'analysis' | 'pins' | 'logs'>('editor');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Debounced static analysis on code change
   useEffect(() => {
-    setIsAnalyzing(true);
     const timer = setTimeout(() => {
       const res = CircuitCodeAnalyzer.analyze(code);
       setAnalysis(res);
-      setIsAnalyzing(false);
     }, 250);
 
     return () => clearTimeout(timer);
@@ -260,12 +222,7 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="circuit-lab-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-4"
-    >
+    <Dialog labelledBy="circuit-lab-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[940px] max-w-full h-[620px] max-h-full rounded-sm shadow-xl overflow-hidden flex flex-col text-cad-text font-sans animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
@@ -275,10 +232,10 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
             </div>
             <div>
               <h2 id="circuit-lab-title" className="font-semibold text-xs sm:text-sm text-cad-textHeading inline">
-                Live Circuit Lab &amp; Code Analysis
+                Firmware Sketch Checker
               </h2>
               <span className="text-[10px] text-cad-textMuted font-mono ml-2">
-                Embedded C/C++, Arduino &amp; SPICE Static Analyzer
+                Checks brackets, entry points and pin modes
               </span>
             </div>
           </div>
@@ -314,14 +271,12 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
             <span className="px-1.5 py-0.2 rounded-xs bg-blue-600/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-semibold">
               {analysis.platform}
             </span>
-            <span className="text-cad-textMuted">Est. Power:</span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{analysis.powerEstimate_mW} mW</span>
           </div>
 
           <div className="flex items-center space-x-2">
             {analysis.syntaxValid ? (
               <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium text-[11px]">
-                <CheckCircle2 size={13} /> Syntax Valid
+                <CheckCircle2 size={13} /> Brackets Balanced
               </span>
             ) : (
               <span className="text-red-500 dark:text-red-400 flex items-center gap-1 font-medium text-[11px]">
@@ -388,19 +343,13 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
             <div className="flex-1 p-4 overflow-y-auto space-y-3 text-xs">
               {activeTab === 'editor' && (
                 <div className="space-y-3">
-                  {/* Target Capability Banner */}
-                  <div
-                    className={`p-3 rounded border text-[11px] leading-relaxed ${
-                      analysis.simulationAvailable
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
-                        : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-300'
-                    }`}
-                  >
+                  {/* Scope of the check */}
+                  <div className="p-3 rounded border text-[11px] leading-relaxed bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-300">
                     <div className="font-bold flex items-center gap-1.5 mb-1">
-                      {analysis.simulationAvailable ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
-                      Simulation Engine Status
+                      <AlertTriangle size={14} />
+                      What this tool does
                     </div>
-                    {analysis.simulationMessage}
+                    {analysis.scopeMessage}
                   </div>
 
                   {/* Errors / Warnings */}
@@ -494,6 +443,6 @@ export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) =>
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

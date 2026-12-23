@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Authentication Dialog
+ * FLOZ ECA — Authentication Dialog
  * Clean Login, Sign Up & Continue as Guest interface powered by Supabase.
  */
 
@@ -8,6 +8,7 @@ import { AuthService, User } from '../core/auth';
 import { Lock, Mail, ArrowRight, X, User as UserIcon, Loader2, CheckCircle2 } from 'lucide-react';
 import { GoogleIcon, GithubIcon, SocialLinksRow } from '../components/common/SocialIcons';
 import { siteConfig } from '../config/siteConfig';
+import { Dialog } from './Dialog';
 
 interface Props {
   isOpen: boolean;
@@ -98,12 +99,7 @@ export const AuthModal: React.FC<Props> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="auth-dialog-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-4"
-    >
+    <Dialog labelledBy="auth-dialog-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[400px] max-w-full rounded-sm shadow-xl overflow-hidden flex flex-col text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3.5 flex items-center justify-between">
@@ -128,11 +124,11 @@ export const AuthModal: React.FC<Props> = ({
         <div className="p-4 space-y-3.5">
           <div className="text-center space-y-0.5">
             <h3 className="text-xs font-semibold text-cad-textHeading">
-              {mode === 'login' ? 'Sign in to FloZ ECA' : 'Register your FloZ Account'}
+              {mode === 'login' ? 'Sign in to FLOZ ECA' : 'Register your FLOZ Account'}
             </h3>
             <p className="text-[11px] text-cad-textMuted">
               {mode === 'login'
-                ? 'Sign in to access your FloZ workspace and saved projects.'
+                ? 'Sign in to access your FLOZ workspace and saved projects.'
                 : 'Create an account to start designing electronic circuits.'}
             </p>
           </div>
@@ -335,6 +331,6 @@ export const AuthModal: React.FC<Props> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

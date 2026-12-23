@@ -1,5 +1,5 @@
 /**
- * Apex EDA - Spatial Index Engine
+ * FLOZ ECA - Spatial Index Engine
  * High-performance 2D Bounding Volume Hierarchy / Spatial Grid for CAD primitives.
  */
 

@@ -1,11 +1,11 @@
 /**
- * FloZ EDA - Multi-Unit Symbol & Library Import Test Suite
+ * FLOZ ECA - Multi-Unit Symbol & Library Import Test Suite
  * Tests generic multi-unit symbol parsing, units preservation, pin identity,
  * PCB footprint unification, pin-to-pad mapping, and AI workflow integration.
  */
 
 import { describe, it, expect } from 'vitest';
-import { KiCadSymbolParser, KiCadFootprintParser } from '../../src/library/kicadParser';
+import { KiCadSymbolParser } from '../../src/library/kicadParser';
 import { createEmptyProject } from '../../src/examples/demoProject';
 import { AITools } from '../../src/ai/aiTools';
 import { AutoPlacer } from '../../src/pcb/autoPlacer';
@@ -17,7 +17,7 @@ import { PinMappingValidator } from '../../src/library/assetResolver';
 import { libraryRegistry } from '../../src/library/libraryRegistry';
 import { footprintLibrary } from '../../src/library/footprintLibrary';
 
-describe('FloZ EDA — Multi-Unit Symbol & Library Import', () => {
+describe('FLOZ ECA — Multi-Unit Symbol & Library Import', () => {
   const cd4010KicadSym = `(kicad_symbol_lib (version 20211014) (generator "kicad_symbol_editor")
     (symbol "4xxx:4010" (in_bom yes) (on_board yes)
       (property "Reference" "U" (id 0) (at -10.16 7.62 0))
@@ -248,6 +248,8 @@ describe('FloZ EDA — Multi-Unit Symbol & Library Import', () => {
     const erc = ERCEngine.run(result);
     const drc = DRCEngine.run(result);
     expect(erc.filter((e) => e.severity === 'error').length).toBe(0);
+    // The board is not routed yet, which is no more than a warning
+    expect(drc.filter((v) => v.severity === 'error')).toEqual([]);
 
     // Verify KiCad export
     const kicadSch = KiCadExporter.exportSchematic(result);

@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — Symbol Chooser Dialog
+ * FLOZ ECA — Symbol Chooser Dialog
  * Fast search and placement for schematic component symbols with multi-unit support.
  */
 
@@ -8,20 +8,19 @@ import { libraryRegistry, ApexSymbolDef } from '@services/libraries/libraryRegis
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
 import { SymbolVectorPreview } from '@features/schematic-editor/SymbolVectorPreview';
 import { Search, Cpu, X } from 'lucide-react';
+import { Dialog } from '../../ui/Dialog';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSelectSymbol: (symbol: ApexSymbolDef, unitIndex?: number) => void;
+  /** 'all' places the units of the part one after the other */
+  onSelectSymbol: (symbol: ApexSymbolDef, unitIndex?: number | 'all') => void;
 }
 
 export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [selectedSymbol, setSelectedSymbol] = useState<ApexSymbolDef | undefined>(() => {
-    const all = libraryRegistry.getAllSymbols();
-    return all[0];
-  });
+  const [chosen, setSelectedSymbol] = useState<ApexSymbolDef | undefined>();
   const [selectedUnitIndex, setSelectedUnitIndex] = useState<number | 'all'>(0);
   const [displayLimit, setDisplayLimit] = useState<number>(60);
 
@@ -36,19 +35,21 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
     return libraryRegistry.searchSymbols(searchQuery, selectedCategory);
   }, [searchQuery, selectedCategory]);
 
+  // What a search does not find cannot be the part that is placed
+  const selectedSymbol = chosen && filteredSymbols.includes(chosen) ? chosen : filteredSymbols[0];
+
   const visibleSymbols = useMemo(() => {
     return filteredSymbols.slice(0, displayLimit);
   }, [filteredSymbols, displayLimit]);
 
+  const placeSelected = () => {
+    if (selectedSymbol) onSelectSymbol(selectedSymbol, selectedSymbol.units && selectedSymbol.units.length > 1 ? selectedUnitIndex : undefined);
+  };
+
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-labelledby="symbol-chooser-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-theme-modalBackdrop select-none p-3"
-    >
+    <Dialog labelledBy="symbol-chooser-title" onClose={onClose} className="select-none">
       <div className="bg-cad-panel border border-cad-border w-[940px] max-w-full h-[640px] max-h-full rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
         <div className="h-9 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
@@ -76,9 +77,14 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-cad-textMuted" />
             <input
               type="text"
+              autoFocus
+              onKeyDown={(e) => e.key === 'Enter' && placeSelected()}
               placeholder="Search symbols by name (e.g. 4010, NE555, STM32, OpAmp, Resistor)..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelectedUnitIndex(0);
+              }}
               className="w-full bg-cad-inputBg border border-cad-inputBorder rounded-xs pl-7 pr-3 py-0.5 text-xs text-cad-inputText font-mono focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -283,21 +289,18 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
             Cancel
           </button>
           <button
-            onClick={() => {
-              if (selectedSymbol) {
-                const uIdx = typeof selectedUnitIndex === 'number' ? selectedUnitIndex : 0;
-                onSelectSymbol(selectedSymbol, uIdx);
-                onClose();
-              }
-            }}
-            className="px-3.5 py-1 bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white rounded-xs shadow-xs transition-colors duration-fast focus-visible:outline-none"
+            onClick={placeSelected}
+            disabled={!selectedSymbol}
+            className="px-3.5 py-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white rounded-xs shadow-xs transition-colors duration-fast focus-visible:outline-none"
           >
             {selectedSymbol?.units && selectedSymbol.units.length > 1 && typeof selectedUnitIndex === 'number'
               ? `Place Unit ${selectedSymbol.units[selectedUnitIndex]?.name || selectedUnitIndex + 1}`
+              : selectedUnitIndex === 'all' && (selectedSymbol?.units?.length ?? 0) > 1
+              ? 'Place All Units'
               : 'Place Symbol'}
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

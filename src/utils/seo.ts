@@ -1,5 +1,5 @@
 /**
- * FloZ ECA — SEO & Metadata Management Engine
+ * FLOZ ECA — SEO & Metadata Management Engine
  * Handles dynamic document titles, Open Graph, Twitter Cards, Canonical URLs, and Schema.org JSON-LD.
  * Only outputs verified values without fake or unverified information.
  */

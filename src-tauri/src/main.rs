@@ -4,5 +4,5 @@
 fn main() {
     tauri::Builder::default()
         .run(tauri::generate_context!())
-        .expect("error while running FloZ ECA desktop application");
+        .expect("error while running FLOZ ECA desktop application");
 }

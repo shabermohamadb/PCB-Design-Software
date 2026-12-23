@@ -4,12 +4,10 @@ import { BUILTIN_SYMBOLS } from '../../src/library/database';
 import { libraryRegistry } from '../../src/library/libraryRegistry';
 import { CircuitGenerator } from '../../src/ai/circuitGenerator';
 import { createEmptyProject } from '../../src/examples/demoProject';
-import { SchematicSymbolInstance, SchematicWireSegment } from '../../src/core/types';
+import { SchematicSymbolInstance } from '../../src/core/types';
 
 describe('Professional Schematic Canvas — Selection Bounds & Circuit Centering', () => {
   const resDef = BUILTIN_SYMBOLS.find((s) => s.id === 'device_r') || libraryRegistry.getSymbolById('sym_r')!;
-  const capDef = BUILTIN_SYMBOLS.find((s) => s.id === 'device_c') || libraryRegistry.getSymbolById('sym_c')!;
-  const ne555Def = BUILTIN_SYMBOLS.find((s) => s.id === 'ic_ne555') || libraryRegistry.getSymbolById('sym_ne555')!;
 
   it('1. getSymbolBoundingBox computes tight, accurate visual bounds without artificial 5mm padding', () => {
     const resistor: SchematicSymbolInstance = {

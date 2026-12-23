@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Hierarchical 4-Tier KiCad Resolution Engine
+ * FLOZ ECA — Hierarchical 4-Tier KiCad Resolution Engine
  * Conforms to Requirements 3, 5, 6, and 7:
  * - Strict source-of-truth priority:
  *     Official KiCad Library > Project-Specific Library > User Custom Library > Generated Fallback
@@ -9,7 +9,8 @@
  * - 3D Source resolution: links footprints and models to mechanical blueprints (.FCStd, .scad, .py).
  */
 
-import { SymbolDefinition, FootprintDefinition, PCBFootprintInstance } from '../../core/types';
+import { padNumbersForPin } from '../../core/pcb/pinMapping';
+import { SymbolDefinition, FootprintDefinition } from '../../core/types';
 import { kicadLibraryManager } from './kicadLibraryManager';
 import { kicad3DModelResolver, Resolved3DModel, ModelTransform } from './kicad3DModelResolver';
 import { kicad3DSourceIndex, KiCad3DSourceEntry } from './kicad3DSourceIndex';
@@ -135,25 +136,17 @@ export class KiCadResolutionEngine {
         continue; // DO NOT GUESS OR ASSIGN AN UNDER-SIZED FOOTPRINT
       }
 
-      // Check pin numbering mapping
-      const padNumbers = new Set(pads.map((p) => String(p.number)));
+      // Every pin needs a pad with its own number; a matching count alone proves nothing
       const pinToPadMapping: Record<string, string> = {};
       let mappingFailed = false;
-
       for (const pin of symbolPins) {
-        const pinNumStr = String(pin.number);
-        if (padNumbers.has(pinNumStr)) {
-          pinToPadMapping[pinNumStr] = pinNumStr;
-        } else if (padNumbers.has(pin.name)) {
-          pinToPadMapping[pinNumStr] = pin.name;
-        } else if (pinCount <= padCount) {
-          // Positional fallback only when strictly valid count
-          pinToPadMapping[pinNumStr] = pinNumStr;
-        } else {
+        const matches = padNumbersForPin(pin, footprint.id, pads);
+        if (matches.length === 0) {
           mappingFailed = true;
-          incompatibilityLog.push(`Pin "${pinNumStr}" (${pin.name}) has no matching pad in footprint "${cand.id}"`);
+          incompatibilityLog.push(`Pin "${pin.number}" (${pin.name}) has no matching pad in footprint "${cand.id}"`);
           break;
         }
+        pinToPadMapping[pin.number] = matches.join(',');
       }
 
       if (!mappingFailed) {
