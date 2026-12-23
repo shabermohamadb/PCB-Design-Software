@@ -1,6 +1,5 @@
 /**
- * FloZ EDA - Unified Platform Accessor
- * Automatically detects Web or Desktop (Electron) environment and provides unified PlatformAPI.
+ * FLOZ ECA - Platform of this run: the desktop app or a web browser
  */
 
 import { PlatformAPI } from './types';

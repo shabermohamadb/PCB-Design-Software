@@ -1,6 +1,7 @@
 /**
- * FloZ EDA - Platform Abstraction Layer Types
- * Unified interface for Web Browser and Desktop (Electron Windows / Linux) environments.
+ * FLOZ ECA - Platform interface
+ * What the program needs from its surroundings, implemented for the web browser and for the desktop
+ * app (Electron).
  */
 
 import { ApexProject } from '../core/types';
@@ -19,7 +20,8 @@ export interface FloZProjectFile {
   filePath?: string;
   fileName: string;
   project: ApexProject;
-  lastModified?: number;
+  /** What was repaired or left out while reading */
+  warnings: string[];
 }
 
 export interface FileFilterOption {
@@ -27,72 +29,65 @@ export interface FileFilterOption {
   extensions: string[];
 }
 
-export interface PlatformAPI {
-  /**
-   * Returns whether the application is running inside a native desktop container (Electron)
-   */
-  isDesktop(): boolean;
-
-  /**
-   * Returns current operating system and platform runtime information
-   */
-  getPlatformInfo(): PlatformInfo;
-
-  /**
-   * Opens a native Open File dialog to load a .floz / .json project file
-   */
-  openProject(): Promise<FloZProjectFile | null>;
-
-  /**
-   * Saves project data to the existing file path (or opens Save As dialog if new)
-   */
-  saveProject(project: ApexProject, filePath?: string): Promise<{ success: boolean; filePath?: string }>;
-
-  /**
-   * Opens a native Save File dialog to save a new .floz project
-   */
-  saveProjectAs(project: ApexProject): Promise<{ success: boolean; filePath?: string }>;
-
-  /**
-   * Exports arbitrary file content (e.g. Gerbers, Excellon, BOM, SVG, Netlist)
-   */
-  exportFile(
-    data: string | Uint8Array | Blob,
-    defaultName: string,
-    filters?: FileFilterOption[]
-  ): Promise<boolean>;
-
-  /**
-   * Retrieves list of recently opened project file paths
-   */
-  getRecentProjects(): Promise<string[]>;
-
-  /**
-   * Informs window of unsaved modifications for window close confirmation
-   */
-  setWindowModified(modified: boolean): void;
-
-  /**
-   * Subscribes to native application menu accelerators and commands
-   */
-  onMenuAction(callback: (action: string) => void): () => void;
-
-  /**
-   * Shows an OS-native or in-app notification
-   */
-  showNotification(title: string, body: string): void;
+/** `saved` is false only when the user cancelled. A failure throws an error. */
+export interface SaveResult {
+  saved: boolean;
+  filePath?: string;
+  fileName?: string;
 }
 
+export interface PlatformAPI {
+  isDesktop(): boolean;
+  getPlatformInfo(): PlatformInfo;
+
+  /** Lets the user pick a project file. Null when they cancel; an error when it cannot be read. */
+  openProject(): Promise<FloZProjectFile | null>;
+
+  /** Saves to the file the project came from, or asks for one when it has none */
+  saveProject(project: ApexProject, filePath?: string): Promise<SaveResult>;
+
+  /** Asks where to save, and saves there */
+  saveProjectAs(project: ApexProject): Promise<SaveResult>;
+
+  /** Saves any other file, such as an export. False when the user cancelled. */
+  exportFile(data: string | Uint8Array | Blob, defaultName: string, filters?: FileFilterOption[]): Promise<boolean>;
+
+  /** Paths of project files used recently. Always empty in the browser, which gives no access to them. */
+  getRecentProjects(): Promise<string[]>;
+  openRecentProject(filePath: string): Promise<FloZProjectFile>;
+
+  /** Tells the window whether closing it would lose changes that are not in a file */
+  setWindowModified(modified: boolean): void;
+  closeWindow(): void;
+
+  /** Commands chosen in the native application menu */
+  onMenuAction(callback: (action: string) => void): () => void;
+  /** Project files the operating system asks the program to open */
+  onOpenFile(callback: (filePath: string) => void): () => void;
+}
+
+export interface FileResult {
+  success: boolean;
+  canceled?: boolean;
+  filePath?: string;
+  fileName?: string;
+  content?: string;
+  error?: string;
+}
+
+/** Functions that the desktop shell offers to the page; see electron/preload */
 export interface FloZBridge {
   getPlatformInfo: () => PlatformInfo;
-  openProjectDialog: () => Promise<{ success: boolean; filePath?: string; fileName?: string; content?: string; error?: string }>;
-  saveProjectDialog: (content: string, filePath?: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;
-  saveProjectAsDialog: (content: string, defaultName?: string) => Promise<{ success: boolean; filePath?: string; error?: string }>;
-  exportFileDialog: (data: string | Uint8Array, defaultName: string, filters?: FileFilterOption[]) => Promise<{ success: boolean; error?: string }>;
+  openProjectDialog: () => Promise<FileResult>;
+  openRecentProject: (filePath: string) => Promise<FileResult>;
+  saveProjectDialog: (content: string, defaultName: string, filePath?: string) => Promise<FileResult>;
+  saveProjectAsDialog: (content: string, defaultName: string) => Promise<FileResult>;
+  exportFileDialog: (data: string | Uint8Array, defaultName: string, filters?: FileFilterOption[]) => Promise<FileResult>;
   getRecentProjects: () => Promise<string[]>;
   onMenuCommand: (callback: (action: string) => void) => () => void;
-  showNotification: (title: string, body: string) => void;
+  onOpenFile: (callback: (filePath: string) => void) => () => void;
   setWindowModified: (modified: boolean) => void;
+  closeWindow: () => void;
 }
 
 declare global {

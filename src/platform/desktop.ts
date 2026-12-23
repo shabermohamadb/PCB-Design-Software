@@ -1,119 +1,84 @@
 /**
- * FloZ EDA - Desktop Platform Implementation
- * Interfaces with Electron main process via contextBridge (window.flozBridge).
+ * FLOZ ECA - Desktop platform (Electron)
+ * Reaches native dialogs and files through the bridge that electron/preload puts on the window.
  */
 
+import { ProjectSerializer } from '../core/models/serialization';
 import { ApexProject } from '../core/types';
-import { PlatformAPI, PlatformInfo, FloZProjectFile, FileFilterOption } from './types';
+import { FileFilterOption, FileResult, FloZBridge, FloZProjectFile, PlatformAPI, PlatformInfo, SaveResult } from './types';
 import { WebPlatform } from './web';
 
 export class DesktopPlatform implements PlatformAPI {
   private fallback = new WebPlatform();
 
+  private get bridge(): FloZBridge | undefined {
+    return typeof window !== 'undefined' ? window.flozBridge : undefined;
+  }
+
   public isDesktop(): boolean {
-    return typeof window !== 'undefined' && !!window.flozBridge;
+    return !!this.bridge;
   }
 
   public getPlatformInfo(): PlatformInfo {
-    if (this.isDesktop() && window.flozBridge) {
-      return window.flozBridge.getPlatformInfo();
-    }
-    return this.fallback.getPlatformInfo();
+    return this.bridge ? this.bridge.getPlatformInfo() : this.fallback.getPlatformInfo();
   }
 
   public async openProject(): Promise<FloZProjectFile | null> {
-    if (!this.isDesktop() || !window.flozBridge) {
-      return this.fallback.openProject();
-    }
-
-    const res = await window.flozBridge.openProjectDialog();
-    if (!res.success || !res.content) return null;
-
-    try {
-      const parsed = JSON.parse(res.content);
-      const project: ApexProject = parsed.project || parsed;
-
-      return {
-        filePath: res.filePath,
-        fileName: res.fileName || 'Project.floz',
-        project,
-      };
-    } catch (err) {
-      console.error('Failed to parse FloZ desktop project JSON:', err);
-      return null;
-    }
+    if (!this.bridge) return this.fallback.openProject();
+    const result = await this.bridge.openProjectDialog();
+    return result.canceled ? null : this.read(result);
   }
 
-  public async saveProject(
-    project: ApexProject,
-    filePath?: string
-  ): Promise<{ success: boolean; filePath?: string }> {
-    if (!this.isDesktop() || !window.flozBridge) {
-      return this.fallback.saveProject(project, filePath);
-    }
-
-    const content = JSON.stringify(project, null, 2);
-    return window.flozBridge.saveProjectDialog(content, filePath);
+  public async openRecentProject(filePath: string): Promise<FloZProjectFile> {
+    if (!this.bridge) return this.fallback.openRecentProject();
+    return this.read(await this.bridge.openRecentProject(filePath));
   }
 
-  public async saveProjectAs(
-    project: ApexProject
-  ): Promise<{ success: boolean; filePath?: string }> {
-    if (!this.isDesktop() || !window.flozBridge) {
-      return this.fallback.saveProjectAs(project);
-    }
-
-    const content = JSON.stringify(project, null, 2);
-    const projectName = project.metadata?.name || 'Project';
-    const defaultName = `${projectName.replace(/\s+/g, '_')}.floz`;
-    return window.flozBridge.saveProjectAsDialog(content, defaultName);
+  private read(result: FileResult): FloZProjectFile {
+    if (!result.success || result.content === undefined) throw new Error(result.error || 'The file could not be read.');
+    const { project, warnings } = ProjectSerializer.read(result.content);
+    return { filePath: result.filePath, fileName: result.fileName || 'Project.floz', project, warnings };
   }
 
-  public async exportFile(
-    data: string | Uint8Array | Blob,
-    defaultName: string,
-    filters?: FileFilterOption[]
-  ): Promise<boolean> {
-    if (!this.isDesktop() || !window.flozBridge) {
-      return this.fallback.exportFile(data, defaultName, filters);
-    }
+  public async saveProject(project: ApexProject, filePath?: string): Promise<SaveResult> {
+    if (!this.bridge) return this.fallback.saveProject(project, filePath);
+    return this.saved(await this.bridge.saveProjectDialog(ProjectSerializer.serialize(project), ProjectSerializer.fileName(project), filePath));
+  }
 
-    let exportData: string | Uint8Array;
-    if (data instanceof Blob) {
-      exportData = new Uint8Array(await data.arrayBuffer());
-    } else {
-      exportData = data;
-    }
+  public async saveProjectAs(project: ApexProject): Promise<SaveResult> {
+    if (!this.bridge) return this.fallback.saveProjectAs(project);
+    return this.saved(await this.bridge.saveProjectAsDialog(ProjectSerializer.serialize(project), ProjectSerializer.fileName(project)));
+  }
 
-    const res = await window.flozBridge.exportFileDialog(exportData, defaultName, filters);
-    return res.success;
+  private saved(result: FileResult): SaveResult {
+    if (result.canceled) return { saved: false };
+    if (!result.success) throw new Error(result.error || 'The file could not be written.');
+    return { saved: true, filePath: result.filePath, fileName: result.fileName };
+  }
+
+  public async exportFile(data: string | Uint8Array | Blob, defaultName: string, filters?: FileFilterOption[]): Promise<boolean> {
+    if (!this.bridge) return this.fallback.exportFile(data, defaultName, filters);
+    const content = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data;
+    return this.saved(await this.bridge.exportFileDialog(content, defaultName, filters)).saved;
   }
 
   public async getRecentProjects(): Promise<string[]> {
-    if (!this.isDesktop() || !window.flozBridge) {
-      return this.fallback.getRecentProjects();
-    }
-    return window.flozBridge.getRecentProjects();
+    return this.bridge ? this.bridge.getRecentProjects() : this.fallback.getRecentProjects();
   }
 
   public setWindowModified(modified: boolean): void {
-    if (this.isDesktop() && window.flozBridge) {
-      window.flozBridge.setWindowModified(modified);
-    }
+    this.bridge?.setWindowModified(modified);
+  }
+
+  public closeWindow(): void {
+    this.bridge?.closeWindow();
   }
 
   public onMenuAction(callback: (action: string) => void): () => void {
-    if (this.isDesktop() && window.flozBridge) {
-      return window.flozBridge.onMenuCommand(callback);
-    }
-    return this.fallback.onMenuAction(callback);
+    return this.bridge ? this.bridge.onMenuCommand(callback) : this.fallback.onMenuAction(callback);
   }
 
-  public showNotification(title: string, body: string): void {
-    if (this.isDesktop() && window.flozBridge) {
-      window.flozBridge.showNotification(title, body);
-    } else {
-      this.fallback.showNotification(title, body);
-    }
+  public onOpenFile(callback: (filePath: string) => void): () => void {
+    return this.bridge ? this.bridge.onOpenFile(callback) : this.fallback.onOpenFile(callback);
   }
 }

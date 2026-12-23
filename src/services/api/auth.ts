@@ -1,7 +1,7 @@
 /**
- * FloZ EDA — Authentication & Account Service
- * Unified authentication abstraction supporting Supabase Cloud Auth,
- * local storage caching, and resilient offline/guest fallback.
+ * FLOZ ECA - Accounts
+ * Accounts exist only where a Supabase project is configured. Without one, or without signing in,
+ * the program is used as a guest with every feature except cloud storage.
  */
 
 import { supabase, isSupabaseConfigured } from '../database/supabase';
@@ -16,6 +16,8 @@ export interface User {
 }
 
 const STORAGE_KEY = 'floz_auth_user_v1';
+
+const NO_ACCOUNTS = 'This installation has no account service. Continue without an account: everything except cloud storage works.';
 
 export class AuthService {
   private static currentUser: User | null = null;
@@ -38,6 +40,9 @@ export class AuthService {
           this.currentUser = user;
           this.persist(user);
           this.notify(user);
+        } else if (!this.getUser().isGuest) {
+          // The session has expired since the last visit
+          this.loginAsGuest();
         }
 
         supabase.auth.onAuthStateChange((_event, session) => {
@@ -67,16 +72,22 @@ export class AuthService {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        this.currentUser = JSON.parse(saved);
-        return this.currentUser!;
+        const user: User = JSON.parse(saved);
+        // Without an account service a stored account cannot be a real one
+        if (user?.id && (user.isGuest || isSupabaseConfigured())) {
+          this.currentUser = user;
+          return user;
+        }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('The stored session is unreadable; continuing as guest:', err);
+    }
 
     // Default to Guest user session
     const guestUser: User = {
       id: `guest_${Date.now()}`,
-      email: 'guest@floz.local',
-      name: 'Guest Engineer',
+      email: '',
+      name: 'Guest',
       isGuest: true,
       createdAt: Date.now(),
     };
@@ -98,7 +109,7 @@ export class AuthService {
   }
 
   /**
-   * Signs in user using Supabase or local fallback.
+   * Signs in with an email address and password.
    */
   public static async login(email: string, password?: string): Promise<User> {
     const cleanEmail = email.trim().toLowerCase();
@@ -106,7 +117,7 @@ export class AuthService {
       throw new Error('Please provide a valid email address.');
     }
 
-    // 1. Live Supabase Authentication
+    // Live Supabase Authentication
     if (isSupabaseConfigured() && supabase) {
       if (!password) {
         throw new Error('Password is required for account login.');
@@ -130,23 +141,11 @@ export class AuthService {
       }
     }
 
-    // 2. Local Fallback Mode
-    const localUser: User = {
-      id: `usr_${Math.random().toString(36).substring(2, 10)}`,
-      email: cleanEmail,
-      name: cleanEmail.split('@')[0],
-      isGuest: false,
-      createdAt: Date.now(),
-    };
-
-    this.currentUser = localUser;
-    this.persist(localUser);
-    this.notify(localUser);
-    return localUser;
+    throw new Error(NO_ACCOUNTS);
   }
 
   /**
-   * Registers a new account with Supabase or local fallback.
+   * Registers a new account.
    */
   public static async signUp(email: string, password: string, name?: string): Promise<User> {
     const cleanEmail = email.trim().toLowerCase();
@@ -157,7 +156,7 @@ export class AuthService {
       throw new Error('Password must be at least 6 characters.');
     }
 
-    // 1. Live Supabase Registration
+    // Live Supabase Registration
     if (isSupabaseConfigured() && supabase) {
       const displayName = name?.trim() || cleanEmail.split('@')[0];
       const { data, error } = await supabase.auth.signUp({
@@ -175,6 +174,8 @@ export class AuthService {
       }
 
       if (data?.user) {
+        // Without a session the address still has to be confirmed, so nobody is signed in yet
+        if (!data.session) throw new Error('Your account was created. Open the link in the confirmation email, then sign in.');
         const newUser = this.mapSupabaseUser(data.user, displayName);
         this.currentUser = newUser;
         this.persist(newUser);
@@ -183,19 +184,7 @@ export class AuthService {
       }
     }
 
-    // 2. Local Fallback Mode
-    const localUser: User = {
-      id: `usr_${Math.random().toString(36).substring(2, 10)}`,
-      email: cleanEmail,
-      name: name?.trim() || cleanEmail.split('@')[0],
-      isGuest: false,
-      createdAt: Date.now(),
-    };
-
-    this.currentUser = localUser;
-    this.persist(localUser);
-    this.notify(localUser);
-    return localUser;
+    throw new Error(NO_ACCOUNTS);
   }
 
   /**
@@ -204,8 +193,8 @@ export class AuthService {
   public static loginAsGuest(): User {
     const guestUser: User = {
       id: `guest_${Date.now()}`,
-      email: 'guest@floz.local',
-      name: 'Guest Engineer',
+      email: '',
+      name: 'Guest',
       isGuest: true,
       createdAt: Date.now(),
     };
@@ -217,7 +206,7 @@ export class AuthService {
   }
 
   /**
-   * Signs in user using OAuth (Google or GitHub) via Supabase, with local fallback.
+   * Signs in user using OAuth (Google or GitHub) via Supabase.
    */
   public static async loginWithOAuth(provider: 'google' | 'github'): Promise<User | null> {
     if (isSupabaseConfigured() && supabase) {
@@ -236,20 +225,7 @@ export class AuthService {
       return this.currentUser;
     }
 
-    // Local development fallback mode
-    const formattedProvider = provider === 'google' ? 'Google' : 'GitHub';
-    const fallbackUser: User = {
-      id: `usr_${provider}_${Math.random().toString(36).substring(2, 9)}`,
-      email: `${provider}.user@floz.dev`,
-      name: `${formattedProvider} Engineer`,
-      isGuest: false,
-      createdAt: Date.now(),
-    };
-
-    this.currentUser = fallbackUser;
-    this.persist(fallbackUser);
-    this.notify(fallbackUser);
-    return fallbackUser;
+    throw new Error(NO_ACCOUNTS);
   }
 
   /**
@@ -278,7 +254,7 @@ export class AuthService {
     const name = metadata.name || fallbackName || sbUser.email?.split('@')[0] || 'FloZ Engineer';
     return {
       id: sbUser.id,
-      email: sbUser.email || 'engineer@floz.dev',
+      email: sbUser.email || '',
       name,
       avatarUrl: metadata.avatar_url,
       isGuest: false,
@@ -289,17 +265,21 @@ export class AuthService {
   private static persist(user: User): void {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-    } catch {}
+    } catch (err) {
+      console.warn('The session cannot be remembered on this device:', err);
+    }
   }
 
   private static notify(user: User): void {
     this.listeners.forEach((l) => {
       try {
         l(user);
-      } catch {}
+      } catch (err) {
+        console.error('Error in an account listener:', err);
+      }
     });
   }
 }
 
 // Auto-initialize background listener
-AuthService.init().catch(() => {});
+AuthService.init().catch((err) => console.warn('The account service could not be reached:', err));

@@ -1,8 +1,6 @@
 /**
- * FloZ ECA — Supabase Database, Authentication & Cloud Storage Test Suite
- * Validates Supabase client initialization, configuration diagnostics,
- * resilient fallback behavior, user authentication lifecycle,
- * and multi-layer PCB cloud project persistence.
+ * FLOZ ECA - Accounts and cloud storage in an installation without an account service
+ * The same services against an account service are tested in cloudStorage.test.ts.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -54,7 +52,7 @@ describe('Supabase Integration & Cloud Architecture', () => {
       const user = AuthService.getUser();
       expect(user).toBeDefined();
       expect(user.isGuest).toBe(true);
-      expect(user.email).toContain('@');
+      expect(user.email).toBe('');
       expect(AuthService.isGuest()).toBe(true);
       expect(AuthService.isAuthenticated()).toBe(false);
     });
@@ -69,63 +67,21 @@ describe('Supabase Integration & Cloud Architecture', () => {
       await expect(AuthService.signUp('invalid-email', '12345678')).rejects.toThrow(/valid email/i);
     });
 
-    it('successfully registers and signs in users in hybrid mode', async () => {
-      const user = await AuthService.signUp('engineer@circuit.io', 'SuperPassword123!', 'Circuit Engineer');
-      expect(user.email).toBe('engineer@circuit.io');
-      expect(user.name).toBe('Circuit Engineer');
-      expect(user.isGuest).toBe(false);
-      expect(AuthService.isAuthenticated()).toBe(true);
-
-      // Verify session was persisted
-      const current = AuthService.getUser();
-      expect(current.email).toBe('engineer@circuit.io');
-    });
-
-    it('notifies subscribers on auth state change and supports sign out', async () => {
-      let notifiedUser: any = null;
-      const unsubscribe = AuthService.subscribe((u) => {
-        notifiedUser = u;
-      });
-
-      await AuthService.login('lead_dev@floz.dev', 'DevPassword123!');
-      expect(notifiedUser).toBeDefined();
-      expect(notifiedUser.email).toBe('lead_dev@floz.dev');
-
-      await AuthService.logout();
+    it('says so when there is no account service, and stays a guest', async () => {
+      expect(isSupabaseConfigured()).toBe(false);
+      await expect(AuthService.signUp('engineer@circuit.io', 'SuperPassword123!', 'Circuit Engineer')).rejects.toThrow(/no account service/i);
+      await expect(AuthService.login('engineer@circuit.io', 'SuperPassword123!')).rejects.toThrow(/no account service/i);
       expect(AuthService.isGuest()).toBe(true);
-      expect(notifiedUser.isGuest).toBe(true);
-
-      unsubscribe();
     });
   });
 
-  describe('3. Cloud Project Storage Service', () => {
-    it('returns an array of projects from listProjects', async () => {
-      const projects = await CloudProjectService.listProjects();
-      expect(Array.isArray(projects)).toBe(true);
-    });
-
-    it('persists a project and returns saved metadata', async () => {
-      const testProject = createBlankProject('Supabase IoT Controller');
-      testProject.metadata.description = 'Testing Supabase cloud persistence';
-
-      const result = await CloudProjectService.saveProject(testProject);
-      expect(result).toHaveProperty('id');
-      expect(result).toHaveProperty('isCloud');
-      expect(typeof result.isCloud).toBe('boolean');
-
-      // Verify that the project can be loaded back
-      const loaded = await CloudProjectService.loadProject(testProject.metadata.id);
-      expect(loaded).toBeDefined();
-      expect(loaded.metadata.name).toBe('Supabase IoT Controller');
-      expect(loaded.metadata.description).toBe('Testing Supabase cloud persistence');
-    });
-
-    it('handles project deletion cleanly', async () => {
-      const testProject = createBlankProject('Temporary Board');
-      await CloudProjectService.saveProject(testProject);
-
-      await expect(CloudProjectService.deleteProject(testProject.metadata.id)).resolves.not.toThrow();
+  describe('3. Cloud storage without an account', () => {
+    it('lists nothing and refuses to pretend that a project was saved', async () => {
+      expect(CloudProjectService.isAvailable()).toBe(false);
+      expect(await CloudProjectService.listProjects()).toEqual([]);
+      await expect(CloudProjectService.saveProject(createBlankProject('Board'))).rejects.toThrow(/sign in/i);
+      await expect(CloudProjectService.loadProject('x')).rejects.toThrow(/sign in/i);
+      await expect(CloudProjectService.deleteProject('x')).rejects.toThrow(/sign in/i);
     });
   });
 });

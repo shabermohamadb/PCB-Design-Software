@@ -1,37 +1,34 @@
 /**
- * FloZ EDA - Secure Preload Bridge
- * Exposes minimal safe IPC channels to the renderer process with contextIsolation enabled.
+ * FLOZ ECA - Bridge between the page and the desktop app
+ * Runs in the sandbox with context isolation: the page gets these functions and nothing else.
  */
 
 import { contextBridge, ipcRenderer } from 'electron';
+import type { FloZBridge } from '../../src/platform/types';
 
-contextBridge.exposeInMainWorld('flozBridge', {
+function listen(channel: string, callback: (value: string) => void): () => void {
+  const handler = (_event: unknown, value: string) => callback(value);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+const bridge: FloZBridge = {
   getPlatformInfo: () => ipcRenderer.sendSync('platform:info'),
-
-  openProjectDialog: () => ipcRenderer.invoke('dialog:openProject'),
-
-  saveProjectDialog: (content: string, filePath?: string) =>
-    ipcRenderer.invoke('dialog:saveProject', { content, filePath }),
-
-  saveProjectAsDialog: (content: string, defaultName?: string) =>
-    ipcRenderer.invoke('dialog:saveProjectAs', { content, defaultName }),
-
-  exportFileDialog: (data: string | Uint8Array, defaultName: string, filters?: any[]) =>
-    ipcRenderer.invoke('dialog:exportFile', { data, defaultName, filters }),
-
-  getRecentProjects: () => ipcRenderer.invoke('recents:get'),
-
-  onMenuCommand: (callback: (action: string) => void) => {
-    const handler = (_event: any, action: string) => callback(action);
-    ipcRenderer.on('menu:action', handler);
-    return () => {
-      ipcRenderer.removeListener('menu:action', handler);
-    };
+  openProjectDialog: () => ipcRenderer.invoke('project:open'),
+  openRecentProject: (filePath) => ipcRenderer.invoke('project:open-recent', filePath),
+  saveProjectDialog: (content, defaultName, filePath) => ipcRenderer.invoke('project:save', content, defaultName, filePath),
+  saveProjectAsDialog: (content, defaultName) => ipcRenderer.invoke('project:save-as', content, defaultName),
+  exportFileDialog: (data, defaultName, filters) => ipcRenderer.invoke('file:export', data, defaultName, filters),
+  getRecentProjects: () => ipcRenderer.invoke('project:recent'),
+  onMenuCommand: (callback) => listen('menu:action', callback),
+  onOpenFile: (callback) => {
+    const stop = listen('file:open', callback);
+    // The program may have been started by opening a file, before the page was listening
+    ipcRenderer.send('file:ready');
+    return stop;
   },
+  setWindowModified: (modified) => ipcRenderer.send('window:modified', modified),
+  closeWindow: () => ipcRenderer.send('window:close'),
+};
 
-  showNotification: (title: string, body: string) =>
-    ipcRenderer.send('notification:show', { title, body }),
-
-  setWindowModified: (modified: boolean) =>
-    ipcRenderer.send('window:setModified', modified),
-});
+contextBridge.exposeInMainWorld('flozBridge', bridge);

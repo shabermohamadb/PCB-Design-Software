@@ -117,12 +117,10 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
       expect(AuthService.isAuthenticated()).toBe(false);
     });
 
-    it('authenticates user and transitions from guest to authenticated', async () => {
-      const user = await AuthService.login('lead_engineer@floz.dev');
-      expect(user.email).toBe('lead_engineer@floz.dev');
-      expect(user.isGuest).toBe(false);
-      expect(AuthService.isGuest()).toBe(false);
-      expect(AuthService.isAuthenticated()).toBe(true);
+    it('does not sign anybody in without an account service', async () => {
+      await expect(AuthService.login('lead_engineer@floz.dev', 'password')).rejects.toThrow(/no account service/i);
+      expect(AuthService.isGuest()).toBe(true);
+      expect(AuthService.isAuthenticated()).toBe(false);
     });
 
     it('supports logging out and returning to Guest mode cleanly', () => {
