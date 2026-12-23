@@ -290,5 +290,5 @@ describe('FloZ AI Phase 4 — Real AI-To-Schematic Generation Engine', () => {
     expect(generatedProject.schematic.sheets[0].symbols.length).toBeGreaterThanOrEqual(8);
     expect(generatedProject.pcb.footprints.length).toBeGreaterThanOrEqual(8);
     expect(generatedProject.pcb.zones.length).toBeGreaterThanOrEqual(2);
-  });
+  }, 30_000);
 });

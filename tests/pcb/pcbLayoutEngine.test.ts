@@ -5,6 +5,7 @@
  * board stackup calculations, ratsnest, DRC, and transactional state integrity.
  */
 
+import { padWorldPosition } from '../../src/core/pcb/boardItems';
 import { describe, it, expect } from 'vitest';
 import {
   ApexProject,
@@ -114,7 +115,7 @@ describe('FloZ AI PCB Layout Engine — KiCad-Class Core Suite', () => {
       // Find first footprint and its first pad
       const fp = pcb.footprints[0];
       const pad = fp.pads[0];
-      const padWorldPos: Point2D = { x: fp.x + pad.x, y: fp.y + pad.y };
+      const padWorldPos: Point2D = padWorldPosition(fp, pad);
 
       const hit = InteractiveRouter.findPadAtPosition(pcb, padWorldPos, fp.layer);
       expect(hit).toBeDefined();
@@ -154,8 +155,11 @@ describe('FloZ AI PCB Layout Engine — KiCad-Class Core Suite', () => {
 
       const fillRes = ZoneEngine.fillZone(zone, pcb, rules);
       expect(fillRes.isFilled).toBe(true);
-      expect(fillRes.filledPolygons.length).toBe(1);
-      expect(fillRes.filledPolygons[0].length).toBe(4);
+      // The fill is the outline minus the clearance around foreign copper, never the bare outline
+      expect(fillRes.areaMm2).toBeGreaterThan(0);
+      expect(fillRes.areaMm2).toBeLessThan(75 * 55);
+      const filled = { ...pcb, zones: [{ ...zone, filledPolygons: fillRes.filledPolygons }] };
+      expect(DRCEngine.run({ ...demo, pcb: filled }).filter((v) => v.code === 'DRC004' || v.code === 'DRC009')).toEqual([]);
 
       // Verify thermal spokes generated
       expect(fillRes.thermalSpokes.length).toBeGreaterThan(0);
@@ -188,7 +192,7 @@ describe('FloZ AI PCB Layout Engine — KiCad-Class Core Suite', () => {
 
       const refilledPCB = ZoneEngine.refillAllZones(demo.pcb, demo.designRules);
       expect(refilledPCB.zones[0].isFilled).toBe(true);
-      expect(refilledPCB.zones[0].filledPolygons?.length).toBe(1);
+      expect(refilledPCB.zones[0].filledPolygons?.length).toBeGreaterThan(0);
     });
   });
 

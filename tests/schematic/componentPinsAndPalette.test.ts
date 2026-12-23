@@ -50,9 +50,10 @@ describe('Component Pins & Connectivity Verification', () => {
 
       const [p1, p2] = symDef!.pins;
 
-      // Pin numbers must be '1' and '2'
+      // Pin numbers must match the pads of the real part. The crystal of a 3225 package sits on
+      // pads 1 and 3; pads 2 and 4 are its grounded case.
       expect(p1.number).toBe('1');
-      expect(p2.number).toBe('2');
+      expect(p2.number).toBe(symId === 'device_crystal' ? '3' : '2');
 
       // Pin visibility must be true for EDA standard readability
       expect(p1.visible).toBe(true);

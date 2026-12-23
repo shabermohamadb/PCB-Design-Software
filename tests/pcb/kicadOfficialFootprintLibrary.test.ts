@@ -65,7 +65,7 @@ describe('Official KiCad Footprint Library Integration Suite', () => {
       const passives = kicadLibraryManager.searchFootprints('', 'Passives');
       expect(passives.length).toBeGreaterThan(0);
       passives.forEach((p) => {
-        expect(['Resistor_SMD', 'Resistor_THT', 'Capacitor_SMD', 'Capacitor_THT', 'Inductor_SMD']).toContain(p.library);
+        expect(['Resistor_SMD', 'Resistor_THT', 'Capacitor_SMD', 'Capacitor_THT', 'Capacitor_Tantalum_SMD', 'Inductor_SMD']).toContain(p.library);
       });
 
       const icSearch = kicadLibraryManager.searchFootprints('SOIC');

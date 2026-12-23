@@ -228,6 +228,9 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
 
     it('dynamically recalculates ratsnest airwire coordinates when footprint moves', () => {
       const project = createDemoProject();
+      // The reference board is fully routed, so take its copper away to see the airwires
+      expect(RatsnestGenerator.generate(project.pcb)).toHaveLength(0);
+      project.pcb = { ...project.pcb, tracks: [], vias: [], zones: [] };
       const initialRats = RatsnestGenerator.generate(project.pcb);
       expect(initialRats.length).toBeGreaterThan(0);
 
