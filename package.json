@@ -20,6 +20,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "build:footprints": "node scripts/build/bundle-footprints.mjs",
+    "build:demo": "vite-node scripts/build/generate-demo.ts",
     "desktop:build:electron": "node scripts/buildElectron.js",
     "desktop:build": "npm run build && npm run desktop:build:electron",
     "desktop:dev": "npm run desktop:build:electron && electron dist-electron/main.cjs",
@@ -50,6 +52,7 @@
     "tailwindcss": "^3.4.17",
     "typescript": "~5.7.2",
     "vite": "^6.2.0",
+    "vite-node": "^3.2.4",
     "vitest": "^3.0.7"
   }
 }

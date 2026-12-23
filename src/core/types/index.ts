@@ -284,7 +284,8 @@ export interface PCBPad {
   y: number;
   width: number; // in mm
   height: number;
-  drillDiameter?: number; // for through-hole
+  drillDiameter?: number; // for through-hole; the narrow side of a slotted hole
+  drillSlot?: { width: number; height: number }; // milled slot, in the pad's own axes
   layers: PCBLayerId[];
   netId?: string;
   netName?: string;

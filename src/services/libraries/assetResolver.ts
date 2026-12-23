@@ -13,6 +13,7 @@ import {
   PCBFootprintInstance,
 } from '@core/types';
 import { libraryRegistry } from './libraryRegistry';
+import { padNumbersForPin } from '../../core/pcb/pinMapping';
 import { footprintLibrary, BUILTIN_FOOTPRINTS } from './footprintLibrary';
 import { ComponentRegistry } from './componentRegistry';
 
@@ -206,22 +207,14 @@ export class PinMappingValidator {
     symbol: SymbolDefinition,
     footprint: FootprintDefinition
   ): { compatible: boolean; missingPads: string[]; unmappedPins: string[] } {
-    const padNumbers = new Set(footprint.pads.map((p) => p.number));
     const missingPads: string[] = [];
-    const unmappedPins: string[] = [];
-
+    const used = new Set<string>();
     symbol.pins.forEach((pin) => {
-      if (!padNumbers.has(pin.number)) {
-        missingPads.push(pin.number);
-      }
+      const pads = padNumbersForPin(pin, footprint.id, footprint.pads);
+      if (pads.length === 0) missingPads.push(pin.number);
+      pads.forEach((n) => used.add(n));
     });
-
-    const symbolPinNumbers = new Set(symbol.pins.map((p) => p.number));
-    footprint.pads.forEach((pad) => {
-      if (!symbolPinNumbers.has(pad.number)) {
-        unmappedPins.push(pad.number);
-      }
-    });
+    const unmappedPins = [...new Set(footprint.pads.map((p) => p.number))].filter((n) => n && !used.has(n));
 
     const compatible = missingPads.length === 0;
 

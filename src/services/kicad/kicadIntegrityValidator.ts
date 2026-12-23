@@ -10,6 +10,7 @@
  * - Never silently creates an electrically or mechanically incorrect component.
  */
 
+import { padNumbersForPin } from '../../core/pcb/pinMapping';
 import {
   SymbolDefinition,
   SchematicSymbolInstance,
@@ -100,8 +101,6 @@ export class KiCadIntegrityValidator {
     const unmappedPins: string[] = [];
     let pinNumberingPassed = true;
     if (symbolDef && pins.length > 0 && pads.length > 0) {
-      const padNums = new Set(pads.map((p) => String(p.number)));
-
       // Pin count check: symbol pins cannot exceed physical footprint pads
       if (pins.length > pads.length) {
         errors.push(
@@ -111,13 +110,10 @@ export class KiCadIntegrityValidator {
       }
 
       for (const pin of pins) {
-        const pinNumStr = String(pin.number);
-        if (!padNums.has(pinNumStr) && !padNums.has(pin.name)) {
-          unmappedPins.push(pinNumStr);
-        }
+        if (padNumbersForPin(pin, footprint.id, pads).length === 0) unmappedPins.push(String(pin.number));
       }
 
-      if (unmappedPins.length > 0 && pins.length > pads.length) {
+      if (unmappedPins.length > 0) {
         errors.push(`Unmapped symbol pins without matching footprint pads: ${unmappedPins.join(', ')}`);
         pinNumberingPassed = false;
       }

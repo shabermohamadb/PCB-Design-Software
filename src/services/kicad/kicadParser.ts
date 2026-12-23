@@ -188,22 +188,35 @@ function mapPadShape(shapeStr: string): PadShape {
   return 'rect';
 }
 
-function mapLayerName(layerStr: string): PCBLayerId {
-  const lower = (layerStr || '').toLowerCase();
-  if (lower === 'f.cu' || lower === 'top') return 'F.Cu';
-  if (lower === 'b.cu' || lower === 'bottom') return 'B.Cu';
-  if (lower.includes('silk') || lower === 'f.silkscreen' || lower === 'f.silk') return 'F.Silkscreen';
-  if (lower.includes('bsilk') || lower === 'b.silkscreen' || lower === 'b.silk') return 'B.Silkscreen';
-  if (lower.includes('mask') || lower === 'f.mask') return 'F.Mask';
-  if (lower.includes('bmask') || lower === 'b.mask') return 'B.Mask';
-  if (lower.includes('paste') || lower === 'f.paste') return 'F.Paste';
-  if (lower.includes('bpaste') || lower === 'b.paste') return 'B.Paste';
-  if (lower.includes('crtyd') || lower === 'f.crtyd') return 'F.CrtYd';
-  if (lower.includes('bcrtyd') || lower === 'b.crtyd') return 'B.CrtYd';
-  if (lower.includes('fab') || lower === 'f.fab') return 'F.Fab';
-  if (lower.includes('bfab') || lower === 'b.fab') return 'B.Fab';
-  if (lower.includes('edge') || lower === 'edge.cuts') return 'Edge.Cuts';
-  return 'F.Cu';
+const KICAD_LAYER_NAMES: Record<string, PCBLayerId> = {
+  'f.cu': 'F.Cu', top: 'F.Cu', 'b.cu': 'B.Cu', bottom: 'B.Cu',
+  'in1.cu': 'In1.Cu', 'in2.cu': 'In2.Cu', 'in3.cu': 'In3.Cu', 'in4.cu': 'In4.Cu',
+  'f.silks': 'F.Silkscreen', 'f.silkscreen': 'F.Silkscreen', 'f.silk': 'F.Silkscreen',
+  'b.silks': 'B.Silkscreen', 'b.silkscreen': 'B.Silkscreen', 'b.silk': 'B.Silkscreen',
+  'f.mask': 'F.Mask', 'b.mask': 'B.Mask', 'f.paste': 'F.Paste', 'b.paste': 'B.Paste',
+  'f.adhes': 'F.Adhesive', 'f.adhesive': 'F.Adhesive', 'b.adhes': 'B.Adhesive', 'b.adhesive': 'B.Adhesive',
+  'f.crtyd': 'F.Courtyard', 'f.courtyard': 'F.Courtyard', 'b.crtyd': 'B.Courtyard', 'b.courtyard': 'B.Courtyard',
+  'f.fab': 'F.Fab', 'b.fab': 'B.Fab', 'edge.cuts': 'Edge.Cuts', margin: 'Margin',
+};
+
+/** Our layer for a KiCad layer name, or undefined for user layers that have no equivalent */
+function mapLayerName(layerStr: string): PCBLayerId | undefined {
+  return KICAD_LAYER_NAMES[(layerStr || '').toLowerCase()];
+}
+
+/** Pad layers with KiCad wildcards such as `*.Cu` and `F&B.Mask` written out */
+function expandPadLayers(node: SExpr[] | null, type: PadType): PCBLayerId[] {
+  const layers = new Set<PCBLayerId>();
+  (node || []).slice(1).forEach((entry) => {
+    if (typeof entry !== 'string') return;
+    const both = /^(?:\*|F&B)\.(.+)$/i.exec(entry);
+    (both ? [`F.${both[1]}`, `B.${both[1]}`] : [entry]).forEach((name) => {
+      const layer = mapLayerName(name);
+      if (layer) layers.add(layer);
+    });
+  });
+  if (layers.size === 0) return type === 'smd' ? ['F.Cu', 'F.Mask', 'F.Paste'] : ['F.Cu', 'B.Cu', 'F.Mask', 'B.Mask'];
+  return [...layers];
 }
 
 // ==========================================
@@ -753,6 +766,69 @@ export interface KiCadFootprintParseResult {
   errors: string[];
 }
 
+/** Numbers of a list node, e.g. (at 1 2 90) → [1, 2, 90] */
+function nodeNumbers(node: SExpr[] | null): number[] {
+  return node ? node.slice(1).map((v) => parseFloat(v as string)).filter((n) => Number.isFinite(n)) : [];
+}
+
+function nodePoint(node: SExpr[] | null): Point2D | null {
+  const [x, y] = nodeNumbers(node);
+  return x === undefined || y === undefined ? null : { x, y };
+}
+
+function nodeText(node: SExpr[] | null): string {
+  return node && typeof node[1] === 'string' ? node[1] : '';
+}
+
+/** Line width: `(stroke (width w))` since KiCad 6, `(width w)` before */
+function strokeWidthOf(item: SExpr[], fallback = 0.12): number {
+  const stroke = getSubList(item, 'stroke');
+  const [w] = nodeNumbers((stroke && getSubList(stroke, 'width')) || getSubList(item, 'width'));
+  return w !== undefined && w > 0 ? w : fallback;
+}
+
+function shapePoints(item: SExpr[]): Point2D[] {
+  const pts = getSubList(item, 'pts');
+  return pts ? getAllSubLists(pts, 'xy').map(nodePoint).filter((p): p is Point2D => p !== null) : [];
+}
+
+/** Points along an arc that is given either by three points or by centre, start and angle (KiCad 5) */
+function arcOutline(item: SExpr[]): Point2D[] {
+  const start = nodePoint(getSubList(item, 'start'));
+  const mid = nodePoint(getSubList(item, 'mid'));
+  const end = nodePoint(getSubList(item, 'end'));
+  if (!start || !end) return [];
+  let centre: Point2D;
+  let from: number;
+  let sweep: number;
+  let radius: number;
+  if (mid) {
+    const d = 2 * (start.x * (mid.y - end.y) + mid.x * (end.y - start.y) + end.x * (start.y - mid.y));
+    if (Math.abs(d) < 1e-9) return [start, end];
+    const arc = compute3PointArc(start.x, start.y, mid.x, mid.y, end.x, end.y);
+    centre = { x: arc.cx, y: arc.cy };
+    radius = arc.radius;
+    from = arc.startAngle;
+    sweep = arc.endAngle - arc.startAngle;
+    // compute3PointArc reports whether the angle grows from start to end through the midpoint
+    if (arc.counterclockwise) while (sweep <= 0) sweep += 2 * Math.PI;
+    else while (sweep >= 0) sweep -= 2 * Math.PI;
+  } else {
+    // KiCad 5: `start` is the centre and `end` is the start of the arc
+    const [deg] = nodeNumbers(getSubList(item, 'angle'));
+    if (deg === undefined) return [start, end];
+    centre = start;
+    radius = Math.hypot(end.x - start.x, end.y - start.y);
+    from = Math.atan2(end.y - start.y, end.x - start.x);
+    sweep = (deg * Math.PI) / 180;
+  }
+  const steps = Math.max(4, Math.ceil(Math.abs(sweep) / (Math.PI / 18)));
+  return Array.from({ length: steps + 1 }, (_, i) => ({
+    x: centre.x + radius * Math.cos(from + (sweep * i) / steps),
+    y: centre.y + radius * Math.sin(from + (sweep * i) / steps),
+  }));
+}
+
 export class KiCadFootprintParser {
   public static parse(content: string, defaultLibName = 'Imported_Footprints'): KiCadFootprintParseResult {
     const warnings: string[] = [];
@@ -778,15 +854,10 @@ export class KiCadFootprintParser {
       return { footprints, warnings, errors };
     }
 
-    let fpNodes: SExpr[][] = [];
-    if (rootList[0] === 'footprint' || rootList[0] === 'module') {
-      fpNodes = [rootList];
-    } else {
-      fpNodes = getAllSubLists(rootList, 'footprint');
-      if (fpNodes.length === 0) {
-        fpNodes = getAllSubLists(rootList, 'module');
-      }
-    }
+    const fpNodes =
+      rootList[0] === 'footprint' || rootList[0] === 'module'
+        ? [rootList]
+        : [...getAllSubLists(rootList, 'footprint'), ...getAllSubLists(rootList, 'module')];
 
     if (fpNodes.length === 0) {
       errors.push(`Unrecognized footprint keyword '${rootList[0]}'. Expected 'footprint' or 'module'.`);
@@ -795,356 +866,261 @@ export class KiCadFootprintParser {
 
     for (const fpNode of fpNodes) {
       try {
-        const rawName = typeof fpNode[1] === 'string' ? fpNode[1] : 'Unnamed_Footprint';
-        const nameParts = rawName.split(':');
-        const fpName = nameParts.pop() || rawName;
-        const libName = nameParts.length > 0 ? nameParts.join(':') : defaultLibName;
-
-        const descrNode = getSubList(fpNode, 'descr');
-        const tagsNode = getSubList(fpNode, 'tags');
-        const description = descrNode && typeof descrNode[1] === 'string' ? descrNode[1] : '';
-        const tags = tagsNode && typeof tagsNode[1] === 'string' ? tagsNode[1].split(/\s+/) : [];
-
-        const pads: PCBPad[] = [];
-        const shapes: FootprintGraphicShape[] = [];
-        let isSMD = false;
-
-        // Model 3D Reference
-        const modelNode = getSubList(fpNode, 'model');
-        let model3DPath = '';
-        if (modelNode && typeof modelNode[1] === 'string') {
-          model3DPath = modelNode[1];
-        }
-
-        // Iterate sub-nodes for pads and graphics
-        for (const item of fpNode) {
-          if (!Array.isArray(item)) continue;
-
-          const keyword = item[0];
-
-          if (keyword === 'pad') {
-            // (pad "NUM" smd/thru_hole rect/roundrect/circle/oval (at x y rot) (size w h) (drill d) (layers ...))
-            const padNum = typeof item[1] === 'string' ? item[1] : `${pads.length + 1}`;
-            const padTypeStr = typeof item[2] === 'string' ? item[2] : 'smd';
-            const padShapeStr = typeof item[3] === 'string' ? item[3] : 'rect';
-
-            const padType: PadType = padTypeStr.includes('thru') || padTypeStr === 'through_hole' ? 'through_hole' : 'smd';
-            if (padType === 'smd') isSMD = true;
-
-            const padShape = mapPadShape(padShapeStr);
-
-            const atNode = getSubList(item, 'at');
-            const sizeNode = getSubList(item, 'size');
-            const drillNode = getSubList(item, 'drill');
-            const layersNode = getSubList(item, 'layers');
-            const rratioNode = getSubList(item, 'roundrect_rratio');
-
-            const px = atNode ? parseFloat(atNode[1] as string) || 0 : 0;
-            const py = atNode ? parseFloat(atNode[2] as string) || 0 : 0;
-            const padRot = atNode && atNode.length >= 4 ? parseFloat(atNode[3] as string) || 0 : 0;
-            const pw = sizeNode ? parseFloat(sizeNode[1] as string) || 1.0 : 1.0;
-            const ph = sizeNode ? parseFloat(sizeNode[2] as string) || 1.0 : 1.0;
-
-            let drillDia: number | undefined = undefined;
-            if (padType === 'through_hole') {
-              drillDia = 0.8;
-              if (drillNode) {
-                for (let d = 1; d < drillNode.length; d++) {
-                  const val = parseFloat(drillNode[d] as string);
-                  if (!isNaN(val) && val > 0) {
-                    drillDia = val;
-                    break;
-                  }
-                }
-              }
-            }
-
-            const roundRadiusRatio = rratioNode
-              ? parseFloat(rratioNode[1] as string) || 0.25
-              : padShape === 'roundrect'
-              ? 0.25
-              : undefined;
-
-            const layers: PCBLayerId[] = [];
-            if (layersNode) {
-              for (let i = 1; i < layersNode.length; i++) {
-                if (typeof layersNode[i] === 'string') {
-                  layers.push(mapLayerName(layersNode[i] as string));
-                }
-              }
-            }
-            if (layers.length === 0) {
-              layers.push(padType === 'through_hole' ? 'F.Cu' : 'F.Cu');
-            }
-
-            pads.push({
-              id: `pad_${padNum}_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-              number: padNum,
-              name: padNum,
-              type: padType,
-              shape: padShape,
-              x: px,
-              y: py,
-              width: pw,
-              height: ph,
-              drillDiameter: drillDia,
-              layers,
-              rotation: padRot,
-              roundRadiusRatio,
-            });
-          } else if (keyword === 'fp_line' || keyword === 'gr_line') {
-            // (fp_line (start x1 y1) (end x2 y2) (layer ...) (stroke (width w)))
-            const startNode = getSubList(item, 'start');
-            const endNode = getSubList(item, 'end');
-            const layerNode = getSubList(item, 'layer');
-
-            if (startNode && endNode) {
-              const layer = mapLayerName(layerNode && typeof layerNode[1] === 'string' ? layerNode[1] : 'F.Silkscreen');
-              shapes.push({
-                type: 'line',
-                layer,
-                points: [
-                  { x: parseFloat(startNode[1] as string) || 0, y: parseFloat(startNode[2] as string) || 0 },
-                  { x: parseFloat(endNode[1] as string) || 0, y: parseFloat(endNode[2] as string) || 0 },
-                ],
-                strokeWidth: 0.15,
-              });
-            }
-          } else if (keyword === 'fp_rect' || keyword === 'gr_rect') {
-            const startNode = getSubList(item, 'start');
-            const endNode = getSubList(item, 'end');
-            const layerNode = getSubList(item, 'layer');
-
-            if (startNode && endNode) {
-              const x1 = parseFloat(startNode[1] as string) || 0;
-              const y1 = parseFloat(startNode[2] as string) || 0;
-              const x2 = parseFloat(endNode[1] as string) || 0;
-              const y2 = parseFloat(endNode[2] as string) || 0;
-              const layer = mapLayerName(layerNode && typeof layerNode[1] === 'string' ? layerNode[1] : 'F.Silkscreen');
-
-              shapes.push({
-                type: 'rect',
-                layer,
-                x: (x1 + x2) / 2,
-                y: (y1 + y2) / 2,
-                width: Math.abs(x2 - x1),
-                height: Math.abs(y2 - y1),
-                strokeWidth: 0.15,
-              });
-            }
-          } else if (keyword === 'fp_circle' || keyword === 'gr_circle') {
-            const centerNode = getSubList(item, 'center');
-            const endNode = getSubList(item, 'end');
-            const layerNode = getSubList(item, 'layer');
-
-            if (centerNode && endNode) {
-              const cx = parseFloat(centerNode[1] as string) || 0;
-              const cy = parseFloat(centerNode[2] as string) || 0;
-              const ex = parseFloat(endNode[1] as string) || 0;
-              const ey = parseFloat(endNode[2] as string) || 0;
-              const radius = Math.hypot(ex - cx, ey - cy);
-              const layer = mapLayerName(layerNode && typeof layerNode[1] === 'string' ? layerNode[1] : 'F.Silkscreen');
-
-              shapes.push({
-                type: 'circle',
-                layer,
-                x: cx,
-                y: cy,
-                radius,
-                strokeWidth: 0.15,
-              });
-            }
-          } else if (keyword === 'fp_arc' || keyword === 'gr_arc') {
-            const startNode = getSubList(item, 'start');
-            const midNode = getSubList(item, 'mid');
-            const endNode = getSubList(item, 'end');
-            const layerNode = getSubList(item, 'layer');
-
-            if (startNode && midNode && endNode) {
-              const x1 = parseFloat(startNode[1] as string) || 0;
-              const y1 = parseFloat(startNode[2] as string) || 0;
-              const x2 = parseFloat(midNode[1] as string) || 0;
-              const y2 = parseFloat(midNode[2] as string) || 0;
-              const x3 = parseFloat(endNode[1] as string) || 0;
-              const y3 = parseFloat(endNode[2] as string) || 0;
-              const arc = compute3PointArc(x1, y1, x2, y2, x3, y3);
-              const layer = mapLayerName(layerNode && typeof layerNode[1] === 'string' ? layerNode[1] : 'F.Silkscreen');
-
-              shapes.push({
-                type: 'arc',
-                layer,
-                x: arc.cx,
-                y: arc.cy,
-                radius: arc.radius,
-                startAngle: arc.startAngle,
-                endAngle: arc.endAngle,
-                strokeWidth: 0.15,
-              });
-            }
-          } else if (keyword === 'fp_poly' || keyword === 'gr_poly') {
-            const ptsNode = getSubList(item, 'pts');
-            const layerNode = getSubList(item, 'layer');
-            if (ptsNode) {
-              const points: Point2D[] = [];
-              for (const pt of ptsNode) {
-                if (Array.isArray(pt) && pt[0] === 'xy') {
-                  points.push({
-                    x: parseFloat(pt[1] as string) || 0,
-                    y: parseFloat(pt[2] as string) || 0,
-                  });
-                }
-              }
-              if (points.length >= 3) {
-                const layer = mapLayerName(layerNode && typeof layerNode[1] === 'string' ? layerNode[1] : 'F.Silkscreen');
-                shapes.push({
-                  type: 'polygon',
-                  layer,
-                  points,
-                  strokeWidth: 0.15,
-                });
-              }
-            }
-          } else if (keyword === 'fp_text') {
-            const textContent = typeof item[2] === 'string' ? item[2] : (typeof item[1] === 'string' ? item[1] : '');
-            const atNode = getSubList(item, 'at');
-            const layerNode = getSubList(item, 'layer');
-            const effectsNode = getSubList(item, 'effects');
-            let fontSize = 1.0;
-            if (effectsNode) {
-              const fontNode = getSubList(effectsNode, 'font');
-              if (fontNode) {
-                const sizeNode = getSubList(fontNode, 'size');
-                if (sizeNode) fontSize = parseFloat(sizeNode[1] as string) || 1.0;
-              }
-            }
-            if (textContent && atNode) {
-              const layer = mapLayerName(layerNode && typeof layerNode[1] === 'string' ? layerNode[1] : 'F.Silkscreen');
-              shapes.push({
-                type: 'text',
-                layer,
-                x: parseFloat(atNode[1] as string) || 0,
-                y: parseFloat(atNode[2] as string) || 0,
-                text: textContent,
-                fontSize,
-              });
-            }
-          }
-        }
-
-        // Calculate Courtyard Bounds from F.Courtyard shapes if available, otherwise from pads
-        let minX = -1.5, maxX = 1.5, minY = -1.5, maxY = 1.5;
-        const courtyardShapes = shapes.filter((s) => s.layer === 'F.Courtyard');
-
-        if (courtyardShapes.length > 0) {
-          minX = Infinity;
-          maxX = -Infinity;
-          minY = Infinity;
-          maxY = -Infinity;
-
-          courtyardShapes.forEach((s) => {
-            if (s.type === 'rect' && s.x !== undefined && s.y !== undefined && s.width && s.height) {
-              minX = Math.min(minX, s.x - s.width / 2);
-              maxX = Math.max(maxX, s.x + s.width / 2);
-              minY = Math.min(minY, s.y - s.height / 2);
-              maxY = Math.max(maxY, s.y + s.height / 2);
-            } else if ((s.type === 'line' || s.type === 'polygon') && s.points) {
-              s.points.forEach((pt) => {
-                minX = Math.min(minX, pt.x);
-                maxX = Math.max(maxX, pt.x);
-                minY = Math.min(minY, pt.y);
-                maxY = Math.max(maxY, pt.y);
-              });
-            }
-          });
-        } else if (pads.length > 0) {
-          minX = Infinity;
-          maxX = -Infinity;
-          minY = Infinity;
-          maxY = -Infinity;
-          pads.forEach((p) => {
-            const hw = p.width / 2 + 0.3;
-            const hh = p.height / 2 + 0.3;
-            if (p.x - hw < minX) minX = p.x - hw;
-            if (p.x + hw > maxX) maxX = p.x + hw;
-            if (p.y - hh < minY) minY = p.y - hh;
-            if (p.y + hh > maxY) maxY = p.y + hh;
-          });
-        }
-
-        // Parse 3D Model transforms if present
-        let model3DRef = undefined;
-        if (model3DPath) {
-          let offX = 0, offY = 0, offZ = 0.5;
-          let rotX = 0, rotY = 0, rotZ = 0;
-          let scX = 1, scY = 1, scZ = 1;
-
-          if (modelNode) {
-            const offsetNode = getSubList(modelNode, 'offset');
-            if (offsetNode) {
-              const xyzNode = getSubList(offsetNode, 'xyz');
-              if (xyzNode) {
-                offX = parseFloat(xyzNode[1] as string) || 0;
-                offY = parseFloat(xyzNode[2] as string) || 0;
-                offZ = (parseFloat(xyzNode[3] as string) || 0) + 0.04;
-              }
-            }
-
-            const scaleNode = getSubList(modelNode, 'scale');
-            if (scaleNode) {
-              const xyzNode = getSubList(scaleNode, 'xyz');
-              if (xyzNode) {
-                scX = parseFloat(xyzNode[1] as string) || 1;
-                scY = parseFloat(xyzNode[2] as string) || 1;
-                scZ = parseFloat(xyzNode[3] as string) || 1;
-              }
-            }
-
-            const rotateNode = getSubList(modelNode, 'rotate');
-            if (rotateNode) {
-              const xyzNode = getSubList(rotateNode, 'xyz');
-              if (xyzNode) {
-                rotX = parseFloat(xyzNode[1] as string) || 0;
-                rotY = parseFloat(xyzNode[2] as string) || 0;
-                rotZ = parseFloat(xyzNode[3] as string) || 0;
-              }
-            }
-          }
-
-          model3DRef = {
-            modelPath: model3DPath,
-            packageType: fpName,
-            offsetX: offX,
-            offsetY: offY,
-            offsetZ: offZ,
-            rotationX: rotX,
-            rotationY: rotY,
-            rotationZ: rotZ,
-            scaleX: scX,
-            scaleY: scY,
-            scaleZ: scZ,
-          };
-        }
-
-        const footprintDef: FootprintDefinition = {
-          id: `${libName}:${fpName}`,
-          name: fpName,
-          library: libName,
-          description: description || `Imported footprint ${fpName}`,
-          keywords: tags.length > 0 ? tags : [fpName.toLowerCase()],
-          category: libName,
-          pads,
-          shapes,
-          courtyard: { minX, maxX, minY, maxY },
-          isSMD,
-          model3D: model3DRef,
-        };
-
-        footprints.push(footprintDef);
+        footprints.push(this.parseFootprint(fpNode, defaultLibName, warnings));
       } catch (err: any) {
         warnings.push(`Error parsing footprint node: ${err.message}`);
       }
     }
 
     return { footprints, warnings, errors };
+  }
+
+  private static parseFootprint(fpNode: SExpr[], defaultLibName: string, warnings: string[]): FootprintDefinition {
+    const rawName = typeof fpNode[1] === 'string' ? fpNode[1] : 'Unnamed_Footprint';
+    const nameParts = rawName.split(':');
+    const fpName = nameParts.pop() || rawName;
+    const libName = nameParts.length > 0 ? nameParts.join(':') : defaultLibName;
+    const description = nodeText(getSubList(fpNode, 'descr'));
+    const tags = nodeText(getSubList(fpNode, 'tags')).split(/\s+/).filter(Boolean);
+
+    const pads: PCBPad[] = [];
+    const shapes: FootprintGraphicShape[] = [];
+
+    for (const item of fpNode) {
+      if (!Array.isArray(item)) continue;
+      const keyword = item[0];
+      if (keyword === 'pad') {
+        const pad = this.parsePad(item, pads.length, fpName, warnings);
+        if (pad) pads.push(pad);
+        continue;
+      }
+      if (keyword === 'property' || keyword === 'fp_text') {
+        const text = this.parseText(item);
+        if (text) shapes.push(text);
+        continue;
+      }
+      if (typeof keyword !== 'string' || !/^(fp|gr)_/.test(keyword)) continue;
+      // Drawing, comment and other user layers are not manufactured and are left out
+      const layer = mapLayerName(nodeText(getSubList(item, 'layer')) || 'F.SilkS');
+      if (!layer) continue;
+      const strokeWidth = strokeWidthOf(item);
+      const start = nodePoint(getSubList(item, 'start'));
+      const end = nodePoint(getSubList(item, 'end'));
+
+      switch (keyword.slice(3)) {
+        case 'line':
+          if (start && end) shapes.push({ type: 'line', layer, points: [start, end], strokeWidth });
+          break;
+        case 'rect':
+          if (start && end) {
+            shapes.push({
+              type: 'rect',
+              layer,
+              x: (start.x + end.x) / 2,
+              y: (start.y + end.y) / 2,
+              width: Math.abs(end.x - start.x),
+              height: Math.abs(end.y - start.y),
+              strokeWidth,
+            });
+          }
+          break;
+        case 'circle': {
+          const c = nodePoint(getSubList(item, 'center'));
+          if (c && end) shapes.push({ type: 'circle', layer, x: c.x, y: c.y, radius: Math.hypot(end.x - c.x, end.y - c.y), strokeWidth });
+          break;
+        }
+        case 'arc': {
+          const points = arcOutline(item);
+          if (points.length >= 2) shapes.push({ type: 'arc', layer, points, strokeWidth });
+          break;
+        }
+        case 'poly': {
+          const points = shapePoints(item);
+          if (points.length >= 3) shapes.push({ type: 'polygon', layer, points, strokeWidth });
+          break;
+        }
+        default:
+          warnings.push(`${fpName}: '${keyword}' graphics are not supported and were left out.`);
+      }
+    }
+
+    return {
+      id: `${libName}:${fpName}`,
+      name: fpName,
+      library: libName,
+      description: description || `Imported footprint ${fpName}`,
+      keywords: tags.length > 0 ? tags : [fpName.toLowerCase()],
+      category: libName,
+      pads,
+      shapes,
+      courtyard: this.courtyardOf(shapes, pads),
+      isSMD: pads.some((p) => p.type === 'smd') && !pads.some((p) => p.type === 'through_hole' && p.number !== '' && !/^(SH|S\d*|MP)$/i.test(p.number)),
+      model3D: this.parseModel(getSubList(fpNode, 'model'), fpName),
+    };
+  }
+
+  private static parsePad(item: SExpr[], index: number, fpName: string, warnings: string[]): PCBPad | null {
+    const number = typeof item[1] === 'string' ? item[1] : '';
+    const kind = typeof item[2] === 'string' ? item[2] : 'smd';
+    const type: PadType = kind === 'np_thru_hole' ? 'npth' : kind === 'thru_hole' || kind === 'through_hole' ? 'through_hole' : 'smd';
+    const shapeName = typeof item[3] === 'string' ? item[3].toLowerCase() : 'rect';
+
+    const [x = 0, y = 0, angle = 0] = nodeNumbers(getSubList(item, 'at'));
+    let [width, height] = nodeNumbers(getSubList(item, 'size'));
+    if (!(width > 0)) throw new Error(`pad '${number}' of ${fpName} has no size`);
+    if (!(height > 0)) height = width;
+    let cx = x;
+    let cy = y;
+    // KiCad angles turn counter-clockwise on screen, ours turn clockwise
+    const rotation = angle ? ((-angle % 360) + 360) % 360 : 0;
+
+    if (shapeName === 'custom') {
+      // A free-form pad is represented by the rectangle that encloses all of its copper
+      const primitives = getSubList(item, 'primitives');
+      const pts: Point2D[] = [];
+      (primitives || []).forEach((prim) => {
+        if (!Array.isArray(prim)) return;
+        pts.push(...shapePoints(prim));
+        const a = nodePoint(getSubList(prim, 'start'));
+        const b = nodePoint(getSubList(prim, 'end'));
+        const c = nodePoint(getSubList(prim, 'center'));
+        if (c && b) {
+          const r = Math.hypot(b.x - c.x, b.y - c.y);
+          pts.push({ x: c.x - r, y: c.y - r }, { x: c.x + r, y: c.y + r });
+        } else {
+          if (a) pts.push(a);
+          if (b) pts.push(b);
+        }
+      });
+      if (pts.length > 0) {
+        const minX = Math.min(-width / 2, ...pts.map((p) => p.x));
+        const maxX = Math.max(width / 2, ...pts.map((p) => p.x));
+        const minY = Math.min(-height / 2, ...pts.map((p) => p.y));
+        const maxY = Math.max(height / 2, ...pts.map((p) => p.y));
+        const rad = (rotation * Math.PI) / 180;
+        const ox = (minX + maxX) / 2;
+        const oy = (minY + maxY) / 2;
+        cx = x + ox * Math.cos(rad) - oy * Math.sin(rad);
+        cy = y + ox * Math.sin(rad) + oy * Math.cos(rad);
+        width = maxX - minX;
+        height = maxY - minY;
+      }
+      warnings.push(`${fpName}: custom-shaped pad '${number}' is represented by its bounding rectangle.`);
+    }
+
+    const pad: PCBPad = {
+      id: `pad_${index + 1}`,
+      number,
+      name: number,
+      type,
+      shape: mapPadShape(shapeName),
+      x: cx,
+      y: cy,
+      width,
+      height,
+      layers: expandPadLayers(getSubList(item, 'layers'), type),
+      rotation,
+    };
+
+    if (type !== 'smd') {
+      const drill = getSubList(item, 'drill');
+      const sizes = nodeNumbers(drill).filter((n) => n > 0);
+      if (sizes.length === 0) throw new Error(`plated hole '${number}' of ${fpName} has no drill size`);
+      if (sizes.length > 1 && Math.abs(sizes[0] - sizes[1]) > 1e-6) {
+        pad.drillDiameter = Math.min(sizes[0], sizes[1]);
+        pad.drillSlot = { width: sizes[0], height: sizes[1] };
+      } else {
+        pad.drillDiameter = sizes[0];
+      }
+      if (drill && getSubList(drill, 'offset')) {
+        warnings.push(`${fpName}: the hole of pad '${number}' is offset from its copper; the hole is placed at the pad centre.`);
+      }
+    }
+    if (pad.shape === 'roundrect') {
+      const [ratio] = nodeNumbers(getSubList(item, 'roundrect_rratio'));
+      pad.roundRadiusRatio = ratio ?? 0.25;
+    }
+    return pad;
+  }
+
+  private static parseText(item: SExpr[]): FootprintGraphicShape | null {
+    const kind = item[1];
+    const content = typeof item[2] === 'string' ? item[2] : '';
+    if (item[0] === 'property' && kind !== 'Reference' && kind !== 'Value') return null;
+    const hidden = item.includes('hide') || nodeText(getSubList(item, 'hide')) === 'yes';
+    const at = nodeNumbers(getSubList(item, 'at'));
+    const layer = mapLayerName(nodeText(getSubList(item, 'layer')) || 'F.SilkS');
+    if (hidden || !content || at.length < 2 || !layer) return null;
+    const effects = getSubList(item, 'effects');
+    const font = effects && getSubList(effects, 'font');
+    const [fontSize = 1] = nodeNumbers(font ? getSubList(font, 'size') : null);
+    const [strokeWidth = 0.15] = nodeNumbers(font ? getSubList(font, 'thickness') : null);
+    const role = String(kind).toLowerCase();
+    return {
+      type: 'text',
+      layer,
+      x: at[0],
+      y: at[1],
+      text: role === 'reference' ? '${REFERENCE}' : role === 'value' ? '${VALUE}' : content,
+      fontSize,
+      strokeWidth,
+    };
+  }
+
+  /** The drawn courtyard, or the pads plus 0.25 mm when the footprint has none */
+  private static courtyardOf(shapes: FootprintGraphicShape[], pads: PCBPad[]) {
+    const pts: Point2D[] = [];
+    shapes
+      .filter((s) => s.layer === 'F.Courtyard' || s.layer === 'B.Courtyard')
+      .forEach((s) => {
+        if (s.points) pts.push(...s.points);
+        else if (s.type === 'circle') {
+          const r = s.radius || 0;
+          pts.push({ x: s.x! - r, y: s.y! - r }, { x: s.x! + r, y: s.y! + r });
+        } else if (s.type === 'rect') {
+          pts.push({ x: s.x! - s.width! / 2, y: s.y! - s.height! / 2 }, { x: s.x! + s.width! / 2, y: s.y! + s.height! / 2 });
+        }
+      });
+    if (pts.length === 0) {
+      pads.forEach((p) => {
+        const rad = ((p.rotation || 0) * Math.PI) / 180;
+        const hx = (Math.abs(p.width * Math.cos(rad)) + Math.abs(p.height * Math.sin(rad))) / 2 + 0.25;
+        const hy = (Math.abs(p.width * Math.sin(rad)) + Math.abs(p.height * Math.cos(rad))) / 2 + 0.25;
+        pts.push({ x: p.x - hx, y: p.y - hy }, { x: p.x + hx, y: p.y + hy });
+      });
+    }
+    if (pts.length === 0) return { minX: -1, maxX: 1, minY: -1, maxY: 1 };
+    return {
+      minX: Math.min(...pts.map((p) => p.x)),
+      maxX: Math.max(...pts.map((p) => p.x)),
+      minY: Math.min(...pts.map((p) => p.y)),
+      maxY: Math.max(...pts.map((p) => p.y)),
+    };
+  }
+
+  private static parseModel(modelNode: SExpr[] | null, packageType: string) {
+    const modelPath = nodeText(modelNode);
+    if (!modelNode || !modelPath) return undefined;
+    const xyz = (name: string, fallback: number) => {
+      const node = getSubList(modelNode, name);
+      const [x = fallback, y = fallback, z = fallback] = nodeNumbers(node && getSubList(node, 'xyz'));
+      return [x, y, z];
+    };
+    const offset = xyz('offset', 0);
+    const rotate = xyz('rotate', 0);
+    const scale = xyz('scale', 1);
+    return {
+      modelPath,
+      packageType,
+      offsetX: offset[0],
+      offsetY: offset[1],
+      offsetZ: offset[2],
+      rotationX: rotate[0],
+      rotationY: rotate[1],
+      rotationZ: rotate[2],
+      scaleX: scale[0],
+      scaleY: scale[1],
+      scaleZ: scale[2],
+    };
   }
 }

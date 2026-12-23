@@ -5,6 +5,7 @@
 
 import { SchematicPin, Model3DReference, SymbolDefinition, FootprintDefinition } from '@core/types';
 import { libraryRegistry } from './libraryRegistry';
+import { padNumbersForPin } from '../../core/pcb/pinMapping';
 import { BUILTIN_FOOTPRINTS, footprintLibrary } from './footprintLibrary';
 
 export type ComponentCategory =
@@ -385,25 +386,16 @@ export class ComponentRegistry {
       };
     }
 
-    const normalizePin = (n: string): string => {
-      const u = n.toUpperCase();
-      if (u === 'A' || u === '+') return '1';
-      if (u === 'K' || u === '-') return '2';
-      return u;
-    };
-
-    const symPinNums = new Set(pins.filter((p) => p.electricalType !== 'not_connected').map((p) => normalizePin(p.number)));
-    const fpPadNums = new Set(fpDef.pads.map((p) => normalizePin(p.number)));
-
+    const id = fpDef.id;
+    const pads = fpDef.pads;
     const missingPads: string[] = [];
-    symPinNums.forEach((num) => {
-      if (!fpPadNums.has(num)) missingPads.push(num);
+    const used = new Set<string>();
+    pins.forEach((pin) => {
+      const matches = padNumbersForPin(pin, id, pads);
+      matches.forEach((n) => used.add(n));
+      if (matches.length === 0 && pin.electricalType !== 'not_connected') missingPads.push(pin.number);
     });
-
-    const extraPads: string[] = [];
-    fpPadNums.forEach((num) => {
-      if (!symPinNums.has(num)) extraPads.push(num);
-    });
+    const extraPads = [...new Set(pads.map((p) => p.number))].filter((n) => n && !used.has(n));
 
     return {
       compatible: missingPads.length === 0,
