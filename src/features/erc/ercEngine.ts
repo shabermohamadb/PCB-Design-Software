@@ -17,6 +17,7 @@ import {
   PinElectricalType,
   Point2D,
 } from '@core/types';
+import { isBoardPart } from '@core/pcb/boardSync';
 import { NetConnectivitySolver, ResolvedPin, isPowerNetName } from '@core/schematic/connectivity';
 
 type PinCheck = 'OK' | 'WARNING' | 'ERROR';
@@ -77,7 +78,7 @@ export class ERCEngine {
     ) => violations.push({ id: `erc_${id}`, code, severity, source: 'ERC', title, description, sheetId, x: at.x, y: at.y, objectIds });
 
     const solved = NetConnectivitySolver.solveProject(project.schematic);
-    const parts = project.schematic.sheets.flatMap((sheet) => sheet.symbols.map((sym) => ({ sheet, sym }))).filter(({ sym }) => !sym.reference.startsWith('#'));
+    const parts = project.schematic.sheets.flatMap((sheet) => sheet.symbols.map((sym) => ({ sheet, sym }))).filter(({ sym }) => isBoardPart(sym));
 
     // 1. References
     if (cfg.checkDuplicateReferences) {

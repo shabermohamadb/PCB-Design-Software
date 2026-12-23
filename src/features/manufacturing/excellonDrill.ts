@@ -1,86 +1,83 @@
 /**
- * FloZ ECA - Standard Excellon NC Drill File Generator
- * Generates CNC drilling coordinates (.drl) and drill summary reports.
+ * FLOZ ECA - Excellon NC drill files
+ *
+ * Plated and unplated holes go to separate files, as fabricators require, and so do blind and
+ * buried vias of each layer pair. Elongated holes are written as routed slots (G85).
  */
 
-import { ApexProject } from '@core/types';
+import { ApexProject, PCBLayerId } from '@core/types';
+import { BoardHole, boardCopperLayers, boardHoles } from '@core/pcb/boardItems';
+import { isDrilledCutout } from '@core/pcb/layerPlot';
+import { APP_NAME, APP_VERSION } from '@core/appInfo';
+
+export interface DrillFile {
+  /** Added to the project name, such as '-PTH.drl' */
+  suffix: string;
+  content: string;
+  holes: number;
+}
+
+const mm = (v: number): string => (Math.abs(v) < 5e-4 ? '0.000' : v.toFixed(3));
 
 export class ExcellonDrillGenerator {
+  /** All drill files of the board. Files without holes are left out, except the plated one. */
+  public static generateFiles(project: ApexProject): DrillFile[] {
+    const layers = boardCopperLayers(project.pcb);
+    const holes = boardHoles(project.pcb).filter(isDrilledCutout);
+    const span = new Map(project.pcb.vias.filter((v) => v.type !== 'through').map((v) => [v.id, [v.startLayer, v.endLayer] as [PCBLayerId, PCBLayerId]]));
+    const spanOf = (h: BoardHole) => (h.kind === 'via' ? span.get(h.id) : undefined);
+
+    const files = [this.file(project, holes.filter((h) => h.plated && !spanOf(h)), '-PTH.drl', `Plated,1,${layers.length},PTH`)];
+    const unplated = holes.filter((h) => !h.plated);
+    if (unplated.length > 0) files.push(this.file(project, unplated, '-NPTH.drl', `NonPlated,1,${layers.length},NPTH`));
+
+    const pairs = new Map<string, BoardHole[]>();
+    holes.forEach((h) => {
+      const pair = spanOf(h);
+      if (!pair) return;
+      const [a, b] = pair.map((l) => layers.indexOf(l) + 1).sort((p, q) => p - q);
+      const key = `${a},${b}`;
+      pairs.set(key, [...(pairs.get(key) ?? []), h]);
+    });
+    pairs.forEach((list, key) => {
+      const [a, b] = key.split(',').map(Number);
+      const type = a === 1 || b === layers.length ? 'Blind' : 'Buried';
+      files.push(this.file(project, list, `-L${a}-L${b}.drl`, `Plated,${key},${type}`));
+    });
+    return files;
+  }
+
+  /** The file with all plated through holes */
   public static generate(project: ApexProject): string {
-    const pcb = project.pcb;
-    const now = new Date().toISOString();
+    return this.generateFiles(project)[0].content;
+  }
 
-    let drl = '';
-    drl += `; FloZ ECA Excellon NC Drill File\n`;
-    drl += `; Project: ${project.metadata.name}\n`;
-    drl += `; Date: ${now}\n`;
-    drl += `; Units: METRIC (mm)\n`;
-    drl += `M48\n`;
-    drl += `METRIC,TZ\n`;
-
-    // Collect all drill holes grouped by diameter
-    const toolHoles: Map<number, Array<{ x: number; y: number }>> = new Map();
-
-    const addHole = (dia: number, x: number, y: number) => {
-      const roundedDia = Math.round(dia * 100) / 100;
-      if (!toolHoles.has(roundedDia)) {
-        toolHoles.set(roundedDia, []);
-      }
-      toolHoles.get(roundedDia)!.push({ x, y });
-    };
-
-    // 1. Through-hole pads
-    pcb.footprints.forEach((fp) => {
-      const rad = (fp.rotation * Math.PI) / 180;
-      const cosR = Math.cos(rad);
-      const sinR = Math.sin(rad);
-
-      fp.pads.forEach((pad) => {
-        if (pad.type === 'through_hole' && pad.drillDiameter) {
-          const rx = pad.x * cosR - pad.y * sinR;
-          const ry = pad.x * sinR + pad.y * cosR;
-          addHole(pad.drillDiameter, fp.x + rx, fp.y + ry);
-        }
+  private static file(project: ApexProject, holes: BoardHole[], suffix: string, fileFunction: string): DrillFile {
+    const tools = new Map<string, BoardHole[]>();
+    holes.forEach((h) => tools.set(h.diameter.toFixed(3), [...(tools.get(h.diameter.toFixed(3)) ?? []), h]));
+    const sizes = [...tools.keys()].sort((a, b) => Number(a) - Number(b));
+    const name = project.metadata.name.replace(/[\r\n]/g, ' ');
+    const lines = [
+      'M48',
+      `; ${APP_NAME} ${APP_VERSION} drill file`,
+      `; Project: ${name}`,
+      '; FORMAT={-:-/ absolute / metric / decimal}',
+      `; #@! TF.FileFunction,${fileFunction}`,
+      'FMAT,2',
+      'METRIC',
+      ...sizes.map((s, i) => `T${i + 1}C${s}`),
+      '%',
+      'G90',
+      'G05',
+    ];
+    sizes.forEach((s, i) => {
+      lines.push(`T${i + 1}`);
+      tools.get(s)!.forEach((h) => {
+        const [a, b] = h.shape.core;
+        lines.push(b ? `X${mm(a.x)}Y${mm(-a.y)}G85X${mm(b.x)}Y${mm(-b.y)}` : `X${mm(h.x)}Y${mm(-h.y)}`);
       });
     });
-
-    // 2. PCB Vias
-    pcb.vias.forEach((via) => {
-      addHole(via.drillDiameter, via.x, via.y);
-    });
-
-    // 3. Mounting Holes on Edge.Cuts
-    pcb.graphics.forEach((g) => {
-      if (g.layer === 'Edge.Cuts' && g.type === 'circle' && g.x !== undefined && g.y !== undefined && g.radius !== undefined) {
-        addHole(g.radius * 2, g.x, g.y);
-      }
-    });
-
-    // Tool Definition Header (e.g. T01C0.400)
-    let toolIndex = 1;
-    const toolIdMap: Map<number, string> = new Map();
-
-    toolHoles.forEach((_, dia) => {
-      const toolId = `T${toolIndex.toString().padStart(2, '0')}`;
-      toolIdMap.set(dia, toolId);
-      drl += `${toolId}C${dia.toFixed(3)}\n`;
-      toolIndex++;
-    });
-
-    drl += `%\n`; // End of header
-    drl += `G90\n`; // Absolute coordinates
-    drl += `G05\n`; // Drill mode
-
-    // Tool Hits
-    toolHoles.forEach((hits, dia) => {
-      const toolId = toolIdMap.get(dia)!;
-      drl += `${toolId}\n`;
-      hits.forEach((hit) => {
-        drl += `X${hit.x.toFixed(3)}Y${hit.y.toFixed(3)}\n`;
-      });
-    });
-
-    drl += `M30\n`; // End of program
-    return drl;
+    lines.push('T0', 'M30', '');
+    return { suffix, content: lines.join('\n'), holes: holes.length };
   }
 }

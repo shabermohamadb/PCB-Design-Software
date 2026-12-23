@@ -46,11 +46,16 @@ interface Part {
   pins: SchematicPin[];
 }
 
+/** True for symbols that stand for a real part, as opposed to power symbols and simulation sources */
+export function isBoardPart(symbol: Pick<SchematicSymbolInstance, 'reference' | 'symbolDefId'>): boolean {
+  return !!symbol.reference && !symbol.reference.startsWith('#') && !symbol.symbolDefId.startsWith('sim_');
+}
+
 export function schematicParts(project: ApexProject): Part[] {
   const parts = new Map<string, Part>();
   project.schematic.sheets.forEach((sheet) =>
     sheet.symbols.forEach((symbol) => {
-      if (!symbol.reference || symbol.reference.startsWith('#')) return;
+      if (!isBoardPart(symbol)) return;
       const part = parts.get(symbol.reference);
       if (!part) {
         parts.set(symbol.reference, { reference: symbol.reference, value: symbol.value, symbol, pins: [...symbol.pins] });

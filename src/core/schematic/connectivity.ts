@@ -78,7 +78,7 @@ export function sheetPinPosition(block: HierarchicalSheet, pin: HierarchicalShee
   }
 }
 
-function childSheetOf(block: HierarchicalSheet, sheets: SchematicSheet[]): SchematicSheet | undefined {
+export function childSheetOf(block: HierarchicalSheet, sheets: SchematicSheet[]): SchematicSheet | undefined {
   return (
     sheets.find((s) => s.id === block.filename || s.id === block.id) ||
     sheets.find((s) => s.title === block.name || s.title === block.filename)

@@ -1,15 +1,10 @@
-/**
- * FloZ ECA — Manufacturing & Fabrication Outputs Packager
- * Generates and bundles Gerber files, Excellon Drill, BOM, Pick & Place, KiCad files, and DFM report into a ZIP package.
- */
+/** FLOZ ECA - Dialog that checks the design and saves the fabrication package */
 
-import React, { useState } from 'react';
-import JSZip from 'jszip';
-import { ApexProject, PCBLayerId } from '@core/types';
+import React, { useMemo, useState } from 'react';
+import { ApexProject } from '@core/types';
+import { platform } from '../../platform';
 import { GerberGenerator } from './gerberGenerator';
-import { ExcellonDrillGenerator } from './excellonDrill';
-import { BOMGenerator, PickAndPlaceGenerator } from './bomGenerator';
-import { KiCadExporter } from './kicadExporter';
+import { buildFabricationZip, packageName } from './fabricationPackage';
 import { ManufacturingReportGenerator } from './manufacturingReport';
 import { Download, Package, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 
@@ -23,86 +18,22 @@ export const ManufacturingModal: React.FC<Props> = ({ project, isOpen, onClose }
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
-  if (!isOpen) return null;
-
-  const metrics = ManufacturingReportGenerator.generateMetrics(project);
+  // Runs the full design checks, so only while the dialog is open and the project changed
+  const metrics = useMemo(() => (isOpen ? ManufacturingReportGenerator.generateMetrics(project) : null), [isOpen, project]);
+  if (!metrics) return null;
 
   const handleExportZip = async () => {
-    if (!metrics.isManufacturable) {
-      setStatusMessage(`EXPORT BLOCKED: ${metrics.blockReason}`);
-      return;
-    }
-
     setIsGenerating(true);
-    setStatusMessage('Generating RS-274X Gerber Layers...');
-
+    setStatusMessage('Generating files...');
     try {
-      const zip = new JSZip();
-      const prjName = project.metadata.name.replace(/\s+/g, '_').toLowerCase();
-
-      // 1. Gerber Copper, Silk, Mask, Edge layers
-      const layers: Array<{ id: PCBLayerId; ext: string }> = [
-        { id: 'F.Cu', ext: 'GTL' },
-        { id: 'B.Cu', ext: 'GBL' },
-        { id: 'F.Silkscreen', ext: 'GTO' },
-        { id: 'B.Silkscreen', ext: 'GBO' },
-        { id: 'F.Mask', ext: 'GTS' },
-        { id: 'B.Mask', ext: 'GBS' },
-        { id: 'F.Paste', ext: 'GTP' },
-        { id: 'B.Paste', ext: 'GBP' },
-        { id: 'Edge.Cuts', ext: 'GKO' },
-      ];
-
-      layers.forEach(({ id, ext }) => {
-        const content = GerberGenerator.generateLayer(project, id);
-        zip.file(`${prjName}.${ext}`, content);
-      });
-
-      // 2. Excellon NC Drill file
-      setStatusMessage('Generating Excellon NC Drill files...');
-      const drillContent = ExcellonDrillGenerator.generate(project);
-      zip.file(`${prjName}.DRL`, drillContent);
-
-      // 3. BOM CSV
-      setStatusMessage('Generating Bill of Materials...');
-      const bomCsv = BOMGenerator.exportCSV(project);
-      zip.file(`${prjName}_BOM.csv`, bomCsv);
-
-      // 4. Centroid Pick & Place
-      setStatusMessage('Generating Pick and Place Centroid CSV...');
-      const pnpCsv = PickAndPlaceGenerator.generate(project);
-      zip.file(`${prjName}_PickAndPlace.csv`, pnpCsv);
-
-      // 5. KiCad v7/v8/v9 Interchange files
-      setStatusMessage('Generating KiCad Interchange (.kicad_sch, .kicad_pcb)...');
-      const kicadSch = KiCadExporter.exportSchematic(project);
-      const kicadPcb = KiCadExporter.exportPCB(project);
-      zip.file(`${prjName}.kicad_sch`, kicadSch);
-      zip.file(`${prjName}.kicad_pcb`, kicadPcb);
-
-      // 6. Manufacturing DFM Report
-      setStatusMessage('Generating Fabrication Report...');
-      const reportTxt = ManufacturingReportGenerator.generateTextReport(project);
-      zip.file(`${prjName}_Manufacturing_Report.txt`, reportTxt);
-
-      // 7. Generate and trigger download
-      setStatusMessage('Packaging ZIP archive...');
-      const blob = await zip.generateAsync({ type: 'blob' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${prjName}_Fabrication_Package.zip`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setStatusMessage('Fabrication Package Downloaded Successfully!');
-      setTimeout(() => {
-        setIsGenerating(false);
-      }, 1500);
-    } catch (err: any) {
-      setStatusMessage(`Error: ${err.message}`);
+      // Let the message appear before the work blocks the page
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const data = await buildFabricationZip(project, metrics);
+      const saved = await platform.exportFile(data, `${packageName(project)}_Fabrication_Package.zip`, [{ name: 'ZIP archive', extensions: ['zip'] }]);
+      setStatusMessage(saved ? 'Fabrication package saved.' : 'Export cancelled. No file was written.');
+    } catch (error) {
+      setStatusMessage(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
       setIsGenerating(false);
     }
   };
@@ -135,14 +66,14 @@ export const ManufacturingModal: React.FC<Props> = ({ project, isOpen, onClose }
         {/* Content */}
         <div className="p-4 space-y-3">
           <p className="text-xs text-cad-text leading-relaxed">
-            Generate production fabrication outputs compliant with standard PCB manufacturers (JLCPCB, PCBWay, Eurocircuits, OSH Park).
+            One ZIP file with everything needed to have the board made and assembled. Check it in the Gerber viewer before you order.
           </p>
 
           {!metrics.isManufacturable && (
             <div className="p-2 bg-red-500/10 border border-red-500/30 rounded-xs flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
               <AlertTriangle size={14} className="text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold text-xs">Export Blocked by DFM Validation</div>
+                <div className="font-semibold text-xs">Fix this before exporting</div>
                 <div className="text-[11px] text-cad-text mt-0.5">{metrics.blockReason}</div>
               </div>
             </div>
@@ -151,33 +82,33 @@ export const ManufacturingModal: React.FC<Props> = ({ project, isOpen, onClose }
           <div className="space-y-1 border border-cad-border rounded-xs p-2.5 bg-cad-subpanel font-mono text-[11px]">
             <div className="flex items-center gap-2 text-cad-text">
               <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>RS-274X Extended Gerber (Copper, Silk, Mask, Paste, Edge.Cuts)</span>
+              <span>{GerberGenerator.fabricationLayers(project).length} Gerber files: copper ({metrics.layerCount} layers), mask, silkscreen, paste, outline</span>
             </div>
             <div className="flex items-center gap-2 text-cad-text">
               <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Excellon NC Drill File (.DRL) &amp; Tool Definitions</span>
-            </div>
-            <div className="flex items-center gap-2 text-cad-text">
-              <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-              <span>Bill of Materials (BOM) Grouped CSV</span>
+              <span>Excellon drill files, plated and unplated holes apart ({metrics.drillCount} holes)</span>
             </div>
             <div className="flex items-center gap-2 text-cad-text">
               <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>SMT Centroid Pick &amp; Place Position CSV</span>
+              <span>Bill of materials (CSV)</span>
             </div>
             <div className="flex items-center gap-2 text-cad-text">
               <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>KiCad Interoperability Files (.kicad_sch, .kicad_pcb)</span>
+              <span>Pick-and-place positions (CSV)</span>
             </div>
             <div className="flex items-center gap-2 text-cad-text">
               <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Manufacturing &amp; DFM Verification Report (.txt)</span>
+              <span>KiCad project (.kicad_pro, .kicad_sch, .kicad_pcb)</span>
+            </div>
+            <div className="flex items-center gap-2 text-cad-text">
+              <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Manufacturing report (.txt)</span>
             </div>
           </div>
 
           {statusMessage && (
             <div className="p-1.5 bg-blue-500/10 border border-blue-500/30 rounded-xs text-xs text-blue-600 dark:text-blue-300 font-mono flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+              <div className={`w-1.5 h-1.5 rounded-full bg-blue-500 ${isGenerating ? 'animate-pulse' : ''}`} />
               <span>{statusMessage}</span>
             </div>
           )}
@@ -197,7 +128,7 @@ export const ManufacturingModal: React.FC<Props> = ({ project, isOpen, onClose }
             className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-medium text-white rounded-xs flex items-center gap-1.5 shadow-xs transition-colors duration-fast focus-visible:outline-none"
           >
             <Download size={13} />
-            <span>Download Fabrication ZIP</span>
+            <span>Save Fabrication ZIP</span>
           </button>
         </div>
       </div>

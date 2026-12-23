@@ -70,8 +70,9 @@ class Placement {
     return this.boxes.length ? grow(unionBounds(this.boxes), -PART_GAP_MM) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   }
 
-  public isFree(fp: PCBFootprintInstance): boolean {
-    const box = footprintWorldBounds(fp);
+  /** `own` is the extent of the part when placed at the origin, for callers that try many places */
+  public isFree(fp: PCBFootprintInstance, own = footprintWorldBounds({ ...fp, x: 0, y: 0 })): boolean {
+    const box = { minX: own.minX + fp.x, maxX: own.maxX + fp.x, minY: own.minY + fp.y, maxY: own.maxY + fp.y };
     if (this.boxes.some((b) => overlaps(box, b)) || this.obstacles.some((b) => overlaps(box, b))) return false;
     if (!this.outline) return true;
     const outline = this.outline;
@@ -125,6 +126,7 @@ class Placement {
       cy = sy / weight;
     }
     const rotations = fp.pads.length <= 3 ? [0, 90, 180, 270] : [fp.rotation || 0];
+    const extents = rotations.map((rotation) => footprintWorldBounds({ ...fp, x: 0, y: 0, rotation }));
     let best: PCBFootprintInstance | null = null;
     let bestCost = Infinity;
     let ringsAfterHit = 0;
@@ -133,9 +135,9 @@ class Placement {
       for (let i = -ring; i <= ring; i++) {
         const cells = Math.abs(i) === ring ? Array.from({ length: 2 * ring + 1 }, (_, k) => k - ring) : ring === 0 ? [0] : [-ring, ring];
         for (const j of cells) {
-          for (const rotation of rotations) {
-            const candidate = { ...fp, x: snap(cx + i * STEP_MM), y: snap(cy + j * STEP_MM), rotation };
-            if (!this.isFree(candidate)) continue;
+          for (let r = 0; r < rotations.length; r++) {
+            const candidate = { ...fp, x: snap(cx + i * STEP_MM), y: snap(cy + j * STEP_MM), rotation: rotations[r] };
+            if (!this.isFree(candidate, extents[r])) continue;
             const cost = weight > 0 ? this.wireLength(candidate) : Math.hypot(i, j) * STEP_MM;
             if (cost < bestCost - 1e-9) {
               bestCost = cost;

@@ -1,226 +1,157 @@
 /**
- * FloZ ECA - Standard RS-274X Extended Gerber Generator
- * Formats standard Gerber files for PCB fabrication (JLCPCB / PCBWay / Eurocircuits compliant).
+ * FLOZ ECA - Gerber X2 (RS-274X) generator
+ *
+ * Plots each layer with apertures that match the real pads, tracks and graphics. Gerber
+ * coordinates point up, board coordinates point down, so Y is negated, as KiCad does.
  */
 
 import { ApexProject, PCBLayerId, Point2D } from '@core/types';
+import { CopperShape } from '@core/geometry/shapes';
+import { boardCopperLayers } from '@core/pcb/boardItems';
+import { ZoneEngine } from '@core/pcb/zoneEngine';
+import { plotLayer } from '@core/pcb/layerPlot';
+import { APP_NAME, APP_VERSION } from '@core/appInfo';
 
-export class GerberGenerator {
-  /**
-   * Generates RS-274X Gerber file content for a specified PCB layer
-   */
-  public static generateLayer(project: ApexProject, layer: PCBLayerId): string {
-    const pcb = project.pcb;
-    const now = new Date().toISOString();
+const coordinate = (mm: number): string => String(Math.round(mm * 1e6));
+const xy = (p: Point2D): string => `X${coordinate(p.x)}Y${coordinate(-p.y)}`;
+const size = (mm: number): string => mm.toFixed(6);
+/** Gerber comments and attributes must not contain the characters that end a command */
+const clean = (text: string): string => text.replace(/[*%\r\n]/g, ' ').replace(/,/g, ' ').trim();
 
-    let gbr = '';
-    // Standard RS-274X Header
-    gbr += `G04 FloZ ECA RS-274X Gerber Generator*\n`;
-    gbr += `G04 Project: ${project.metadata.name} Rev ${project.metadata.version}*\n`;
-    gbr += `G04 Layer: ${layer} Date: ${now}*\n`;
-    gbr += `%FSLAX46Y46*%\n`; // Format specification 4.6 metric (nanometers/microns)
-    gbr += `%MOMM*%\n`; // Units: millimeters
-    gbr += `%LPD*%\n`; // Layer polarity dark
-    gbr += `G01*\n`; // Linear interpolation
-    gbr += `G75*\n`; // Multi-quadrant arc mode
+/** Collects the apertures of a file and gives each distinct one a number */
+class Apertures {
+  private readonly codes = new Map<string, number>();
+  private readonly macros: string[] = [];
 
-    // Standard Aperture Definitions
-    // D10: Round 0.2mm (standard trace/silk line)
-    // D11: Round 0.25mm
-    // D12: Round 0.50mm
-    // D13: Round 0.80mm
-    // D14: Rect 1.5x0.3mm (QFP pad)
-    // D15: Rect 1.0x1.3mm (0805 pad)
-    // D16: Rect 0.8x0.9mm (0603 pad)
-    // D17: Round 1.6mm (Through-hole annular ring)
-    gbr += `%ADD10C,0.200000*%\n`;
-    gbr += `%ADD11C,0.250000*%\n`;
-    gbr += `%ADD12C,0.500000*%\n`;
-    gbr += `%ADD13C,0.800000*%\n`;
-    gbr += `%ADD14R,1.500000X0.300000*%\n`;
-    gbr += `%ADD15R,1.000000X1.300000*%\n`;
-    gbr += `%ADD16R,0.800000X0.900000*%\n`;
-    gbr += `%ADD17C,1.600000*%\n`;
+  public code(definition: string): string {
+    if (!this.codes.has(definition)) this.codes.set(definition, 10 + this.codes.size);
+    return `D${this.codes.get(definition)}*`;
+  }
 
-    const formatCoord = (val: number): string => {
-      // 4.6 format: 1mm = 1000000
-      const scaled = Math.round(val * 1000000);
-      return `${scaled >= 0 ? '+' : ''}${scaled.toString().padStart(10, '0')}`;
-    };
+  public circle(diameter: number): string {
+    return this.code(`C,${size(Math.max(diameter, 0.001))}`);
+  }
 
-    // 1. Board Outline (Edge.Cuts)
-    if (layer === 'Edge.Cuts' || project.mfgConfig?.includeEdgeCuts) {
-      if (layer === 'Edge.Cuts') {
-        gbr += `D10*\n`;
-        const outline = pcb.boardOutline;
-        if (outline.length > 0) {
-          gbr += `X${formatCoord(outline[0].x)}Y${formatCoord(outline[0].y)}D02*\n`;
-          for (let i = 1; i < outline.length; i++) {
-            gbr += `X${formatCoord(outline[i].x)}Y${formatCoord(outline[i].y)}D01*\n`;
-          }
-          gbr += `X${formatCoord(outline[0].x)}Y${formatCoord(outline[0].y)}D01*\n`;
-        }
-
-        // Cutouts/Mounting holes on Edge.Cuts
-        pcb.graphics.forEach((g) => {
-          if (g.layer === 'Edge.Cuts' && g.type === 'circle' && g.x !== undefined && g.y !== undefined && g.radius !== undefined) {
-            gbr += `X${formatCoord(g.x)}Y${formatCoord(g.y)}D02*\n`;
-            gbr += `G03X${formatCoord(g.x)}Y${formatCoord(g.y)}I${formatCoord(g.radius)}J0D01*\n`;
-            gbr += `G01*\n`;
-          }
-        });
+  /** Aperture for a shape, relative to the returned centre */
+  public forShape(shape: CopperShape): { code: string; at: Point2D } {
+    const { core, radius } = shape;
+    if (core.length === 1) return { code: this.circle(radius * 2), at: core[0] };
+    const at = { x: core.reduce((s, p) => s + p.x, 0) / core.length, y: core.reduce((s, p) => s + p.y, 0) / core.length };
+    // Offsets from the centre, already in Gerber direction
+    const local = core.map((p) => ({ x: p.x - at.x, y: at.y - p.y }));
+    if (radius < 1e-6 && core.length === 4) {
+      const [w, h] = [Math.max(...local.map((p) => p.x)) * 2, Math.max(...local.map((p) => p.y)) * 2];
+      if (local.every((p) => Math.abs(Math.abs(p.x) - w / 2) < 1e-6 && Math.abs(Math.abs(p.y) - h / 2) < 1e-6)) {
+        return { code: this.code(`R,${size(w)}X${size(h)}`), at };
       }
     }
+    return { code: this.code(this.macro(local, radius)), at };
+  }
 
-    // 2. Copper Layers (F.Cu / B.Cu)
-    if (layer === 'F.Cu' || layer === 'B.Cu') {
-      // Zones / Ground Plating (G36 / G37 filled polygon)
-      pcb.zones.forEach((zone) => {
-        const poly = zone.points || (zone.filledPolygons && zone.filledPolygons[0]);
-        if (zone.layer === layer && poly && poly.length >= 3) {
-          gbr += `G36*\n`;
-          gbr += `X${formatCoord(poly[0].x)}Y${formatCoord(poly[0].y)}D02*\n`;
-          for (let i = 1; i < poly.length; i++) {
-            gbr += `X${formatCoord(poly[i].x)}Y${formatCoord(poly[i].y)}D01*\n`;
-          }
-          gbr += `X${formatCoord(poly[0].x)}Y${formatCoord(poly[0].y)}D01*\n`;
-          gbr += `G37*\n`;
-        }
-      });
-
-      // Tracks
-      pcb.tracks.forEach((track) => {
-        if (track.layer === layer) {
-          const apCode = track.width >= 0.5 ? 'D12' : track.width >= 0.25 ? 'D11' : 'D10';
-          gbr += `${apCode}*\n`;
-          gbr += `X${formatCoord(track.x1)}Y${formatCoord(track.y1)}D02*\n`;
-          gbr += `X${formatCoord(track.x2)}Y${formatCoord(track.y2)}D01*\n`;
-        }
-      });
-
-      // Vias
-      pcb.vias.forEach((via) => {
-        gbr += `D13*\n`;
-        gbr += `X${formatCoord(via.x)}Y${formatCoord(via.y)}D03*\n`; // Flash aperture
-      });
-
-      // Footprint Pads
-      pcb.footprints.forEach((fp) => {
-        const rad = (fp.rotation * Math.PI) / 180;
-        const cosR = Math.cos(rad);
-        const sinR = Math.sin(rad);
-
-        fp.pads.forEach((pad) => {
-          if (!pad.layers.includes(layer)) return;
-
-          const rx = pad.x * cosR - pad.y * sinR;
-          const ry = pad.x * sinR + pad.y * cosR;
-          const absX = fp.x + rx;
-          const absY = fp.y + ry;
-
-          if (pad.type === 'through_hole') {
-            gbr += `D17*\n`;
-            gbr += `X${formatCoord(absX)}Y${formatCoord(absY)}D03*\n`;
-          } else if (pad.shape === 'roundrect' || pad.shape === 'rect') {
-            const apCode = pad.width > 1.2 ? 'D14' : pad.width >= 1.0 ? 'D15' : 'D16';
-            gbr += `${apCode}*\n`;
-            gbr += `X${formatCoord(absX)}Y${formatCoord(absY)}D03*\n`;
-          } else {
-            gbr += `D13*\n`;
-            gbr += `X${formatCoord(absX)}Y${formatCoord(absY)}D03*\n`;
-          }
-        });
+  /** Macro for a polygon with rounded corners: its core, a thick line along each edge, a disc on each corner */
+  private macro(points: Point2D[], radius: number): string {
+    const parts: string[] = [];
+    if (points.length >= 3) {
+      const outline = [...points, points[0]].map((p) => `${size(p.x)},${size(p.y)}`).join(',');
+      parts.push(`4,1,${points.length},${outline},0*`);
+    }
+    if (radius > 1e-6) {
+      points.forEach((p, i) => {
+        parts.push(`1,1,${size(radius * 2)},${size(p.x)},${size(p.y)}*`);
+        const q = points[(i + 1) % points.length];
+        if (points.length > 2 || i === 0) parts.push(`20,1,${size(radius * 2)},${size(p.x)},${size(p.y)},${size(q.x)},${size(q.y)},0*`);
       });
     }
+    const body = parts.join('\n');
+    let index = this.macros.indexOf(body);
+    if (index < 0) index = this.macros.push(body) - 1;
+    return `Pad${index + 1}`;
+  }
 
-    // 3. Solder Mask & Solder Paste Layers (F.Mask / B.Mask / F.Paste / B.Paste)
-    if (layer === 'F.Mask' || layer === 'B.Mask' || layer === 'F.Paste' || layer === 'B.Paste') {
-      const isMask = layer === 'F.Mask' || layer === 'B.Mask';
-      const targetCuLayer: PCBLayerId = layer.startsWith('F.') ? 'F.Cu' : 'B.Cu';
+  public definitions(): string[] {
+    return [...this.macros.map((body, i) => `%AMPad${i + 1}*\n${body}%`), ...[...this.codes].map(([definition, code]) => `%ADD${code}${definition}*%`)];
+  }
+}
 
-      pcb.footprints.forEach((fp) => {
-        const rad = (fp.rotation * Math.PI) / 180;
-        const cosR = Math.cos(rad);
-        const sinR = Math.sin(rad);
+function fileFunction(layer: PCBLayerId, copper: PCBLayerId[]): string {
+  const side = layer.startsWith('F.') ? 'Top' : 'Bot';
+  const index = copper.indexOf(layer);
+  if (index >= 0) return `Copper,L${index + 1},${index === 0 ? 'Top' : index === copper.length - 1 ? 'Bot' : 'Inr'}`;
+  if (layer.endsWith('.Mask')) return `Soldermask,${side}`;
+  if (layer.endsWith('.Paste')) return `Paste,${side}`;
+  if (layer.endsWith('.Silkscreen')) return `Legend,${side}`;
+  if (layer === 'Edge.Cuts') return 'Profile,NP';
+  return `Other,${layer}`;
+}
 
-        fp.pads.forEach((pad) => {
-          if (!pad.layers.includes(targetCuLayer)) return;
-          if (!isMask && pad.type === 'through_hole') return; // No paste for THT holes
+/** The project with every zone filled for its present copper, so that no stale fill is exported */
+export function withFreshZones(project: ApexProject): ApexProject {
+  return project.pcb.zones.length === 0 ? project : { ...project, pcb: ZoneEngine.refillAllZones(project.pcb, project.designRules) };
+}
 
-          const rx = pad.x * cosR - pad.y * sinR;
-          const ry = pad.x * sinR + pad.y * cosR;
-          const absX = fp.x + rx;
-          const absY = fp.y + ry;
+export class GerberGenerator {
+  /** Layers a board needs for fabrication, with the customary file extension of each */
+  public static fabricationLayers(project: ApexProject): Array<{ id: PCBLayerId; ext: string }> {
+    const copper = boardCopperLayers(project.pcb);
+    return [
+      ...copper.map((id, i) => ({ id, ext: i === 0 ? 'GTL' : i === copper.length - 1 ? 'GBL' : `G${i}` })),
+      { id: 'F.Mask', ext: 'GTS' }, { id: 'B.Mask', ext: 'GBS' },
+      { id: 'F.Silkscreen', ext: 'GTO' }, { id: 'B.Silkscreen', ext: 'GBO' },
+      { id: 'F.Paste', ext: 'GTP' }, { id: 'B.Paste', ext: 'GBP' },
+      { id: 'Edge.Cuts', ext: 'GKO' },
+    ];
+  }
 
-          if (pad.type === 'through_hole') {
-            gbr += `D17*\n`;
-            gbr += `X${formatCoord(absX)}Y${formatCoord(absY)}D03*\n`;
-          } else if (pad.shape === 'roundrect' || pad.shape === 'rect') {
-            const apCode = pad.width > 1.2 ? 'D14' : pad.width >= 1.0 ? 'D15' : 'D16';
-            gbr += `${apCode}*\n`;
-            gbr += `X${formatCoord(absX)}Y${formatCoord(absY)}D03*\n`;
-          } else {
-            gbr += `D13*\n`;
-            gbr += `X${formatCoord(absX)}Y${formatCoord(absY)}D03*\n`;
-          }
-        });
-      });
-    }
+  /** Gerber file of one layer */
+  public static generateLayer(project: ApexProject, layer: PCBLayerId): string {
+    const pcb = layer.endsWith('.Cu') ? withFreshZones(project).pcb : project.pcb;
+    const plot = plotLayer(pcb, layer);
+    const apertures = new Apertures();
+    const body: string[] = [];
+    let selected = '';
+    const select = (code: string) => {
+      if (code !== selected) body.push((selected = code));
+    };
 
-    // 4. Silkscreen Layers (F.Silkscreen / B.Silkscreen)
-    if (layer === 'F.Silkscreen' || layer === 'B.Silkscreen') {
-      gbr += `D10*\n`;
+    plot.regions.forEach((points) => {
+      body.push('G36*', `${xy(points[0])}D02*`, ...points.slice(1).map((p) => `${xy(p)}D01*`), `${xy(points[0])}D01*`, 'G37*');
+    });
+    plot.shapes.forEach((shape) => {
+      if (shape.core.length === 2) {
+        // A track, or an oval pad: a round pen moved along a line gives exactly this shape
+        select(apertures.circle(shape.radius * 2));
+        body.push(`${xy(shape.core[0])}D02*`, `${xy(shape.core[1])}D01*`);
+        return;
+      }
+      const { code, at } = apertures.forShape(shape);
+      select(code);
+      body.push(`${xy(at)}D03*`);
+    });
+    plot.strokes.forEach(({ points, closed, width }) => {
+      if (points.length === 0) return;
+      select(apertures.circle(width));
+      const path = closed ? [...points, points[0]] : points;
+      body.push(`${xy(path[0])}D02*`, ...(path.length > 1 ? path.slice(1).map((p) => `${xy(p)}D01*`) : [`${xy(path[0])}D01*`]));
+    });
 
-      // Footprint outlines and shapes
-      pcb.footprints.forEach((fp) => {
-        if (fp.layer !== (layer === 'F.Silkscreen' ? 'F.Cu' : 'B.Cu')) return;
-
-        const rad = (fp.rotation * Math.PI) / 180;
-        const cosR = Math.cos(rad);
-        const sinR = Math.sin(rad);
-
-        fp.shapes.forEach((shape) => {
-          if (shape.layer === layer) {
-            if (shape.type === 'rect' && shape.width && shape.height) {
-              const hw = shape.width / 2;
-              const hh = shape.height / 2;
-              const corners: Point2D[] = [
-                { x: shape.x! - hw, y: shape.y! - hh },
-                { x: shape.x! + hw, y: shape.y! - hh },
-                { x: shape.x! + hw, y: shape.y! + hh },
-                { x: shape.x! - hw, y: shape.y! + hh },
-              ];
-
-              const transformed = corners.map((p) => ({
-                x: fp.x + (p.x * cosR - p.y * sinR),
-                y: fp.y + (p.x * sinR + p.y * cosR),
-              }));
-
-              gbr += `X${formatCoord(transformed[0].x)}Y${formatCoord(transformed[0].y)}D02*\n`;
-              for (let c = 1; c < transformed.length; c++) {
-                gbr += `X${formatCoord(transformed[c].x)}Y${formatCoord(transformed[c].y)}D01*\n`;
-              }
-              gbr += `X${formatCoord(transformed[0].x)}Y${formatCoord(transformed[0].y)}D01*\n`;
-            }
-          }
-        });
-      });
-
-      // Free texts on silkscreen
-      pcb.texts.forEach((txt) => {
-        if (txt.layer === layer) {
-          const charWidth = (txt.fontSize || 1.2) * 0.6;
-          const totalWidth = txt.text.length * charWidth;
-          const startX = txt.x - totalWidth / 2;
-          const startY = txt.y;
-          gbr += `X${formatCoord(startX)}Y${formatCoord(startY)}D02*\n`;
-          gbr += `X${formatCoord(startX + totalWidth)}Y${formatCoord(startY)}D01*\n`;
-        }
-      });
-    }
-
-    // End of Gerber file
-    gbr += `M02*\n`;
-    return gbr;
+    const mask = layer.endsWith('.Mask');
+    return [
+      `%TF.GenerationSoftware,FLOZ,${APP_NAME},${APP_VERSION}*%`,
+      `%TF.CreationDate,${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}*%`,
+      '%TF.SameCoordinates,Original*%',
+      `%TF.FileFunction,${fileFunction(layer, boardCopperLayers(pcb))}*%`,
+      `%TF.FilePolarity,${mask ? 'Negative' : 'Positive'}*%`,
+      `G04 ${APP_NAME} Gerber file*`,
+      `G04 Project: ${clean(project.metadata.name)} Rev ${clean(project.metadata.version || '')}*`,
+      `G04 Layer: ${layer}*`,
+      '%FSLAX46Y46*%',
+      '%MOMM*%',
+      ...apertures.definitions(),
+      '%LPD*%',
+      'G01*',
+      ...body,
+      'M02*',
+      '',
+    ].join('\n');
   }
 }
