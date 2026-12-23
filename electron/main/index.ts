@@ -200,6 +200,7 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
     // It would download dictionaries from the internet
     session.defaultSession.setSpellCheckerEnabled(false);
+    session.defaultSession.setSpellCheckerLanguages([]);
     registerIPCHandlers();
     Menu.setApplicationMenu(buildApplicationMenu());
     createWindow();
