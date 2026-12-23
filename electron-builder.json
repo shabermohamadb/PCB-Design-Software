@@ -9,7 +9,8 @@
   "files": [
     "dist-desktop/**/*",
     "dist-electron/**/*",
-    "package.json"
+    "package.json",
+    "!node_modules"
   ],
   "extraMetadata": {
     "main": "dist-electron/main.cjs"
@@ -60,5 +61,6 @@
     ],
     "executableName": "floz-eca",
     "syncDesktopName": true
-  }
+  },
+  "publish": null
 }

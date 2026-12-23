@@ -160,6 +160,9 @@ function buildApplicationMenu(): Menu {
   return Menu.buildFromTemplate(template);
 }
 
+// The browser inside looks for updates of its own parts; the program works without a network
+app.commandLine.appendSwitch('disable-component-update');
+
 if (!app.requestSingleInstanceLock()) {
   // Another window is open already; it receives the file through second-instance
   app.quit();

@@ -5,7 +5,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { WebPlatform } from '../../src/platform/web';
 import { DesktopPlatform } from '../../src/platform/desktop';
@@ -75,9 +77,12 @@ describe('Unified Web & Desktop Platform Packaging Suite', () => {
   // 4. Electron Packaging & Configuration Verification
   // -----------------------------------------------------------------
   describe('4. Electron Bundling & electron-builder Configuration', () => {
-    it('bundles electron main and preload scripts into dist-electron/', () => {
-      const mainPath = path.resolve('dist-electron/main.cjs');
-      const preloadPath = path.resolve('dist-electron/preload.cjs');
+    it('bundles electron main and preload scripts', () => {
+      // Its own folder, so that the test does not depend on an earlier build
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'floz-electron-'));
+      execFileSync(process.execPath, [path.resolve('scripts/build/buildElectron.js'), folder]);
+      const mainPath = path.join(folder, 'main.cjs');
+      const preloadPath = path.join(folder, 'preload.cjs');
 
       expect(fs.existsSync(mainPath)).toBe(true);
       expect(fs.existsSync(preloadPath)).toBe(true);
@@ -89,6 +94,7 @@ describe('Unified Web & Desktop Platform Packaging Suite', () => {
       const preloadContent = fs.readFileSync(preloadPath, 'utf-8');
       expect(preloadContent).toContain('contextBridge');
       expect(preloadContent).toContain('flozBridge');
+      fs.rmSync(folder, { recursive: true });
     });
 
     it('defines multi-target packaging configuration in electron-builder.json', () => {
