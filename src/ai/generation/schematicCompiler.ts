@@ -24,8 +24,9 @@ export class SchematicCompiler {
     const symbolMap = new Map<string, SchematicSymbolInstance>();
     const instantiatedSymbols: SchematicSymbolInstance[] = [];
 
-    // Track simulated existing symbols to compute successive references
-    let currentSymbolsList = [...activeSheet.symbols];
+    // References must be unique in the whole project, not only on this sheet
+    const currentSymbolsList = project.schematic.sheets.flatMap((s) => s.symbols);
+    const leftOut: string[] = [];
     // Track assigned logical references for multi-unit components (e.g. u1a and u1b both share 'U1')
     const logicalRefMap = new Map<string, string>();
 
@@ -33,7 +34,7 @@ export class SchematicCompiler {
     for (const comp of plan.components) {
       const symDef = LibraryResolver.resolveSymbol(comp.queryTerm || comp.role);
       if (!symDef) {
-        console.warn(`Could not resolve symbol for component role: "${comp.role}" (query: "${comp.queryTerm}")`);
+        leftOut.push(comp.role);
         continue;
       }
 
@@ -111,7 +112,7 @@ export class SchematicCompiler {
     const proposal: ActionProposal = {
       id: `prop_gen_${Date.now()}`,
       title: `Generate Circuit: ${plan.title}`,
-      description: plan.description,
+      description: leftOut.length > 0 ? `${plan.description} Not in the symbol library and left out: ${leftOut.join(', ')}.` : plan.description,
       category: 'full_circuit_generation',
       permission: 'MUTATE',
       diff: {
@@ -122,6 +123,7 @@ export class SchematicCompiler {
           `Generated ${instantiatedSymbols.length} real schematic symbols`,
           `Generated ${wires.length} orthogonal wire segments`,
           `Created ${labels.length} electrical net labels`,
+          ...leftOut.map((role) => `Left out, because the library has no symbol for it: ${role}`),
         ],
       },
       status: 'pending',

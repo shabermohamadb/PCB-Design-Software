@@ -1,104 +1,79 @@
 /**
- * FloZ EDA - Professional Appearance & Layer Manager Panel
- * 3-Tab CAD Inspector: Layers, Objects, Nets with visibility, opacity, solo mode, and net highlighting.
+ * FLOZ ECA - Layers, objects and nets of the board
  */
 
-import React, { useState } from 'react';
-import { ApexProject, PCBLayerId } from '@core/types';
-import { STANDARD_PCB_LAYERS, LayerMetadata } from '@core/pcb/layers';
-import {
-  Layers,
-  Box,
-  Share2,
-  Eye,
-  EyeOff,
-  Radio,
-  Search,
-  Sliders,
-  CheckSquare,
-  Square,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { PCBData, PCBLayerId } from '@core/types';
+import { STANDARD_PCB_LAYERS } from '@core/pcb/layers';
+import { boardCopperLayers, normalizeNet } from '@core/pcb/boardItems';
+import { canonicalLayer } from '@core/pcb/layerPlot';
+import { RatsnestLine } from '@core/pcb/ratsnest';
+import { Box, CheckSquare, Eye, EyeOff, Layers, Search, Share2, Square } from 'lucide-react';
 
 interface Props {
-  project: ApexProject;
+  pcb: PCBData;
+  unrouted: RatsnestLine[];
   activeLayer: PCBLayerId;
   onSelectActiveLayer: (layer: PCBLayerId) => void;
-  layerVisibility: Record<string, boolean>;
-  onToggleLayerVisibility: (layerId: string) => void;
-  onSetAllLayersVisibility: (visible: boolean) => void;
+  isLayerVisible: (layer: PCBLayerId) => boolean;
+  onSetLayersVisible: (layers: PCBLayerId[], visible: boolean) => void;
   objectVisibility: Record<string, boolean>;
   onToggleObjectVisibility: (objType: string) => void;
   dimInactiveLayers: boolean;
   onToggleDimInactiveLayers: () => void;
   highlightedNet: string | null;
   onSelectHighlightNet: (netName: string | null) => void;
-  customLayerColors?: Record<string, string>;
-  onUpdateLayerColor?: (layerId: string, color: string) => void;
 }
 
+/** Layers that only exist on flexible boards */
+const FLEX_ONLY = /Coverlay|Stiffener|Bend/;
+
 export const AppearancePanel: React.FC<Props> = ({
-  project,
+  pcb,
+  unrouted,
   activeLayer,
   onSelectActiveLayer,
-  layerVisibility,
-  onToggleLayerVisibility,
-  onSetAllLayersVisibility,
+  isLayerVisible,
+  onSetLayersVisible,
   objectVisibility,
   onToggleObjectVisibility,
   dimInactiveLayers,
   onToggleDimInactiveLayers,
   highlightedNet,
   onSelectHighlightNet,
-  customLayerColors = {},
 }) => {
   const [activeTab, setActiveTab] = useState<'layers' | 'objects' | 'nets'>('layers');
   const [layerSearch, setLayerSearch] = useState<string>('');
   const [netSearch, setNetSearch] = useState<string>('');
 
-  const pcb = project.pcb;
+  const layers = useMemo(() => {
+    const copper = boardCopperLayers(pcb);
+    const flex = pcb.stackup.some((l) => l.isFlex);
+    const drawn = new Set([...pcb.graphics, ...pcb.texts].map((g) => canonicalLayer(g.layer)));
+    return STANDARD_PCB_LAYERS.filter((l) => (l.isCopper ? copper.includes(l.id) : flex || drawn.has(l.id) || !FLEX_ONLY.test(l.id)));
+  }, [pcb.stackup, pcb.graphics, pcb.texts]);
 
-  // Extract all distinct nets from footprints, tracks, vias, and zones
-  const netMap = new Map<string, { padCount: number; trackCount: number; viaCount: number; totalLength: number }>();
-
-  pcb.footprints.forEach((fp) => {
-    fp.pads.forEach((p) => {
-      const net = (p.netName || 'Unconnected').trim();
-      if (!netMap.has(net)) {
-        netMap.set(net, { padCount: 0, trackCount: 0, viaCount: 0, totalLength: 0 });
-      }
-      netMap.get(net)!.padCount++;
+  const netList = useMemo(() => {
+    const stats = new Map<string, { padCount: number; trackCount: number; viaCount: number; totalLength: number; open: number }>();
+    const of = (name?: string) => {
+      const net = normalizeNet(name);
+      let entry = stats.get(net);
+      if (!entry) stats.set(net, (entry = { padCount: 0, trackCount: 0, viaCount: 0, totalLength: 0, open: 0 }));
+      return entry;
+    };
+    pcb.footprints.forEach((fp) => fp.pads.forEach((p) => p.type !== 'npth' && of(p.netName).padCount++));
+    pcb.tracks.forEach((t) => {
+      const entry = of(t.netName);
+      entry.trackCount++;
+      entry.totalLength += Math.hypot(t.x2 - t.x1, t.y2 - t.y1);
     });
-  });
+    pcb.vias.forEach((v) => of(v.netName).viaCount++);
+    unrouted.forEach((r) => of(r.netName).open++);
+    return [...stats].filter(([name]) => name !== '').sort((a, b) => b[1].padCount - a[1].padCount || a[0].localeCompare(b[0]));
+  }, [pcb.footprints, pcb.tracks, pcb.vias, unrouted]);
 
-  pcb.tracks.forEach((t) => {
-    const net = (t.netName || 'Unconnected').trim();
-    if (!netMap.has(net)) {
-      netMap.set(net, { padCount: 0, trackCount: 0, viaCount: 0, totalLength: 0 });
-    }
-    const data = netMap.get(net)!;
-    data.trackCount++;
-    data.totalLength += Math.hypot(t.x2 - t.x1, t.y2 - t.y1);
-  });
-
-  pcb.vias.forEach((v) => {
-    const net = (v.netName || 'Unconnected').trim();
-    if (!netMap.has(net)) {
-      netMap.set(net, { padCount: 0, trackCount: 0, viaCount: 0, totalLength: 0 });
-    }
-    netMap.get(net)!.viaCount++;
-  });
-
-  const netList = Array.from(netMap.entries()).sort((a, b) => b[1].padCount - a[1].padCount);
-
-  // Filtered layers
-  const filteredLayers = STANDARD_PCB_LAYERS.filter(
-    (l) =>
-      l.name.toLowerCase().includes(layerSearch.toLowerCase()) ||
-      l.id.toLowerCase().includes(layerSearch.toLowerCase()) ||
-      l.category.toLowerCase().includes(layerSearch.toLowerCase())
-  );
+  const wanted = layerSearch.toLowerCase();
+  const filteredLayers = layers.filter((l) => [l.name, l.id, l.category].some((t) => t.toLowerCase().includes(wanted)));
 
   // Filtered nets
   const filteredNets = netList.filter(([name]) =>
@@ -166,13 +141,13 @@ export const AppearancePanel: React.FC<Props> = ({
 
             <div className="flex items-center justify-between gap-1 text-[11px]">
               <button
-                onClick={() => onSetAllLayersVisibility(true)}
+                onClick={() => onSetLayersVisible(layers.map((l) => l.id), true)}
                 className="px-2 py-0.5 bg-cad-panel hover:bg-cad-surfaceHover rounded-xs border border-cad-border text-cad-text font-medium transition-colors duration-fast"
               >
                 All On
               </button>
               <button
-                onClick={() => onSetAllLayersVisibility(false)}
+                onClick={() => onSetLayersVisible(layers.map((l) => l.id), false)}
                 className="px-2 py-0.5 bg-cad-panel hover:bg-cad-surfaceHover rounded-xs border border-cad-border text-cad-text font-medium transition-colors duration-fast"
               >
                 All Off
@@ -194,9 +169,9 @@ export const AppearancePanel: React.FC<Props> = ({
           {/* Layer List Table */}
           <div className="flex-1 overflow-y-auto divide-y divide-cad-border/50">
             {filteredLayers.map((layer) => {
-              const isVisible = layerVisibility[layer.id] !== false;
+              const isVisible = isLayerVisible(layer.id);
               const isActive = activeLayer === layer.id;
-              const layerColor = customLayerColors[layer.id] || layer.color;
+              const layerColor = layer.color;
 
               return (
                 <div
@@ -239,9 +214,10 @@ export const AppearancePanel: React.FC<Props> = ({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      onToggleLayerVisibility(layer.id);
+                      onSetLayersVisible([layer.id], !isVisible);
                     }}
                     title={isVisible ? 'Hide Layer' : 'Show Layer'}
+                    aria-label={`${isVisible ? 'Hide' : 'Show'} ${layer.id}`}
                     className={`p-1 rounded hover:bg-cad-surfaceHover transition-colors ${
                       isVisible ? 'text-cad-text' : 'text-cad-textMuted/40'
                     }`}
@@ -268,13 +244,13 @@ export const AppearancePanel: React.FC<Props> = ({
             { id: 'footprints', label: 'Component Footprints', count: pcb.footprints.length },
             { id: 'pads', label: 'Pads & Through-Holes', count: pcb.footprints.reduce((acc, f) => acc + f.pads.length, 0) },
             { id: 'tracks', label: 'Copper Tracks', count: pcb.tracks.length },
-            { id: 'vias', label: 'Vias & Microvias', count: pcb.vias.length },
+            { id: 'vias', label: 'Vias', count: pcb.vias.length },
             { id: 'zones', label: 'Copper Pour Zones', count: pcb.zones.length },
-            { id: 'ratsnest', label: 'Ratsnest Airwires', count: 'Auto' },
+            { id: 'ratsnest', label: 'Ratsnest Airwires', count: unrouted.length },
             { id: 'silkscreen', label: 'Silkscreen Legends', count: pcb.footprints.length },
             { id: 'courtyard', label: 'Component Courtyards', count: pcb.footprints.length },
-            { id: 'dimensions', label: 'Dimensions & Rulers', count: pcb.dimensions?.length || 0 },
-            { id: 'texts', label: 'Text Annotations', count: pcb.texts?.length || 0 },
+            { id: 'dimensions', label: 'Dimensions & Rulers', count: pcb.dimensions.length },
+            { id: 'texts', label: 'Texts & Drawings', count: pcb.texts.length + pcb.graphics.length },
             { id: 'outline', label: 'Board Edge (Edge.Cuts)', count: pcb.boardOutline.length > 0 ? 'Closed' : 'None' },
           ].map((item) => {
             const isVisible = objectVisibility[item.id] !== false;
@@ -363,6 +339,7 @@ export const AppearancePanel: React.FC<Props> = ({
                     <span>Traces: {stats.trackCount}</span>
                     <span>Vias: {stats.viaCount}</span>
                     {stats.totalLength > 0 && <span>Len: {stats.totalLength.toFixed(1)}mm</span>}
+                    {stats.open > 0 && <span className="text-amber-600 dark:text-amber-400 font-semibold">Open: {stats.open}</span>}
                   </div>
                 </div>
               );

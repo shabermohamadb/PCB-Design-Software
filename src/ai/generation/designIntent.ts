@@ -67,7 +67,7 @@ export class DesignIntent {
     // 1b. USB-C 32-Bit Microcontroller / ESP32 Module
     if (
       !q.includes('button') && !q.includes('sht31') && !q.includes('100uf') &&
-      ((q.includes('usb') && (q.includes('32') || q.includes('module') || q.includes('controller'))) ||
+      ((q.includes('usb') && !q.includes('power delivery') && (q.includes('32') || q.includes('module') || q.includes('controller'))) ||
        (q.includes('esp32') && (q.includes('usb') || q.includes('module') || q.includes('board'))))
     ) {
       const components: PlannedComponent[] = [
@@ -259,7 +259,7 @@ export class DesignIntent {
     }
 
     // 4. MOSFET / Transistor Switch & LED Driver
-    if (q.includes('mosfet') || q.includes('transistor') || q.includes('switch') || q.includes('nmos') || q.includes('npn')) {
+    if (q.includes('mosfet') || q.includes('transistor') || /\bswitch\b/.test(q) || q.includes('nmos') || q.includes('npn')) {
       const components: PlannedComponent[] = [
         { id: 'q1', role: 'N-Channel MOSFET Switch', queryTerm: 'trans_nmos', value: '2N7002', domain: 'mcu' },
         { id: 'rg', role: 'Gate Protection Resistor (100R)', queryTerm: 'device_r', value: '100R', domain: 'passives', targetRef: 'q1' },

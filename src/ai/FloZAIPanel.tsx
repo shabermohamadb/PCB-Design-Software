@@ -19,7 +19,6 @@ import { ContextBuilder } from './contextBuilder';
 import { AIProviderFactory } from './providers/aiProvider';
 import { AISettingsModal } from './AISettingsModal';
 import { ActionValidator } from './actionValidator';
-import { secureStorage } from '../core/secureStorage';
 import { eventBus } from '../core/eventBus';
 import {
   Sparkles,
@@ -93,7 +92,6 @@ Ask questions about your design, inspect nets and components, or choose a quick 
     setSettings(newSettings);
     try {
       localStorage.setItem('floz_ai_settings_v1', JSON.stringify(newSettings));
-      secureStorage.setItem('floz_ai_settings_v1', JSON.stringify(newSettings));
     } catch {}
   };
 

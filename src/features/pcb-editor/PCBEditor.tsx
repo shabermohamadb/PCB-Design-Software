@@ -1,1940 +1,1036 @@
 /**
- * FloZ EDA - Ultimate Professional Interactive PCB Layout Editor
- * KiCad-class high-performance 2D multi-layer canvas layout engine with 45°/90° interactive routing,
- * automatic via placement with layer switching, copper zones with obstacle avoidance,
- * appearance management, real-time status bar, and CAD ergonomics.
+ * FLOZ ECA - Board editor
+ * Tools, keyboard and pointer handling. The changes themselves are in core/pcb/boardEdit and
+ * core/routing/routeDraft, and the drawing is in drawBoard.
  */
 
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ApexProject,
-  Point2D,
-  PCBLayerId,
-  PCBTrackSegment,
-  PCBVia,
-  PCBZone,
-  PCBFootprintInstance,
-  DesignRules,
-} from '@core/types';
-import { RatsnestGenerator, RatsnestLine } from '@core/pcb/ratsnest';
-import { InteractiveRouter, RouteSegment, RoutingMode } from '@core/routing/router';
-import { ZoneEngine } from '@core/pcb/zoneEngine';
-import { PCBViewportHelper } from '@core/pcb/pcbViewportHelper';
-import { STANDARD_PCB_LAYERS, LayerManagerUtils } from '@core/pcb/layers';
-import { AppearancePanel } from './AppearancePanel';
-import { BoardSetupModal } from './BoardSetupModal';
-import { PropertiesPanel } from '../../ui/PropertiesPanel';
-import { eventBus } from '@core/models/eventBus';
-import { ZoneToolFSM } from '@core/pcb/zoneToolFSM';
-import { CADDrawingEngine } from '@core/pcb/cadDrawingTools';
-import { PCBTrackAttachmentHelper } from '@core/pcb/trackAttachmentHelper';
-import { AutoPlacer } from '@core/pcb/autoPlacer';
-import {
-  Move,
+  Activity,
+  AlertTriangle,
+  Box,
+  CircleDot,
+  FlipHorizontal,
   Hand,
+  Layers,
+  LucideIcon,
+  Magnet,
+  Maximize2,
+  Move,
+  RefreshCw,
   RotateCw,
+  Route as RouteIcon,
+  Ruler,
+  Settings,
+  ShieldCheck,
+  Sliders,
+  Square,
   Trash2,
+  Wand2,
+  Zap,
   ZoomIn,
   ZoomOut,
-  Maximize2,
-  Route as RouteIcon,
-  CircleDot,
-  Layers,
-  Box,
-  Ruler,
-  Eye,
-  EyeOff,
-  Square,
-  Settings,
-  Zap,
-  Sliders,
-  Lock,
-  Unlock,
-  FlipHorizontal,
-  Copy,
-  Activity,
-  CheckCircle2,
-  AlertTriangle,
 } from 'lucide-react';
+import { ApexProject, PCBData, PCBLayerId, PCBZone, Point2D } from '@core/types';
+import { BoardItemKind, FocusRequest, isBoardItem, sameItem, SelectedItem } from '@core/selection';
+import { segmentsIntersect } from '@core/geometry/shapes';
+import { boardCopperLayers, collectCopperItems, normalizeNet, resolveNetClass } from '@core/pcb/boardItems';
+import {
+  allBoardItems,
+  boardBounds,
+  BoardFilter,
+  boardItemsInBox,
+  deleteBoardItems,
+  flipBoardItems,
+  hitTestBoard,
+  movable,
+  moveBoardItems,
+  netAt,
+  rotateBoardItems,
+} from '@core/pcb/boardEdit';
+import { LayerManagerUtils } from '@core/pcb/layers';
+import { RatsnestGenerator } from '@core/pcb/ratsnest';
+import { ZoneEngine } from '@core/pcb/zoneEngine';
+import { AutoRouteProgress, AutoRouter } from '@core/routing/autoRouter';
+import { RoutingMode } from '@core/routing/router';
+import { connectionAt, createVia, draftLength, extendRoute, planLeg, RouteDraft, routeThroughVia, startRoute, trackProblem, viaProblem, withDraft } from '@core/routing/routeDraft';
+import { newId } from '@core/util/uuid';
 import { AppThemeId, getCanvasColors } from '../../theme/themeManager';
+import { drawGrid, prepareCanvas, useCanvasView } from '../../ui/canvas/useCanvasView';
+import { isDialogOpen, isTyping } from '../../ui/keyboard';
+import { AppearancePanel } from './AppearancePanel';
+import { BoardSetupModal } from './BoardSetupModal';
+import { drawBoard, drawMeasure, drawTracks, drawVia, HIDDEN_AT_START, ObjectVisibility } from './drawBoard';
+
+type PCBTool = 'select' | 'pan' | 'route' | 'via' | 'zone' | 'measure';
 
 interface Props {
   project: ApexProject;
   onUpdateProject: (updater: (prev: ApexProject) => ApexProject, actionName?: string) => void;
+  onCancelUpdate: () => void;
+  selection: SelectedItem[];
+  onSelect: (items: SelectedItem[]) => void;
+  focus: FocusRequest | null;
+  activeLayer: PCBLayerId;
+  onSelectLayer: (layer: PCBLayerId) => void;
   onRunDRC: () => void;
-  onSwitchTo3D?: () => void;
-  theme?: AppThemeId;
+  onSwitchTo3D: () => void;
+  onSyncBoard: () => void;
+  notify: (text: string, kind?: 'info' | 'error') => void;
+  theme: AppThemeId;
 }
 
-type PCBTool = 'select' | 'pan' | 'route' | 'via' | 'zone' | 'measure';
+/** What the pointer is doing between press and release */
+type Gesture =
+  | { kind: 'pan'; clientX: number; clientY: number; panX: number; panY: number; button: number }
+  | { kind: 'box'; from: Point2D; add: boolean }
+  | { kind: 'move'; from: Point2D; anchor: Point2D; pcb: PCBData; items: SelectedItem[]; moved: boolean; dx: number; dy: number };
 
-export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC, onSwitchTo3D, theme = 'high-contrast' }) => {
+const LIMITS = { minZoom: 0.5, maxZoom: 250 };
+const GRIDS = [0.05, 0.1, 0.25, 0.5, 1, 1.27, 2.54];
+const WIDTHS: Array<[number, string]> = [
+  [0.15, 'Fine'],
+  [0.25, 'Std'],
+  [0.4, 'Med'],
+  [0.6, 'Power'],
+  [1, 'Heavy'],
+];
+const FILTERS: Array<{ label: string; kinds: BoardItemKind[] }> = [
+  { label: 'Footprints', kinds: ['footprint'] },
+  { label: 'Tracks', kinds: ['track'] },
+  { label: 'Vias', kinds: ['via'] },
+  { label: 'Zones', kinds: ['zone', 'keepout'] },
+  { label: 'Dimensions', kinds: ['dimension'] },
+  { label: 'Graphics', kinds: ['graphic', 'boardText'] },
+];
+/** Copper areas are refilled after every change as long as that takes less than this */
+const AUTO_FILL_LIMIT_MS = 700;
+
+const round = (v: number) => Math.round(v * 1e4) / 1e4;
+
+/** True when the edges of an outline cross each other */
+function crossesItself(points: Point2D[]): boolean {
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segmentsIntersect(points[i], points[(i + 1) % n], points[j], points[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+export const PCBEditor: React.FC<Props> = ({
+  project,
+  onUpdateProject,
+  onCancelUpdate,
+  selection: sharedSelection,
+  onSelect,
+  focus,
+  activeLayer,
+  onSelectLayer,
+  onRunDRC,
+  onSwitchTo3D,
+  onSyncBoard,
+  notify,
+  theme,
+}) => {
+  const { pcb, designRules: rules, netGraph, settings } = project;
+  const selection = useMemo(() => sharedSelection.filter(isBoardItem), [sharedSelection]);
+  const colors = useMemo(() => getCanvasColors(theme), [theme]);
+  const copperLayers = useMemo(() => boardCopperLayers(pcb), [pcb.stackup]);
+  const copperLayer: PCBLayerId = copperLayers.includes(activeLayer) ? activeLayer : activeLayer.startsWith('B.') ? 'B.Cu' : 'F.Cu';
+
+  const canvas = useCanvasView(LIMITS, () => boardBounds(pcb), 25);
+  const { view, size, zoomBy, toWorld } = canvas;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [canvasDimensions, setCanvasDimensions] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Viewport Transform & Top-Down 2D Camera Initialization
-  const initialFit = PCBViewportHelper.calculatePCBFitView(
-    typeof window !== 'undefined' ? Math.max(600, window.innerWidth - 650) : 800,
-    typeof window !== 'undefined' ? Math.max(400, window.innerHeight - 150) : 600,
-    project.pcb
-  );
-  const [zoom, setZoom] = useState<number>(initialFit.zoom);
-  const [pan, setPan] = useState<Point2D>(initialFit.pan);
-  const [activeTool, setActiveTool] = useState<PCBTool>('select');
-  const [activeLayer, setActiveLayer] = useState<PCBLayerId>('F.Cu');
+  const [tool, setToolState] = useState<PCBTool>('select');
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [cursor, setCursor] = useState<Point2D>({ x: 0, y: 0 });
+  const [draft, setDraft] = useState<RouteDraft | null>(null);
+  const [mode, setMode] = useState<RoutingMode>('45');
+  const [posture, setPosture] = useState<0 | 1>(0);
+  const [pairMode, setPairMode] = useState(false);
+  const [widthPreset, setWidthPreset] = useState<'netclass' | number>('netclass');
+  const [viaNet, setViaNet] = useState('');
+  const [zoneNet, setZoneNet] = useState('GND');
+  const [zonePoints, setZonePoints] = useState<Point2D[]>([]);
+  const [ruler, setRuler] = useState<{ from: Point2D; to?: Point2D } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [routing, setRouting] = useState<AutoRouteProgress | null>(null);
+  const cancelRouting = useRef(false);
+  const [fillIsOld, setFillIsOld] = useState(false);
 
-  // Auto-generate board outline and sensible placement if none exists yet
-  useEffect(() => {
-    if (!project.pcb.boardOutline || project.pcb.boardOutline.length < 3) {
-      const activeSheet = project.schematic.sheets.find((s) => s.id === project.schematic.activeSheetId) || project.schematic.sheets[0];
-      const hasPhysicalSymbols = activeSheet?.symbols.some((s) => !s.reference.startsWith('#'));
-      if (hasPhysicalSymbols) {
-        const placed = AutoPlacer.placeComponents(project);
-        onUpdateProject(() => placed, 'Auto Generate Board');
-      }
-    }
-  }, [project.metadata.id]);
-
-  const hasAutoFittedRef = useRef<boolean>(false);
-  const prevProjectIdRef = useRef<string>(project.metadata.id);
-
-  // Re-fit view handler (top-down view centered on board)
-  const handleFitToBoard = useCallback(() => {
-    const canvas = canvasRef.current;
-    const w = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
-    const h = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
-    if (w > 0 && h > 0) {
-      const fit = PCBViewportHelper.calculatePCBFitView(w, h, project.pcb);
-      setPan(fit.pan);
-      setZoom(fit.zoom);
-    }
-  }, [project.pcb, canvasDimensions.width, canvasDimensions.height]);
-
-  // Center-based Zoom In/Out handler for toolbar buttons
-  const handleZoomByFactor = useCallback((factor: number) => {
-    const canvas = canvasRef.current;
-    const w = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
-    const h = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
-    const centerX = w / 2;
-    const centerY = h / 2;
-    setZoom((prevZoom) => {
-      const newZoom = Math.max(1.5, Math.min(35.0, prevZoom * factor));
-      setPan((prevPan) => ({
-        x: centerX - (centerX - prevPan.x) * (newZoom / prevZoom),
-        y: centerY - (centerY - prevPan.y) * (newZoom / prevZoom),
-      }));
-      return newZoom;
-    });
-  }, [canvasDimensions.width, canvasDimensions.height]);
-
-  // Responsive Canvas Resize Observer (detects sidebar toggle, right dock resize, window changes)
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !canvas.parentElement) return;
-    const parent = canvas.parentElement;
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 0 && height > 0) {
-          const w = Math.round(width);
-          const h = Math.round(height);
-
-          setCanvasDimensions((prev) => {
-            if (!hasAutoFittedRef.current) {
-              const fit = PCBViewportHelper.calculatePCBFitView(w, h, project.pcb);
-              setPan(fit.pan);
-              setZoom(fit.zoom);
-              hasAutoFittedRef.current = true;
-            } else if (prev.width > 0 && prev.height > 0) {
-              const deltaW = w - prev.width;
-              const deltaH = h - prev.height;
-              setPan((p) => ({ x: p.x + deltaW / 2, y: p.y + deltaH / 2 }));
-            }
-            return { width: w, height: h };
-          });
-        }
-      }
-    });
-    observer.observe(parent);
-    return () => observer.disconnect();
-  }, [project.pcb]);
-
-  // Re-fit view if project changes (e.g. project load, ECO forward sync)
-  useEffect(() => {
-    if (prevProjectIdRef.current !== project.metadata.id) {
-      prevProjectIdRef.current = project.metadata.id;
-      const canvas = canvasRef.current;
-      const w = canvas?.parentElement?.clientWidth || canvasDimensions.width || 800;
-      const h = canvas?.parentElement?.clientHeight || canvasDimensions.height || 600;
-      if (w > 0 && h > 0) {
-        const fit = PCBViewportHelper.calculatePCBFitView(w, h, project.pcb);
-        setPan(fit.pan);
-        setZoom(fit.zoom);
-      }
-    }
-  }, [project.metadata.id, project.pcb, canvasDimensions.width, canvasDimensions.height]);
-
-  // Routing Configuration
-  const [routingMode, setRoutingMode] = useState<RoutingMode>('45');
-  const [routingPosture, setRoutingPosture] = useState<0 | 1>(0);
-  const [trackWidthPreset, setTrackWidthPreset] = useState<number | 'netclass'>('netclass');
-  const [customTrackWidth, setCustomTrackWidth] = useState<number>(0.25);
-  const [isDiffPairMode, setIsDiffPairMode] = useState<boolean>(false);
-  const [diffPairGap, setDiffPairGap] = useState<number>(0.2);
-
-  // Selection Filters
-  const [showFilterBar, setShowFilterBar] = useState<boolean>(false);
-  const [selectionFilter, setSelectionFilter] = useState({
-    footprints: true,
-    tracks: true,
-    vias: true,
-    zones: true,
-    dimensions: true,
-    texts: true,
-  });
-
-  // Grid Configuration
-  const [gridSpacing, setGridSpacing] = useState<number>(0.5);
-  const [snapEnabled, setSnapEnabled] = useState<boolean>(true);
-
-  // Layer & Object Visibility
-  const [layerVisibility, setLayerVisibility] = useState<Record<string, boolean>>({
-    'F.Cu': true,
-    'B.Cu': true,
-    'In1.Cu': true,
-    'In2.Cu': true,
-    'F.Silkscreen': true,
-    'B.Silkscreen': true,
-    'F.Mask': true,
-    'B.Mask': true,
-    'Edge.Cuts': true,
-    'F.Courtyard': true,
-    'B.Courtyard': true,
-    'F.Fab': true,
-    'B.Fab': true,
-  });
-
-  const [objectVisibility, setObjectVisibility] = useState<Record<string, boolean>>({
-    footprints: true,
-    pads: true,
-    tracks: true,
-    vias: true,
-    zones: true,
-    ratsnest: true,
-    silkscreen: true,
-    courtyard: true,
-    dimensions: true,
-    texts: true,
-    outline: true,
-  });
-
-  const [dimInactiveLayers, setDimInactiveLayers] = useState<boolean>(false);
+  const [showFilterBar, setShowFilterBar] = useState(false);
+  const [filter, setFilter] = useState<BoardFilter>({});
+  const [showBoardSetup, setShowBoardSetup] = useState(false);
+  const [showAppearance, setShowAppearance] = useState(() => window.innerWidth >= 1200);
+  const [hiddenLayers, setHiddenLayers] = useState<ReadonlySet<PCBLayerId>>(() => new Set(HIDDEN_AT_START));
+  const [objects, setObjects] = useState<ObjectVisibility>({});
+  const [dimInactive, setDimInactive] = useState(false);
   const [highlightedNet, setHighlightedNet] = useState<string | null>(null);
 
-  // Selection state
-  const pcb = project.pcb;
-  const [selectedFootprintId, setSelectedFootprintId] = useState<string | null>(null);
-  const selectedFootprint = pcb.footprints.find((f) => f.id === selectedFootprintId);
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-  const [selectedViaId, setSelectedViaId] = useState<string | null>(null);
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
-  const [multiSelectedFootprintIds, setMultiSelectedFootprintIds] = useState<string[]>([]);
-
-  // Drag & Box Select
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [dragOffset, setDragOffset] = useState<Point2D>({ x: 0, y: 0 });
-  const [boxSelectStart, setBoxSelectStart] = useState<Point2D | null>(null);
-  const [boxSelectCurrent, setBoxSelectCurrent] = useState<Point2D | null>(null);
-
-  // In-progress Route State
-  const [routeStart, setRouteStart] = useState<Point2D | null>(null);
-  const [routeStartPad, setRouteStartPad] = useState<{ footprint: PCBFootprintInstance; pad: any; worldPos: Point2D; netName: string } | null>(null);
-  const [hoverPad, setHoverPad] = useState<{ footprint: PCBFootprintInstance; pad: any; worldPos: Point2D; netName: string } | null>(null);
-  const [routeNetName, setRouteNetName] = useState<string>('Default');
-  const [routeError, setRouteError] = useState<{ message: string; x: number; y: number } | null>(null);
-  const [hoverPos, setHoverPos] = useState<Point2D>({ x: 0, y: 0 });
-
-  // In-progress Zone State
-  const [zonePoints, setZonePoints] = useState<Point2D[]>([]);
-
-  // Measurement State
-  const [measureStart, setMeasureStart] = useState<Point2D | null>(null);
-
-  // Modal Dialogs & Side Panels
-  const [showBoardSetup, setShowBoardSetup] = useState<boolean>(false);
-  const [showLeftInspector, setShowLeftInspector] = useState<boolean>(false);
-  const [showRightAppearance, setShowRightAppearance] = useState<boolean>(true);
-
-  // Context Menu
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; footprintId?: string } | null>(null);
-
-  // Active Effective Track Width
-  const getActiveTrackWidth = useCallback((): number => {
-    if (trackWidthPreset === 'netclass') {
-      const netClass = project.designRules.customNetClasses[routeNetName] || project.designRules.defaultNetClass;
-      return netClass.trackWidth || 0.25;
-    }
-    return typeof trackWidthPreset === 'number' ? trackWidthPreset : customTrackWidth;
-  }, [trackWidthPreset, customTrackWidth, project.designRules, routeNetName]);
-
-  // Snapping function
-  const snapToGrid = useCallback(
-    (val: number, step = gridSpacing): number => {
-      if (!snapEnabled) return val;
-      return Math.round(val / step) * step;
-    },
-    [gridSpacing, snapEnabled]
-  );
-
-  const screenToWorld = useCallback(
-    (sx: number, sy: number): Point2D => ({
-      x: (sx - pan.x) / zoom,
-      y: (sy - pan.y) / zoom,
-    }),
-    [pan, zoom]
-  );
-
-  const worldToScreen = useCallback(
-    (wx: number, wy: number): Point2D => ({
-      x: wx * zoom + pan.x,
-      y: wy * zoom + pan.y,
-    }),
-    [pan, zoom]
-  );
-
-  // Generate real-time Ratsnest Airwires
-  const ratsnestLines = RatsnestGenerator.generate(pcb);
-
-  // -----------------------------------------------------------------
-  // MAIN MULTI-LAYER 2D CANVAS RENDER ENGINE
-  // -----------------------------------------------------------------
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const width = canvas.parentElement?.clientWidth || 800;
-    const height = canvas.parentElement?.clientHeight || 600;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-
-    const colors = getCanvasColors(theme);
-    const isLight = colors.isLight;
-
-    // 1. Dark CAD Background
-    ctx.fillStyle = colors.canvasBg;
-    ctx.fillRect(0, 0, width, height);
-
-    // 2. High-Performance Adaptive Dot Grid
-    const startWorld = screenToWorld(0, 0);
-    const endWorld = screenToWorld(width, height);
-    const gridPx = gridSpacing * zoom;
-    const step = gridPx < 6 ? gridSpacing * 5 : gridPx < 12 ? gridSpacing * 2 : gridSpacing;
-    const minGridX = Math.floor(startWorld.x / step) * step;
-    const maxGridX = Math.ceil(endWorld.x / step) * step;
-    const minGridY = Math.floor(startWorld.y / step) * step;
-    const maxGridY = Math.ceil(endWorld.y / step) * step;
-
-    ctx.fillStyle = colors.gridColor;
-    for (let gx = minGridX; gx <= maxGridX; gx += step) {
-      for (let gy = minGridY; gy <= maxGridY; gy += step) {
-        const sp = worldToScreen(gx, gy);
-        ctx.fillRect(sp.x - 0.5, sp.y - 0.5, 1, 1);
-      }
-    }
-
-    // 3. Render Board Outline (Edge.Cuts) & Physical PCB Substrate
-    if (layerVisibility['Edge.Cuts'] !== false && objectVisibility.outline !== false && pcb.boardOutline.length >= 3) {
-      // 3a. PCB Physical Substrate (FR4 / Solder Mask dark green tint)
-      ctx.fillStyle = isLight ? 'rgba(22, 101, 52, 0.12)' : 'rgba(13, 36, 22, 0.7)';
-      ctx.beginPath();
-      const first = worldToScreen(pcb.boardOutline[0].x, pcb.boardOutline[0].y);
-      ctx.moveTo(first.x, first.y);
-      for (let i = 1; i < pcb.boardOutline.length; i++) {
-        const pt = worldToScreen(pcb.boardOutline[i].x, pcb.boardOutline[i].y);
-        ctx.lineTo(pt.x, pt.y);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // 3b. Crisp Edge.Cuts Outline
-      ctx.strokeStyle = '#eab308'; // Edge.Cuts Yellow
-      ctx.lineWidth = Math.max(1.8, 0.28 * zoom);
-      ctx.stroke();
-
-      // 3c. Mounting Holes & Cutouts (with Copper Annular Ring)
-      pcb.graphics.forEach((g) => {
-        if (g.layer === 'Edge.Cuts' && g.type === 'circle' && g.x !== undefined && g.y !== undefined && g.radius) {
-          const sp = worldToScreen(g.x, g.y);
-          const r = g.radius * zoom;
-          const padWidth = Math.max(2.5, 0.8 * zoom);
-
-          // Outer Gold Copper Annular Pad
-          ctx.fillStyle = '#f59e0b';
-          ctx.beginPath();
-          ctx.arc(sp.x, sp.y, r + padWidth, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Inner Drill Hole cutout (showing dark canvas background)
-          ctx.fillStyle = colors.canvasBg;
-          ctx.beginPath();
-          ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Technical border
-          ctx.strokeStyle = '#eab308';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-
-          // Drill center crosshairs at higher zoom
-          if (zoom > 4.0) {
-            ctx.strokeStyle = '#64748b';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(sp.x - r * 0.6, sp.y);
-            ctx.lineTo(sp.x + r * 0.6, sp.y);
-            ctx.moveTo(sp.x, sp.y - r * 0.6);
-            ctx.lineTo(sp.x, sp.y + r * 0.6);
-            ctx.stroke();
-          }
-        }
-      });
-    }
-
-    // 4. Render Copper Pour Zones (F.Cu / B.Cu / Inner)
-    if (objectVisibility.zones !== false) {
-      pcb.zones.forEach((zone) => {
-        if (layerVisibility[zone.layer] === false) return;
-
-        const isLayerActive = activeLayer === zone.layer;
-        const opacity = dimInactiveLayers && !isLayerActive ? 0.15 : 0.35;
-        const color = zone.layer === 'F.Cu' ? `rgba(224, 86, 56, ${opacity})` : `rgba(59, 130, 246, ${opacity})`;
-
-        if (zone.isFilled && zone.points.length >= 3) {
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          const p0 = worldToScreen(zone.points[0].x, zone.points[0].y);
-          ctx.moveTo(p0.x, p0.y);
-          for (let i = 1; i < zone.points.length; i++) {
-            const pt = worldToScreen(zone.points[i].x, zone.points[i].y);
-            ctx.lineTo(pt.x, pt.y);
-          }
-          ctx.closePath();
-          ctx.fill();
-
-          ctx.strokeStyle = zone.layer === 'F.Cu' ? '#e05638' : '#3b82f6';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([4, 4]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-      });
-    }
-
-    // 5. In-progress Zone Drawing Outline
-    if (activeTool === 'zone' && zonePoints.length > 0) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      const p0 = worldToScreen(zonePoints[0].x, zonePoints[0].y);
-      ctx.moveTo(p0.x, p0.y);
-      for (let i = 1; i < zonePoints.length; i++) {
-        const pt = worldToScreen(zonePoints[i].x, zonePoints[i].y);
-        ctx.lineTo(pt.x, pt.y);
-      }
-      const cur = worldToScreen(hoverPos.x, hoverPos.y);
-      ctx.lineTo(cur.x, cur.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      zonePoints.forEach((p) => {
-        const sp = worldToScreen(p.x, p.y);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(sp.x - 3, sp.y - 3, 6, 6);
-      });
-    }
-
-    // 6. Render Ratsnest Airwires
-    if (layerVisibility['Ratsnest'] !== false && objectVisibility.ratsnest !== false) {
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([2, 2]);
-
-      ratsnestLines.forEach((rat) => {
-        if (highlightedNet && rat.netName !== highlightedNet) return;
-
-        const p1 = worldToScreen(rat.x1, rat.y1);
-        const p2 = worldToScreen(rat.x2, rat.y2);
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.stroke();
-      });
-      ctx.setLineDash([]);
-    }
-
-    // 7. Render Bottom Copper Tracks (B.Cu)
-    if (layerVisibility['B.Cu'] !== false && objectVisibility.tracks !== false) {
-      const isLayerActive = activeLayer === 'B.Cu';
-      const isDimmed = dimInactiveLayers && !isLayerActive;
-
-      ctx.lineCap = 'round';
-      pcb.tracks.forEach((track) => {
-        if (track.layer === 'B.Cu') {
-          const isNetHighlighted = highlightedNet && track.netName === highlightedNet;
-          ctx.strokeStyle = isNetHighlighted ? '#60a5fa' : isDimmed ? 'rgba(59, 130, 246, 0.25)' : '#3b82f6';
-          ctx.lineWidth = Math.max(2, track.width * zoom);
-          const p1 = worldToScreen(track.x1, track.y1);
-          const p2 = worldToScreen(track.x2, track.y2);
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.stroke();
-        }
-      });
-    }
-
-    // 8. Render Top Copper Tracks (F.Cu)
-    if (layerVisibility['F.Cu'] !== false && objectVisibility.tracks !== false) {
-      const isLayerActive = activeLayer === 'F.Cu';
-      const isDimmed = dimInactiveLayers && !isLayerActive;
-
-      ctx.lineCap = 'round';
-      pcb.tracks.forEach((track) => {
-        if (track.layer === 'F.Cu') {
-          const isNetHighlighted = highlightedNet && track.netName === highlightedNet;
-          ctx.strokeStyle = isNetHighlighted ? '#fb923c' : isDimmed ? 'rgba(224, 86, 56, 0.25)' : '#e05638';
-          ctx.lineWidth = Math.max(2, track.width * zoom);
-          const p1 = worldToScreen(track.x1, track.y1);
-          const p2 = worldToScreen(track.x2, track.y2);
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.stroke();
-        }
-      });
-    }
-
-    // 9. Render Through-Hole Vias
-    if (objectVisibility.vias !== false) {
-      pcb.vias.forEach((via) => {
-        const isNetHighlighted = highlightedNet && via.netName === highlightedNet;
-        const sp = worldToScreen(via.x, via.y);
-        const outerR = (via.diameter / 2) * zoom;
-        const drillR = (via.drillDiameter / 2) * zoom;
-
-        // Copper Annular Ring
-        ctx.fillStyle = isNetHighlighted ? '#fbbf24' : '#eab308';
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, outerR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Drill Hole
-        ctx.fillStyle = isLight ? '#f8fafc' : '#111418';
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, drillR, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
-
-    // 10. Render Component Footprints, Pads, Silkscreen & Courtyards
-    if (objectVisibility.footprints !== false) {
-      pcb.footprints.forEach((fp) => {
-        const isSelected = selectedFootprintId === fp.id || multiSelectedFootprintIds.includes(fp.id);
-        const rad = (fp.rotation * Math.PI) / 180;
-        const cosR = Math.cos(rad);
-        const sinR = Math.sin(rad);
-
-        // Render Pads
-        if (objectVisibility.pads !== false) {
-          fp.pads.forEach((pad) => {
-            const rx = pad.x * cosR - pad.y * sinR;
-            const ry = pad.x * sinR + pad.y * cosR;
-            const padCenter = worldToScreen(fp.x + rx, fp.y + ry);
-
-            const padW = pad.width * zoom;
-            const padH = pad.height * zoom;
-
-            ctx.save();
-            ctx.translate(padCenter.x, padCenter.y);
-            ctx.rotate(rad);
-
-            const isPadNetHighlighted = highlightedNet && pad.netName === highlightedNet;
-
-            // Copper Pad Fill
-            ctx.fillStyle = isPadNetHighlighted
-              ? '#fbbf24'
-              : pad.type === 'through_hole'
-              ? '#22c55e'
-              : fp.layer === 'F.Cu'
-              ? '#e05638'
-              : '#3b82f6';
-
-            if (pad.shape === 'roundrect' || pad.shape === 'rect') {
-              ctx.fillRect(-padW / 2, -padH / 2, padW, padH);
-            } else {
-              ctx.beginPath();
-              ctx.arc(0, 0, padW / 2, 0, Math.PI * 2);
-              ctx.fill();
-            }
-
-            // Selection highlight on all pads of selected footprint
-            if (isSelected) {
-              ctx.strokeStyle = '#38bdf8';
-              ctx.lineWidth = Math.max(1.5, 0.25 * zoom);
-              if (pad.shape === 'circle') {
-                ctx.beginPath();
-                ctx.arc(0, 0, padW / 2 + 1, 0, Math.PI * 2);
-                ctx.stroke();
-              } else {
-                ctx.strokeRect(-padW / 2 - 1, -padH / 2 - 1, padW + 2, padH + 2);
-              }
-            }
-
-            // Drill hole for through-hole pads
-            if (pad.type === 'through_hole' && pad.drillDiameter) {
-              ctx.fillStyle = isLight ? '#f8fafc' : '#111418';
-              ctx.beginPath();
-              ctx.arc(0, 0, (pad.drillDiameter / 2) * zoom, 0, Math.PI * 2);
-              ctx.fill();
-            }
-
-            // Pad Number Text
-            if (zoom > 3.5) {
-              ctx.fillStyle = '#ffffff';
-              ctx.font = `600 ${Math.max(8, 1.8 * zoom)}px 'JetBrains Mono', monospace`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(pad.number, 0, 0);
-            }
-
-            ctx.restore();
-          });
-        }
-
-        // Full Silkscreen Graphic Outlines (rects, lines, circles, arcs, texts)
-        if (layerVisibility['F.Silkscreen'] !== false && objectVisibility.silkscreen !== false) {
-          ctx.strokeStyle = isLight ? '#0f172a' : '#f8fafc';
-          ctx.lineWidth = Math.max(1, 0.15 * zoom);
-          const sp = worldToScreen(fp.x, fp.y);
-
-          ctx.save();
-          ctx.translate(sp.x, sp.y);
-          ctx.rotate(rad);
-
-          fp.shapes.forEach((shape) => {
-            if (shape.layer === 'F.Silkscreen' || shape.layer === 'B.Silkscreen') {
-              if (shape.type === 'rect' && shape.width && shape.height) {
-                const sx = (shape.x || 0) * zoom;
-                const sy = (shape.y || 0) * zoom;
-                ctx.strokeRect(sx - (shape.width / 2) * zoom, sy - (shape.height / 2) * zoom, shape.width * zoom, shape.height * zoom);
-              } else if (shape.type === 'circle' && shape.radius) {
-                ctx.beginPath();
-                ctx.arc((shape.x || 0) * zoom, (shape.y || 0) * zoom, shape.radius * zoom, 0, Math.PI * 2);
-                ctx.stroke();
-              } else if (shape.type === 'arc' && shape.radius && shape.startAngle !== undefined && shape.endAngle !== undefined) {
-                ctx.beginPath();
-                ctx.arc((shape.x || 0) * zoom, (shape.y || 0) * zoom, shape.radius * zoom, shape.startAngle, shape.endAngle);
-                ctx.stroke();
-              } else if (shape.type === 'line' && shape.points && shape.points.length >= 2) {
-                ctx.beginPath();
-                ctx.moveTo(shape.points[0].x * zoom, shape.points[0].y * zoom);
-                for (let i = 1; i < shape.points.length; i++) {
-                  ctx.lineTo(shape.points[i].x * zoom, shape.points[i].y * zoom);
-                }
-                ctx.stroke();
-              } else if (shape.type === 'text' && shape.text) {
-                ctx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
-                ctx.font = `600 ${Math.max(8, (shape.fontSize || 1.2) * zoom)}px 'JetBrains Mono', monospace`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(shape.text, (shape.x || 0) * zoom, (shape.y || 0) * zoom);
-              }
-            }
-          });
-
-          ctx.restore();
-        }
-
-        // Selection Highlight Frame
-        if (isSelected) {
-          const sp = worldToScreen(fp.x, fp.y);
-          ctx.save();
-          ctx.translate(sp.x, sp.y);
-          ctx.rotate(rad);
-
-          // Calculate tight bounding box covering courtyard and pads
-          let minX = fp.courtyard?.minX ?? -2;
-          let maxX = fp.courtyard?.maxX ?? 2;
-          let minY = fp.courtyard?.minY ?? -2;
-          let maxY = fp.courtyard?.maxY ?? 2;
-
-          if (fp.pads && fp.pads.length > 0) {
-            fp.pads.forEach((p) => {
-              const halfW = (p.width || 1) / 2;
-              const halfH = (p.height || 1) / 2;
-              minX = Math.min(minX, p.x - halfW);
-              maxX = Math.max(maxX, p.x + halfW);
-              minY = Math.min(minY, p.y - halfH);
-              maxY = Math.max(maxY, p.y + halfH);
-            });
-          }
-
-          // Subtle clearance padding (0.4mm in world units)
-          const padWorld = 0.4;
-          const boxX = (minX - padWorld) * zoom;
-          const boxY = (minY - padWorld) * zoom;
-          const boxW = (maxX - minX + padWorld * 2) * zoom;
-          const boxH = (maxY - minY + padWorld * 2) * zoom;
-
-          // 1. Subtle selection glow / background fill (translucent, never obscuring pads/traces)
-          ctx.fillStyle = isLight ? 'rgba(15, 108, 189, 0.08)' : 'rgba(56, 189, 248, 0.09)';
-          ctx.fillRect(boxX, boxY, boxW, boxH);
-
-          // 2. Clean selection outline (crisp thin border)
-          ctx.strokeStyle = isLight ? '#0284c7' : '#38bdf8';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 3]);
-          ctx.strokeRect(boxX, boxY, boxW, boxH);
-          ctx.setLineDash([]);
-
-          // 3. Small corner selection handles (classic professional EDA style)
-          const handleSize = Math.max(3.5, Math.min(6, 1.2 * zoom));
-          ctx.fillStyle = isLight ? '#0284c7' : '#38bdf8';
-          const halfHandle = handleSize / 2;
-          ctx.fillRect(boxX - halfHandle, boxY - halfHandle, handleSize, handleSize);
-          ctx.fillRect(boxX + boxW - halfHandle, boxY - halfHandle, handleSize, handleSize);
-          ctx.fillRect(boxX - halfHandle, boxY + boxH - halfHandle, handleSize, handleSize);
-          ctx.fillRect(boxX + boxW - halfHandle, boxY + boxH - halfHandle, handleSize, handleSize);
-
-          ctx.restore();
-        }
-
-        // Reference & Value Labels
-        const sp = worldToScreen(fp.x, fp.y);
-        const ch = (fp.courtyard?.maxY - fp.courtyard?.minY || 4) * zoom;
-        ctx.fillStyle = isLight ? '#0284c7' : '#38bdf8';
-        ctx.font = `600 ${Math.max(9, 2.2 * zoom)}px Inter, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText(fp.reference, sp.x, sp.y - Math.max(12, ch / 2 + 10));
-
-        if (fp.value) {
-          ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
-          ctx.font = `500 ${Math.max(8, 1.8 * zoom)}px Inter, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillText(fp.value, sp.x, sp.y + Math.max(14, ch / 2 + 12));
-        }
-      });
-    }
-
-    // 11. Interactive In-Progress Route Preview (45° / 90° / Free)
-    if (routeStart && activeTool === 'route') {
-      // Source Pad Indicator Halo
-      const spStart = worldToScreen(routeStart.x, routeStart.y);
-      ctx.save();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(spStart.x, spStart.y, Math.max(5, 1.2 * zoom), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-      ctx.fill();
-      ctx.restore();
-
-      const targetPos = hoverPad ? hoverPad.worldPos : { x: snapToGrid(hoverPos.x), y: snapToGrid(hoverPos.y) };
-      const segments = InteractiveRouter.computePath(routeStart, targetPos, routingMode, routingPosture);
-
-      const isShortCircuit = hoverPad && hoverPad.netName !== routeNetName && routeNetName !== 'Default' && hoverPad.netName !== 'Default';
-      const isValidTarget = hoverPad && hoverPad.netName === routeNetName;
-
-      ctx.strokeStyle = isShortCircuit
-        ? '#ef4444' // Red for Short Circuit
-        : isValidTarget
-        ? '#22c55e' // Green for Same Net Pad
-        : (STANDARD_PCB_LAYERS.find((l) => l.id === activeLayer)?.color || '#f97316');
-
-      const effectiveWidth = getActiveTrackWidth();
-      ctx.lineWidth = Math.max(2.5, effectiveWidth * zoom);
-      ctx.setLineDash(isShortCircuit ? [4, 4] : [3, 3]);
-
-      segments.forEach((seg) => {
-        const p1 = worldToScreen(seg.x1, seg.y1);
-        const p2 = worldToScreen(seg.x2, seg.y2);
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.stroke();
-      });
-      ctx.setLineDash([]);
-
-      // Target Pad Lock & Tooltip
-      if (hoverPad) {
-        const hp = worldToScreen(hoverPad.worldPos.x, hoverPad.worldPos.y);
-        ctx.beginPath();
-        ctx.arc(hp.x, hp.y, 8 * (zoom / 6), 0, Math.PI * 2);
-        ctx.strokeStyle = isShortCircuit ? '#ef4444' : '#22c55e';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        const tooltip = isShortCircuit
-          ? `❌ Short: Cannot connect "${routeNetName}" to "${hoverPad.netName}"`
-          : `✓ Connect Net "${routeNetName}"`;
-
-        ctx.fillStyle = isShortCircuit ? 'rgba(239, 68, 68, 0.9)' : 'rgba(34, 197, 94, 0.9)';
-        ctx.font = `bold ${Math.max(10, 1.8 * zoom)}px 'JetBrains Mono', monospace`;
-        const textW = ctx.measureText(tooltip).width;
-        ctx.fillRect(hp.x - textW / 2 - 6, hp.y - 24, textW + 12, 18);
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.fillText(tooltip, hp.x, hp.y - 11);
-      }
-    }
-
-    // 12. Rubber-band Box Multi-Selection
-    if (boxSelectStart && boxSelectCurrent) {
-      const p1 = worldToScreen(boxSelectStart.x, boxSelectStart.y);
-      const p2 = worldToScreen(boxSelectCurrent.x, boxSelectCurrent.y);
-      const minX = Math.min(p1.x, p2.x);
-      const minY = Math.min(p1.y, p2.y);
-      const boxW = Math.abs(p2.x - p1.x);
-      const boxH = Math.abs(p2.y - p1.y);
-
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.15)';
-      ctx.fillRect(minX, minY, boxW, boxH);
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 4]);
-      ctx.strokeRect(minX, minY, boxW, boxH);
-      ctx.setLineDash([]);
-    }
-
-    // 13. Measurement Ruler Tool
-    if (measureStart && activeTool === 'measure') {
-      const p1 = worldToScreen(measureStart.x, measureStart.y);
-      const p2 = worldToScreen(hoverPos.x, hoverPos.y);
-      const dist = Math.hypot(hoverPos.x - measureStart.x, hoverPos.y - measureStart.y);
-
-      ctx.strokeStyle = '#ec4899';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.stroke();
-
-      ctx.fillStyle = '#ec4899';
-      ctx.font = `bold 12px 'JetBrains Mono', monospace`;
-      ctx.fillText(
-        `${dist.toFixed(2)} mm (${(dist / 0.0254).toFixed(1)} mil)`,
-        (p1.x + p2.x) / 2 + 10,
-        (p1.y + p2.y) / 2 - 10
-      );
-    }
-  }, [
-    pcb,
-    zoom,
-    pan,
-    activeTool,
-    activeLayer,
-    layerVisibility,
-    objectVisibility,
-    dimInactiveLayers,
-    highlightedNet,
-    selectedFootprintId,
-    multiSelectedFootprintIds,
-    routeStart,
-    hoverPos,
-    hoverPad,
-    zonePoints,
-    measureStart,
-    boxSelectStart,
-    boxSelectCurrent,
-    routingMode,
-    routingPosture,
-    gridSpacing,
-    snapEnabled,
-    screenToWorld,
-    worldToScreen,
-    ratsnestLines,
-    theme,
-    getActiveTrackWidth,
-    canvasDimensions,
-  ]);
-
-  // -----------------------------------------------------------------
-  // ROUTING & COMPONENT INTERACTION HELPERS
-  // -----------------------------------------------------------------
-  const startRoutingFootprint = useCallback((selectedFp: PCBFootprintInstance) => {
-    if (!selectedFp || !selectedFp.pads || selectedFp.pads.length === 0) return;
-
-    const rad = (selectedFp.rotation * Math.PI) / 180;
-    const cosR = Math.cos(rad);
-    const sinR = Math.sin(rad);
-
-    const padDetails = selectedFp.pads.map((pad) => {
-      const rx = pad.x * cosR - pad.y * sinR;
-      const ry = pad.x * sinR + pad.y * cosR;
-      const worldPos = { x: selectedFp.x + rx, y: selectedFp.y + ry };
-      const distToMouse = Math.hypot(worldPos.x - hoverPos.x, worldPos.y - hoverPos.y);
-
-      // Check if this pad has unrouted connections in ratsnestLines
-      const hasUnrouted = ratsnestLines.some(
-        (rl) =>
-          rl.netName === pad.netName &&
-          (Math.hypot(rl.x1 - worldPos.x, rl.y1 - worldPos.y) < 1.0 ||
-            Math.hypot(rl.x2 - worldPos.x, rl.y2 - worldPos.y) < 1.0)
-      );
-
-      return { pad, worldPos, distToMouse, hasUnrouted };
+  const layerVisible = useCallback((layer: PCBLayerId) => !hiddenLayers.has(layer), [hiddenLayers]);
+  const setLayersShown = (layers: PCBLayerId[], shown: boolean) =>
+    setHiddenLayers((prev) => {
+      const next = new Set(prev);
+      layers.forEach((l) => (shown ? next.delete(l) : next.add(l)));
+      return next;
     });
 
-    let chosenPad = padDetails.find(
-      (p) => hoverPad && hoverPad.footprint.id === selectedFp.id && hoverPad.pad.id === p.pad.id
-    );
+  const grid = settings.gridSpacingPCB || 0.5;
+  const snap = useCallback(
+    (p: Point2D): Point2D => (settings.snapToGrid ? { x: round(Math.round(p.x / grid) * grid), y: round(Math.round(p.y / grid) * grid) } : { x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }),
+    [grid, settings.snapToGrid]
+  );
+  const changeSettings = (change: Partial<ApexProject['settings']>, action: string) =>
+    onUpdateProject((prev) => ({ ...prev, settings: { ...prev.settings, ...change } }), action);
 
-    if (!chosenPad) {
-      const closePad = padDetails
-        .filter((p) => p.distToMouse < 3.5)
-        .sort((a, b) => a.distToMouse - b.distToMouse)[0];
-      if (closePad) {
-        chosenPad = closePad;
-      }
-    }
-
-    if (!chosenPad) {
-      const unroutedPads = padDetails.filter((p) => p.hasUnrouted);
-      if (unroutedPads.length > 0) {
-        unroutedPads.sort((a, b) => a.distToMouse - b.distToMouse);
-        chosenPad = unroutedPads[0];
-      }
-    }
-
-    if (!chosenPad) {
-      const sorted = [...padDetails].sort((a, b) => a.distToMouse - b.distToMouse);
-      chosenPad = sorted[0];
-    }
-
-    if (chosenPad) {
-      setActiveTool('route');
-      setRouteStart(chosenPad.worldPos);
-      setRouteStartPad({
-        footprint: selectedFp,
-        pad: chosenPad.pad,
-        worldPos: chosenPad.worldPos,
-        netName: chosenPad.pad.netName || 'Default',
-      });
-      setRouteNetName(chosenPad.pad.netName || 'Default');
-      setRouteError(null);
-    }
-  }, [hoverPos, hoverPad, ratsnestLines]);
-
-  // -----------------------------------------------------------------
-  // MOUSE & INTERACTION EVENT HANDLERS
-  // -----------------------------------------------------------------
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
-    const wp = screenToWorld(sx, sy);
-    const snapped = { x: snapToGrid(wp.x), y: snapToGrid(wp.y) };
-
-    // 1. Pan with Middle click, Right drag, Alt-drag, Spacebar, or active Pan tool
-    if (e.button === 1 || activeTool === 'pan' || e.altKey) {
-      setIsDragging(true);
-      setDragOffset({ x: sx - pan.x, y: sy - pan.y });
-      return;
-    }
-
-    // Right click = Context Menu
-    if (e.button === 2) {
-      const hitFp = pcb.footprints.find((fp) => Math.hypot(fp.x - wp.x, fp.y - wp.y) < 8);
-      setContextMenu({ x: e.clientX, y: e.clientY, footprintId: hitFp?.id });
-      return;
-    } else {
-      setContextMenu(null);
-    }
-
-    if (activeTool === 'select') {
-      const hitFp = pcb.footprints.find((fp) => {
-        if (Math.hypot(fp.x - wp.x, fp.y - wp.y) < 8) return true;
-        const rad = (fp.rotation * Math.PI) / 180;
-        const cosR = Math.cos(-rad);
-        const sinR = Math.sin(-rad);
-        const dx = wp.x - fp.x;
-        const dy = wp.y - fp.y;
-        const localX = dx * cosR - dy * sinR;
-        const localY = dx * sinR + dy * cosR;
-        if (
-          fp.courtyard &&
-          localX >= fp.courtyard.minX - 0.5 &&
-          localX <= fp.courtyard.maxX + 0.5 &&
-          localY >= fp.courtyard.minY - 0.5 &&
-          localY <= fp.courtyard.maxY + 0.5
-        ) {
-          return true;
-        }
-        return fp.pads?.some((p) => {
-          const pdx = localX - p.x;
-          const pdy = localY - p.y;
-          return Math.abs(pdx) <= (p.width / 2 + 0.5) && Math.abs(pdy) <= (p.height / 2 + 0.5);
-        });
-      });
-
-      if (hitFp) {
-        setSelectedFootprintId(hitFp.id);
-        setSelectedTrackId(null);
-        setSelectedViaId(null);
-        setSelectedZoneId(null);
-        setMultiSelectedFootprintIds([]);
-        setIsDragging(true);
-        setDragOffset({ x: wp.x - hitFp.x, y: wp.y - hitFp.y });
-        eventBus.emit('SELECT_FOOTPRINT', { footprintId: hitFp.id, reference: hitFp.reference });
-      } else {
-        // Start rubberband box multi-select
-        setSelectedFootprintId(null);
-        setMultiSelectedFootprintIds([]);
-        setBoxSelectStart(wp);
-        setBoxSelectCurrent(wp);
-      }
-    } else if (activeTool === 'route') {
-      const hitPad = InteractiveRouter.findPadAtPosition(pcb, wp, activeLayer);
-
-      if (!routeStart) {
-        // Start route from clicked pad or grid
-        if (hitPad) {
-          setRouteStart(hitPad.worldPos);
-          setRouteStartPad(hitPad);
-          setRouteNetName(hitPad.netName);
-        } else {
-          setRouteStart(snapped);
-          setRouteStartPad(null);
-          setRouteNetName('Default');
-        }
-        setRouteError(null);
-      } else {
-        // Target endpoint
-        const targetPos = hitPad ? hitPad.worldPos : snapped;
-
-        // If clicking another pad on the SAME starting component, allow re-anchoring start pad
-        if (
-          hitPad &&
-          routeStartPad &&
-          hitPad.footprint.id === routeStartPad.footprint.id &&
-          hitPad.pad.id !== routeStartPad.pad.id
-        ) {
-          setRouteStart(hitPad.worldPos);
-          setRouteStartPad(hitPad);
-          setRouteNetName(hitPad.netName);
-          setRouteError(null);
-          return;
-        }
-
-        // SHORT CIRCUIT DETECTION
-        if (hitPad) {
-          const validation = InteractiveRouter.validateConnection(routeNetName, hitPad.netName);
-          if (!validation.valid) {
-            setRouteError({
-              message: `Short Circuit Blocked: Cannot connect "${routeNetName}" to "${hitPad.netName}". Route cancelled.`,
-              x: hitPad.worldPos.x,
-              y: hitPad.worldPos.y,
-            });
-            return;
-          }
-        }
-
-        // Commit track segments
-        const segments = InteractiveRouter.computePath(routeStart, targetPos, routingMode, routingPosture);
-        const effectiveWidth = getActiveTrackWidth();
-
-        const newTracks: PCBTrackSegment[] = segments.map((seg, i) => ({
-          id: `trk_${Date.now()}_${i}`,
-          netId: `net_${routeNetName.toLowerCase()}`,
-          netName: routeNetName,
-          layer: activeLayer,
-          x1: seg.x1,
-          y1: seg.y1,
-          x2: seg.x2,
-          y2: seg.y2,
-          width: effectiveWidth,
-        }));
-
-        onUpdateProject((prev) => ({
-          ...prev,
-          pcb: {
-            ...prev.pcb,
-            tracks: [...prev.pcb.tracks, ...newTracks],
-          },
-        }), 'Route Track');
-
-        setRouteError(null);
-
-        if (hitPad) {
-          setRouteStart(null);
-          setRouteStartPad(null);
-          setActiveTool('select');
-        } else {
-          setRouteStart(snapped);
-        }
-      }
-    } else if (activeTool === 'via') {
-      const newVia: PCBVia = {
-        id: `via_${Date.now()}`,
-        netId: 'net_gnd',
-        netName: 'GND',
-        x: snapped.x,
-        y: snapped.y,
-        diameter: project.designRules.defaultNetClass.viaDiameter,
-        drillDiameter: project.designRules.defaultNetClass.viaDrill,
-        startLayer: 'F.Cu',
-        endLayer: 'B.Cu',
-        type: 'through',
-      };
-
-      onUpdateProject((prev) => ({
-        ...prev,
-        pcb: {
-          ...prev.pcb,
-          vias: [...prev.pcb.vias, newVia],
-        },
-      }), 'Place Via');
-    } else if (activeTool === 'zone') {
-      setZonePoints((prev) => [...prev, snapped]);
-    } else if (activeTool === 'measure') {
-      if (!measureStart) {
-        setMeasureStart(wp);
-      } else {
-        setMeasureStart(null);
-      }
-    }
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
-    const wp = screenToWorld(sx, sy);
-    setHoverPos(wp);
-
-    if (activeTool === 'route') {
-      const hit = InteractiveRouter.findPadAtPosition(pcb, wp, activeLayer);
-      setHoverPad(hit);
-
-      if (routeStart && hit) {
-        const validation = InteractiveRouter.validateConnection(routeNetName, hit.netName);
-        if (!validation.valid) {
-          setRouteError({
-            message: `❌ Cannot connect ${routeNetName} to ${hit.netName}`,
-            x: hit.worldPos.x,
-            y: hit.worldPos.y,
-          });
-        } else {
-          setRouteError(null);
-        }
-      } else {
-        setRouteError(null);
-      }
-    } else {
-      setHoverPad(null);
-    }
-
-    if (boxSelectStart) {
-      setBoxSelectCurrent(wp);
-    }
-
-    if (isDragging) {
-      if (e.buttons === 4 || activeTool === 'pan' || e.altKey || (!selectedFootprintId && activeTool !== 'route' && activeTool !== 'via' && activeTool !== 'zone' && activeTool !== 'measure')) {
-        setPan({ x: sx - dragOffset.x, y: sy - dragOffset.y });
-      } else if (selectedFootprintId) {
-        const snappedX = snapToGrid(wp.x - dragOffset.x);
-        const snappedY = snapToGrid(wp.y - dragOffset.y);
-
-        onUpdateProject((prev) => {
-          const res = PCBTrackAttachmentHelper.moveFootprintWithTracks(
-            selectedFootprintId,
-            { x: snappedX, y: snappedY },
-            prev.pcb.footprints,
-            prev.pcb.tracks,
-            prev.pcb.vias
-          );
-          return {
-            ...prev,
-            pcb: {
-              ...prev.pcb,
-              footprints: res.footprints,
-              tracks: res.tracks,
-              vias: res.vias,
-            },
-          };
-        });
-      }
-    }
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-
-    if (boxSelectStart && boxSelectCurrent) {
-      const minX = Math.min(boxSelectStart.x, boxSelectCurrent.x);
-      const maxX = Math.max(boxSelectStart.x, boxSelectCurrent.x);
-      const minY = Math.min(boxSelectStart.y, boxSelectCurrent.y);
-      const maxY = Math.max(boxSelectStart.y, boxSelectCurrent.y);
-
-      const insideFps = pcb.footprints
-        .filter((fp) => fp.x >= minX && fp.x <= maxX && fp.y >= minY && fp.y <= maxY)
-        .map((fp) => fp.id);
-
-      setMultiSelectedFootprintIds(insideFps);
-      if (insideFps.length === 1) {
-        setSelectedFootprintId(insideFps[0]);
-      }
-      setBoxSelectStart(null);
-      setBoxSelectCurrent(null);
-    }
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 0.85;
-    const newZoom = Math.max(1.5, Math.min(35.0, zoom * factor));
-
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-
-    setPan({
-      x: mouseX - (mouseX - pan.x) * (newZoom / zoom),
-      y: mouseY - (mouseY - pan.y) * (newZoom / zoom),
-    });
-    setZoom(newZoom);
-  };
-
-  // Keyboard Shortcuts (R = Rotate Footprint, X = Route Tool, V = Via / Layer Switch, F = Flip, B = Refill Zones, \ = Posture)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable ||
-          target.closest('input, textarea, select, [contenteditable="true"]'))
-      ) {
-        return;
-      }
-
-      if (e.key === 'Home') {
-        e.preventDefault();
-        handleFitToBoard();
-        return;
-      }
-
-      if (e.key === 'r' || e.key === 'R') {
-        const targetId = selectedFootprintId || multiSelectedFootprintIds[0];
-        if (targetId) {
-          onUpdateProject((prev) => {
-            const fp = prev.pcb.footprints.find((f) => f.id === targetId);
-            if (!fp) return prev;
-            const newRot = (fp.rotation + 90) % 360;
-            const res = PCBTrackAttachmentHelper.rotateFootprintWithTracks(
-              targetId,
-              newRot,
-              prev.pcb.footprints,
-              prev.pcb.tracks,
-              prev.pcb.vias
-            );
-            return {
-              ...prev,
-              pcb: {
-                ...prev.pcb,
-                footprints: res.footprints,
-                tracks: res.tracks,
-                vias: res.vias,
-              },
-            };
-          }, 'Rotate Footprint');
-        }
-        return;
-      } else if (e.key === 'f' || e.key === 'F') {
-        if (selectedFootprintId) {
-          onUpdateProject((prev) => ({
-            ...prev,
-            pcb: {
-              ...prev.pcb,
-              footprints: prev.pcb.footprints.map((fp) =>
-                fp.id === selectedFootprintId
-                  ? { ...fp, layer: fp.layer === 'F.Cu' ? 'B.Cu' : 'F.Cu' }
-                  : fp
-              ),
-            },
-          }), 'Flip Footprint Side');
-        }
-      } else if (e.key === 'x' || e.key === 'X') {
-        setActiveTool('route');
-      } else if (e.key === 'v' || e.key === 'V') {
-        // Automatic Via Insertion & Layer Switch during routing
-        if (routeStart && activeTool === 'route') {
-          const snapped = { x: snapToGrid(hoverPos.x), y: snapToGrid(hoverPos.y) };
-          const targetLayer: PCBLayerId = activeLayer === 'F.Cu' ? 'B.Cu' : 'F.Cu';
-
-          // Insert via at cursor
-          const newVia: PCBVia = {
-            id: `via_${Date.now()}`,
-            netId: `net_${routeNetName.toLowerCase()}`,
-            netName: routeNetName,
-            x: snapped.x,
-            y: snapped.y,
-            diameter: project.designRules.defaultNetClass.viaDiameter,
-            drillDiameter: project.designRules.defaultNetClass.viaDrill,
-            startLayer: 'F.Cu',
-            endLayer: 'B.Cu',
-            type: 'through',
-          };
-
-          // Complete previous segment
-          const segments = InteractiveRouter.computePath(routeStart, snapped, routingMode, routingPosture);
-          const effectiveWidth = getActiveTrackWidth();
-          const newTracks: PCBTrackSegment[] = segments.map((seg, i) => ({
-            id: `trk_${Date.now()}_${i}`,
-            netId: `net_${routeNetName.toLowerCase()}`,
-            netName: routeNetName,
-            layer: activeLayer,
-            x1: seg.x1,
-            y1: seg.y1,
-            x2: seg.x2,
-            y2: seg.y2,
-            width: effectiveWidth,
-          }));
-
-          onUpdateProject((prev) => ({
-            ...prev,
-            pcb: {
-              ...prev.pcb,
-              vias: [...prev.pcb.vias, newVia],
-              tracks: [...prev.pcb.tracks, ...newTracks],
-            },
-          }), 'Insert Via and Switch Layer');
-
-          // Switch active layer and continue routing from via location
-          setActiveLayer(targetLayer);
-          setRouteStart(snapped);
-        } else {
-          setActiveLayer((l) => (l === 'F.Cu' ? 'B.Cu' : 'F.Cu'));
-        }
-      } else if (e.key === '\\') {
-        // Flip routing corner posture
-        setRoutingPosture((p) => (p === 0 ? 1 : 0));
-      } else if (e.key === 'b' || e.key === 'B') {
-        // Refill all copper zones
-        const refilled = ZoneEngine.refillAllZones(pcb, project.designRules);
-        onUpdateProject((prev) => ({
-          ...prev,
-          pcb: refilled,
-        }), 'Refill Copper Zones');
-      } else if (e.key === 'Enter') {
-        // Finish zone polygon
-        if (activeTool === 'zone' && zonePoints.length >= 3) {
-          const newZone: PCBZone = {
-            id: `zone_${Date.now()}`,
-            netId: 'net_gnd',
-            netName: 'GND',
-            layer: activeLayer,
-            priority: 1,
-            clearance: 0.3,
-            minWidth: 0.25,
-            thermalReliefWidth: 0.3,
-            thermalReliefGap: 0.3,
-            points: zonePoints,
-            isFilled: true,
-            keepIslands: false,
-          };
-
-          onUpdateProject((prev) => ({
-            ...prev,
-            pcb: {
-              ...prev.pcb,
-              zones: [...prev.pcb.zones, newZone],
-            },
-          }), 'Create Copper Zone');
-
-          setZonePoints([]);
-          setActiveTool('select');
-        }
-      } else if (e.key === 'Backspace' || e.key === 'Delete') {
-        if (activeTool === 'zone' && zonePoints.length > 0) {
-          e.preventDefault();
-          setZonePoints((prev) => prev.slice(0, -1));
-        } else if (selectedFootprintId) {
-          onUpdateProject((prev) => ({
-            ...prev,
-            pcb: {
-              ...prev.pcb,
-              footprints: prev.pcb.footprints.filter((fp) => fp.id !== selectedFootprintId),
-            },
-          }), 'Delete Footprint');
-          setSelectedFootprintId(null);
-        }
-      } else if (e.key.toLowerCase() === 'h') {
-        e.preventDefault();
-        setActiveTool((prev) => (prev === 'pan' ? 'select' : 'pan'));
-        setRouteStart(null);
-      } else if (e.key === 'Escape') {
-        if (activeTool === 'zone' && zonePoints.length > 0) {
-          // Cancel only the current unconfirmed polygon segment
-          setZonePoints([]);
-          setActiveTool('select');
-        } else {
-          setActiveTool('select');
-          setRouteStart(null);
-          setRouteStartPad(null);
-          setRouteError(null);
-          setMeasureStart(null);
-          setContextMenu(null);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    selectedFootprintId,
-    routeStart,
-    activeTool,
-    activeLayer,
-    hoverPos,
-    routeNetName,
-    routingMode,
-    routingPosture,
-    pcb,
-    project.designRules,
-    zonePoints,
-    onUpdateProject,
-    getActiveTrackWidth,
-    snapToGrid,
-    multiSelectedFootprintIds,
-  ]);
-
-  // EventBus cross-probing selection
-  useEffect(() => {
-    const unsub1 = eventBus.on('SELECT_FOOTPRINT', (data) => {
-      if (data?.footprintId) {
-        setSelectedFootprintId(data.footprintId);
-      }
-    });
-
-    return () => {
-      unsub1();
-    };
+  // ----- Changes -----
+  /** Longest recent time to fill the copper areas of this board */
+  const fillTime = useRef(0);
+  const refill = useCallback((next: PCBData, p: ApexProject): PCBData => {
+    const started = performance.now();
+    const filled = ZoneEngine.refillAllZones(next, p.designRules, p.netGraph);
+    fillTime.current = performance.now() - started;
+    return filled;
   }, []);
 
-  return (
-    <div
-      onContextMenu={(e) => e.preventDefault()}
-      className="relative w-full h-full flex flex-col bg-cad-bg overflow-hidden select-none font-sans min-w-0 min-h-0"
+  /** Changes the board as one step that can be undone, and brings the copper areas up to date */
+  const edit = useCallback(
+    (change: (board: PCBData, p: ApexProject) => PCBData, action: string) => {
+      let skipped = false;
+      onUpdateProject((prev) => {
+        const next = change(prev.pcb, prev);
+        if (next === prev.pcb) return prev;
+        const filled = next.zones.some((z) => z.isFilled);
+        skipped = filled && fillTime.current > AUTO_FILL_LIMIT_MS;
+        return { ...prev, pcb: filled && !skipped ? refill(next, prev) : next };
+      }, action);
+      if (skipped) setFillIsOld(true);
+    },
+    [onUpdateProject, refill]
+  );
+  const fillZones = () => {
+    if (pcb.zones.length === 0) {
+      notify('This board has no copper areas yet. Draw one with the Zone tool.');
+      return;
+    }
+    onUpdateProject((prev) => ({ ...prev, pcb: refill(prev.pcb, prev) }), 'Fill copper zones');
+    setFillIsOld(false);
+  };
+
+  const setTool = useCallback((next: PCBTool) => {
+    setToolState(next);
+    setZonePoints([]);
+    setRuler(null);
+    setProblem(null);
+    setMenu(null);
+  }, []);
+
+  // ----- Connections that are still missing -----
+  const settledPcb = useDeferredValue(pcb);
+  const ratsnest = useMemo(() => RatsnestGenerator.generate(settledPcb), [settledPcb]);
+  const nets = useMemo(() => {
+    const names = new Set(Object.keys(netGraph?.nets ?? {}));
+    pcb.footprints.forEach((fp) => fp.pads.forEach((p) => normalizeNet(p.netName) && names.add(normalizeNet(p.netName))));
+    return [...names].filter((n) => normalizeNet(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [netGraph, pcb.footprints]);
+  const netIdOf = (name: string) => netGraph?.nets?.[name]?.id ?? '';
+
+  // ----- View -----
+  const fitAll = useCallback(() => canvas.fit(boardBounds(pcb), 40), [canvas.fit, pcb]);
+  const fitRef = useRef(fitAll);
+  fitRef.current = fitAll;
+  const shown = useRef({ project: project.metadata.id, count: pcb.footprints.length });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { project: project.metadata.id, count: pcb.footprints.length };
+    const other = before.project !== project.metadata.id;
+    if (other) {
+      setDraft(null);
+      setZonePoints([]);
+      setHighlightedNet(null);
+      setFillIsOld(false);
+      fillTime.current = 0;
+      cancelRouting.current = true;
+    }
+    if (other || (before.count === 0 && pcb.footprints.length > 0)) fitRef.current();
+  }, [project.metadata.id, pcb.footprints.length]);
+  useEffect(() => {
+    if (focus && size.width > 0) canvas.show(focus, 14);
+  }, [focus?.serial, size.width === 0]);
+  // Undo while routing may take away the copper that the route started on
+  useEffect(() => {
+    if (draft && !connectionAt(pcb, draft.tracks[0] ? { x: draft.tracks[0].x1, y: draft.tracks[0].y1 } : draft.at, undefined, 0.01)) setDraft(null);
+  }, [pcb]);
+  useEffect(() => () => void (cancelRouting.current = true), []);
+
+  useEffect(() => {
+    const element = canvasRef.current;
+    if (!element || size.width === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const ctx = prepareCanvas(element, size.width, size.height);
+      if (!ctx) return;
+      ctx.fillStyle = colors.canvasBg;
+      ctx.fillRect(0, 0, size.width, size.height);
+      drawGrid(ctx, view, size.width, size.height, grid, colors.gridColor);
+      drawBoard(ctx, { pcb, selection, colors, view, size, activeLayer, dimInactive, layerVisible, objects, highlightedNet: highlightedNet ?? (draft ? draft.netName : null), ratsnest });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pcb, selection, colors, view, size, grid, activeLayer, dimInactive, layerVisible, objects, highlightedNet, draft?.netName, ratsnest]);
+
+  // ----- Where the cursor points to -----
+  const reach = 6 / view.zoom;
+  const joining = tool === 'route' || tool === 'via' || tool === 'measure';
+  const pull = joining && settings.snapToObjects ? connectionAt(pcb, cursor, tool === 'route' ? draft?.layer : undefined, reach) : null;
+  // A route only snaps to copper it may join
+  const target = pull && (!draft || pull.netName === draft.netName) ? pull.point : snap(cursor);
+
+  const copperItems = useMemo(() => (tool === 'route' ? collectCopperItems(pcb) : undefined), [tool === 'route', pcb]);
+  const leg = draft ? planLeg(draft, target, { mode, posture }, pcb).tracks : [];
+  const legProblem = draft && leg.length > 0 ? trackProblem(leg, project, withDraft(pcb, draft), draft.tracks.length === 0 ? copperItems : undefined) : null;
+
+  useEffect(() => {
+    const element = overlayRef.current;
+    if (!element || size.width === 0) return;
+    const ctx = prepareCanvas(element, size.width, size.height);
+    if (!ctx) return;
+    const hairline = 1 / view.zoom;
+    ctx.save();
+    ctx.translate(view.panX, view.panY);
+    ctx.scale(view.zoom, view.zoom);
+    if (draft) {
+      const color = (layer: PCBLayerId) => LayerManagerUtils.getLayerColor(layer);
+      drawTracks(ctx, draft.tracks, (t) => color(t.layer));
+      draft.vias.forEach((v) => drawVia(ctx, v, colors.isLight ? '#a3a3a3' : '#c9ced6', colors.canvasBg));
+      ctx.globalAlpha = 0.75;
+      drawTracks(ctx, leg, () => (legProblem ? '#ef4444' : color(draft.layer)));
+      ctx.globalAlpha = 1;
+    }
+    if (tool === 'via') {
+      const via = createVia(project, target, viaNet || normalizeNet(netAt(pcb, target) ?? ''), '');
+      ctx.globalAlpha = 0.6;
+      drawVia(ctx, via, '#c9ced6', colors.canvasBg);
+      ctx.globalAlpha = 1;
+    }
+    if (joining) {
+      ctx.strokeStyle = pull ? '#22c55e' : colors.textMutedColor;
+      ctx.lineWidth = (pull ? 2 : 1) * hairline;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, (pull ? 7 : 3) * hairline, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (tool === 'zone') {
+      const points = [...zonePoints, snap(cursor)];
+      ctx.strokeStyle = LayerManagerUtils.getLayerColor(copperLayer);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.15)';
+      ctx.lineWidth = 1.5 * hairline;
+      ctx.beginPath();
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      if (points.length > 2) {
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.stroke();
+      const r = 3 * hairline;
+      points.forEach((p) => ctx.strokeRect(p.x - r, p.y - r, 2 * r, 2 * r));
+    }
+    if (tool === 'measure' && ruler) drawMeasure(ctx, ruler.from, ruler.to ?? target, colors.wireHighlightColor, hairline);
+    if (gesture?.kind === 'box') {
+      const crossing = cursor.x < gesture.from.x;
+      ctx.fillStyle = colors.selectionBg;
+      ctx.strokeStyle = colors.selectionBorder;
+      ctx.lineWidth = hairline;
+      if (crossing) ctx.setLineDash([4 * hairline, 4 * hairline]);
+      ctx.fillRect(gesture.from.x, gesture.from.y, cursor.x - gesture.from.x, cursor.y - gesture.from.y);
+      ctx.strokeRect(gesture.from.x, gesture.from.y, cursor.x - gesture.from.x, cursor.y - gesture.from.y);
+      ctx.setLineDash([]);
+    }
+    if (focus) {
+      ctx.strokeStyle = focus.severity === 'error' ? colors.drcColor : colors.ercColor;
+      ctx.lineWidth = 2 * hairline;
+      ctx.beginPath();
+      ctx.arc(focus.x, focus.y, 14 * hairline, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // ----- Commands on the selection -----
+  const has = selection.length > 0;
+  const withMovable = (run: (items: SelectedItem[]) => void) => {
+    if (!has) return;
+    const items = movable(pcb, selection);
+    if (items.length === 0) notify('The selection is locked. Unlock it in the inspector first.');
+    else run(items);
+  };
+  const remove = () =>
+    withMovable((items) => {
+      edit((b) => deleteBoardItems(b, items), items.length === 1 ? 'Delete item' : `Delete ${items.length} items`);
+      onSelect([]);
+    });
+  const rotate = () => withMovable((items) => edit((b) => rotateBoardItems(b, items, 90, grid), 'Rotate'));
+  const flip = () =>
+    withMovable((items) => {
+      if (!items.some((i) => i.kind === 'footprint' || i.kind === 'track' || i.kind === 'boardText')) return;
+      edit((b) => flipBoardItems(b, items, grid), 'Flip to the other side');
+    });
+  const nudge = (dx: number, dy: number) => withMovable((items) => edit((b) => moveBoardItems(b, items, dx * grid, dy * grid), 'Move'));
+
+  // ----- Routing -----
+  const commitRoute = (done: RouteDraft | null) => {
+    setDraft(null);
+    setProblem(null);
+    if (!done || done.tracks.length + done.vias.length === 0) return;
+    edit((b) => withDraft(b, done), `Route ${done.netName}`);
+  };
+  const takeStep = (result: ReturnType<typeof extendRoute>) => {
+    if ('problem' in result) {
+      setProblem(result.problem);
+      return;
+    }
+    setProblem(null);
+    setPosture(0);
+    if (result.finished) commitRoute(result.draft);
+    else setDraft(result.draft);
+    if (result.draft.layer !== activeLayer) onSelectLayer(result.draft.layer);
+  };
+  const changeLayer = (layer: PCBLayerId) => {
+    if (!draft || !copperLayers.includes(layer) || layer === draft.layer) {
+      onSelectLayer(layer);
+      return;
+    }
+    // While routing, going to another layer needs a via
+    takeStep(routeThroughVia(draft, target, layer, { mode, posture }, project));
+  };
+  const placeVia = () => {
+    const existing = connectionAt(pcb, target, undefined, 0.001);
+    const netName = viaNet || existing?.netName || normalizeNet(netAt(pcb, target) ?? '');
+    if (!netName) {
+      setProblem('A via needs a net. Place it on copper that has one, or choose the net in the toolbar.');
+      return;
+    }
+    const via = createVia(project, target, netName, existing?.netId || netIdOf(netName));
+    const blocked = viaProblem(via, project);
+    if (blocked) {
+      setProblem(blocked);
+      return;
+    }
+    setProblem(null);
+    edit((b) => ({ ...b, vias: [...b.vias, via] }), `Place via on ${netName}`);
+  };
+
+  const closeZone = (points: Point2D[]) => {
+    if (points.length < 3) return;
+    if (crossesItself(points)) {
+      setProblem('The outline of a zone must not cross itself. Backspace takes back the last corner.');
+      return;
+    }
+    const cls = resolveNetClass(zoneNet, rules, netGraph);
+    const zone: PCBZone = {
+      id: newId('zone'),
+      netId: netIdOf(zoneNet),
+      netName: zoneNet,
+      layer: copperLayer,
+      // A new area takes its place from the areas that are already there
+      priority: Math.max(-1, ...pcb.zones.filter((z) => z.layer === copperLayer).map((z) => z.priority)) + 1,
+      clearance: Math.max(cls.clearance, rules.minClearance),
+      minWidth: Math.max(0.25, rules.minTrackWidth),
+      thermalReliefWidth: 0.3,
+      thermalReliefGap: 0.3,
+      points,
+      isFilled: true,
+      keepIslands: false,
+    };
+    onUpdateProject((prev) => ({ ...prev, pcb: refill({ ...prev.pcb, zones: [...prev.pcb.zones, zone] }, prev) }), `Draw zone ${zoneNet}`);
+    setZonePoints([]);
+    setProblem(null);
+    setToolState('select');
+    onSelect([{ kind: 'zone', id: zone.id }]);
+  };
+
+  const autoRoute = async () => {
+    if (ratsnest.length === 0) {
+      notify(pcb.footprints.length === 0 ? 'There are no parts to connect yet' : 'Every connection is already routed');
+      return;
+    }
+    setTool('select');
+    setDraft(null);
+    cancelRouting.current = false;
+    setRouting({ attempt: 1, netName: '', done: 0, total: 1 });
+    try {
+      const result = await AutoRouter.routeAsync(project, {}, setRouting, () => cancelRouting.current);
+      if (!result) return;
+      onUpdateProject((prev) => (prev.pcb === pcb ? { ...prev, pcb: result.project.pcb } : prev), 'Auto route');
+      const { routed, requested, unrouted } = result.report;
+      if (unrouted.length === 0) notify(`Routed all ${requested} missing connections`);
+      else notify(`Routed ${routed} of ${requested} connections. Still open: ${unrouted.map((u) => u.netName).join(', ')}`, 'error');
+    } catch (err) {
+      notify(`The router stopped: ${err instanceof Error ? err.message : err}`, 'error');
+    } finally {
+      setRouting(null);
+    }
+  };
+
+  // ----- Pointer -----
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const world = toWorld(e);
+    setCursor(world);
+    setMenu(null);
+    e.currentTarget.focus({ preventScroll: true });
+    if (routing) return;
+    if (e.button === 1 || e.button === 2 || tool === 'pan') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setGesture({ kind: 'pan', clientX: e.clientX, clientY: e.clientY, panX: view.panX, panY: view.panY, button: e.button });
+      return;
+    }
+    if (e.button !== 0) return;
+    // The cursor may have jumped here without a move, as it does on a touch screen
+    const hit = joining && settings.snapToObjects ? connectionAt(pcb, world, tool === 'route' ? draft?.layer : undefined, reach) : null;
+    const at = hit && (!draft || hit.netName === draft.netName) ? hit.point : snap(world);
+
+    switch (tool) {
+      case 'route': {
+        if (draft) {
+          takeStep(extendRoute(draft, hit ? world : at, { mode, posture, reach }, project));
+          return;
+        }
+        const started = startRoute(project, world, copperLayer, { reach, width: widthPreset === 'netclass' ? undefined : widthPreset, pair: pairMode });
+        if ('problem' in started) setProblem(started.problem);
+        else {
+          setProblem(null);
+          setDraft(started.draft);
+          if (started.draft.layer !== activeLayer) onSelectLayer(started.draft.layer);
+        }
+        return;
+      }
+      case 'via':
+        placeVia();
+        return;
+      case 'zone': {
+        const first = zonePoints[0];
+        const last = zonePoints[zonePoints.length - 1];
+        if (first && zonePoints.length > 2 && Math.hypot(first.x - at.x, first.y - at.y) * view.zoom < 8) closeZone(zonePoints);
+        else if (!last || last.x !== at.x || last.y !== at.y) setZonePoints([...zonePoints, at]);
+        return;
+      }
+      case 'measure':
+        setRuler(!ruler || ruler.to ? { from: at } : { ...ruler, to: at });
+        return;
+      default:
+        break;
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const found = hitTestBoard(pcb, world, 4 / view.zoom, { isVisible: layerVisible, activeLayer: copperLayer, filter });
+    if (!found) {
+      setGesture({ kind: 'box', from: world, add: e.shiftKey });
+      if (!e.shiftKey) onSelect([]);
+      setHighlightedNet(null);
+      return;
+    }
+    const already = selection.some((i) => sameItem(i, found));
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      onSelect(already ? selection.filter((i) => !sameItem(i, found)) : [...selection, found]);
+      return;
+    }
+    const items = already ? selection : [found];
+    if (!already) onSelect(items);
+    const net = found.kind === 'track' ? pcb.tracks.find((t) => t.id === found.id)?.netName : found.kind === 'via' ? pcb.vias.find((v) => v.id === found.id)?.netName : null;
+    setHighlightedNet(net ? normalizeNet(net) || null : null);
+    const free = movable(pcb, items);
+    if (free.length === 0) return;
+    const origin = pcb.footprints.find((f) => f.id === found.id) ?? pcb.vias.find((v) => v.id === found.id) ?? { x: 0, y: 0 };
+    setGesture({ kind: 'move', from: world, anchor: { x: origin.x, y: origin.y }, pcb, items: free, moved: false, dx: 0, dy: 0 });
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const world = toWorld(e);
+    setCursor(world);
+    if (gesture?.kind === 'pan') {
+      canvas.setView((v) => ({ ...v, panX: gesture.panX + e.clientX - gesture.clientX, panY: gesture.panY + e.clientY - gesture.clientY }));
+    } else if (gesture?.kind === 'move') {
+      const { anchor, from } = gesture;
+      // A click with an unsteady hand is not a move
+      if (!gesture.moved && Math.hypot(world.x - from.x, world.y - from.y) * view.zoom < 4) return;
+      const to = snap({ x: anchor.x + world.x - from.x, y: anchor.y + world.y - from.y });
+      const [dx, dy] = [round(to.x - anchor.x), round(to.y - anchor.y)];
+      if (dx === gesture.dx && dy === gesture.dy) return;
+      // Always from the board as it was, so nothing adds up along the way
+      onUpdateProject((prev) => ({ ...prev, pcb: moveBoardItems(gesture.pcb, gesture.items, dx, dy) }));
+      setGesture({ ...gesture, dx, dy, moved: true });
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!gesture) return;
+    if (gesture.kind === 'move' && gesture.moved) {
+      if (gesture.dx === 0 && gesture.dy === 0) onCancelUpdate();
+      else edit((b) => ({ ...b }), gesture.items.length === 1 ? 'Move' : `Move ${gesture.items.length} items`);
+    }
+    if (gesture.kind === 'box') {
+      const to = toWorld(e);
+      const box = { minX: Math.min(gesture.from.x, to.x), minY: Math.min(gesture.from.y, to.y), maxX: Math.max(gesture.from.x, to.x), maxY: Math.max(gesture.from.y, to.y) };
+      if ((box.maxX - box.minX) * view.zoom > 4 || (box.maxY - box.minY) * view.zoom > 4) {
+        const found = boardItemsInBox(pcb, box, to.x < gesture.from.x, { isVisible: layerVisible, filter });
+        onSelect(gesture.add ? [...selection, ...found.filter((f) => !selection.some((s) => sameItem(s, f)))] : found);
+      }
+    }
+    if (gesture.kind === 'pan' && gesture.button === 2 && Math.hypot(e.clientX - gesture.clientX, e.clientY - gesture.clientY) < 4) {
+      // A right click that did not move the board ends what is being drawn, or opens the menu
+      if (draft) commitRoute(draft);
+      else if (zonePoints.length > 0) closeZone(zonePoints);
+      else {
+        const found = hitTestBoard(pcb, toWorld(e), 4 / view.zoom, { isVisible: layerVisible, activeLayer: copperLayer, filter });
+        if (found && !selection.some((i) => sameItem(i, found))) onSelect([found]);
+        else if (!found) onSelect([]);
+        setMenu({ x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 190) });
+      }
+    }
+    setGesture(null);
+  };
+
+  const cancelGesture = () => {
+    if (gesture?.kind === 'move' && gesture.moved) onCancelUpdate();
+    setGesture(null);
+  };
+
+  const onDoubleClick = () => {
+    if (tool === 'route' && draft) commitRoute(draft);
+    else if (tool === 'zone' && zonePoints.length > 2) closeZone(zonePoints);
+  };
+
+  // ----- Keyboard -----
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || isTyping(e.target) || isDialogOpen()) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (routing) {
+      if (key === 'Escape') cancelRouting.current = true;
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      if (key !== 'a' || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      onSelect(allBoardItems(pcb));
+      return;
+    }
+    if (e.altKey) return;
+    const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (key === 'Escape') {
+      if (menu) setMenu(null);
+      else if (gesture) cancelGesture();
+      // What has been clicked stays, as in other board editors; undo takes it away
+      else if (draft) commitRoute(draft);
+      else if (zonePoints.length > 0) setZonePoints([]);
+      else if (ruler) setRuler(null);
+      else if (tool !== 'select') setTool('select');
+      else {
+        onSelect([]);
+        setHighlightedNet(null);
+      }
+      setProblem(null);
+    } else if (key === 'Enter' && draft) commitRoute(draft);
+    else if (key === 'Enter' && zonePoints.length > 0) closeZone(zonePoints);
+    else if (key === 'Backspace' && draft) setDraft(draft.previous ?? null);
+    else if (key === 'Backspace' && zonePoints.length > 0) setZonePoints(zonePoints.slice(0, -1));
+    else if (key === '\\' || key === '/') setPosture((p) => (p === 0 ? 1 : 0));
+    else if (key === 'Delete' || key === 'Backspace') remove();
+    else if (key === 'v' && draft) changeLayer(LayerManagerUtils.getOppositeCopperLayer(draft.layer));
+    else if (key === 'v') setTool('via');
+    else if (key === 'x' || key === 'w') setTool('route');
+    else if (key === 'h') setTool('pan');
+    else if (key === 's') setTool('select');
+    else if (key === 'z') setTool('zone');
+    else if (key === 'm') setTool('measure');
+    else if (key === 'r') rotate();
+    else if (key === 'f') flip();
+    else if (key === 'b') fillZones();
+    else if (key === 'Home') fitAll();
+    else if (key === '+' || key === '=') zoomBy(1.25);
+    else if (key === '-') zoomBy(0.8);
+    else if (key === 'PageUp') changeLayer('F.Cu');
+    else if (key === 'PageDown') changeLayer('B.Cu');
+    else if (arrows[key] && has) nudge(arrows[key][0], arrows[key][1]);
+    else return;
+    e.preventDefault();
+  };
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKeyRef.current(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+
+  // ----- Toolbar -----
+  const toolButton = (id: PCBTool, label: string, title: string, Icon: LucideIcon) => (
+    <button
+      key={id}
+      onClick={() => {
+        if (draft) commitRoute(draft);
+        setTool(id);
+      }}
+      title={title}
+      aria-label={title}
+      aria-pressed={tool === id}
+      className={`px-2 py-0.5 rounded-xs transition-colors duration-fast flex items-center gap-1.5 text-xs font-medium shrink-0 ${
+        tool === id ? 'bg-blue-600 text-white shadow-xs font-semibold' : 'hover:bg-cad-surfaceHover text-cad-text'
+      }`}
     >
-      {/* 1. TOP PROFESSIONAL PCB TOOLBAR */}
-      <div className="h-9 bg-cad-panel border-b border-cad-border px-3 flex items-center justify-between z-10 shrink-0 select-none text-xs min-w-0 overflow-x-auto no-scrollbar">
+      <Icon size={13} />
+      {label && <span className="hidden md:inline">{label}</span>}
+    </button>
+  );
+  const button = 'px-2 py-0.5 bg-cad-panel hover:bg-cad-surfaceHover text-cad-text rounded-xs text-xs flex items-center gap-1.5 border border-cad-border transition-colors duration-fast font-medium shrink-0 disabled:opacity-50';
+  const iconButton = 'p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast shrink-0';
+  const select = 'bg-cad-inputBg border border-cad-inputBorder rounded-xs px-1.5 py-0.5 text-cad-inputText text-[11px] font-mono focus:border-blue-500';
+  const divider = <div className="h-3.5 w-px bg-cad-border mx-0.5 shrink-0" />;
+  const viewButton = (label: string, title: string, on: boolean, color: string, onClick: () => void) => (
+    <button
+      onClick={onClick}
+      title={title}
+      aria-pressed={on}
+      className={`px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold transition-colors duration-fast ${on ? `${color} shadow-xs` : 'text-cad-text hover:bg-cad-surfaceHover'}`}
+    >
+      {label}
+    </button>
+  );
+  const netSelect = (value: string, onChange: (net: string) => void, label: string, first?: string) => (
+    <label className="flex items-center gap-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border text-[10px] text-cad-textMuted font-mono shrink-0">
+      Net:
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className={`${select} max-w-[130px]`}>
+        {first !== undefined && <option value="">{first}</option>}
+        {first === undefined && !nets.includes(value) && <option value={value}>{value}</option>}
+        {nets.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  const part = selection.length === 1 && selection[0].kind === 'footprint' ? pcb.footprints.find((f) => f.id === selection[0].id) : undefined;
+  const padCount = useMemo(() => pcb.footprints.reduce((n, f) => n + f.pads.length, 0), [pcb.footprints]);
+  const hasSymbols = project.schematic.sheets.some((s) => s.symbols.length > 0);
+  const menuButton = 'w-full px-3 py-1.5 text-left hover:bg-cad-subpanel flex items-center gap-2';
+  const at = snap(cursor);
+
+  return (
+    <div onContextMenu={(e) => e.preventDefault()} className="relative w-full h-full flex flex-col bg-cad-bg overflow-hidden select-none font-sans min-w-0 min-h-0">
+      <div className="h-9 bg-cad-panel border-b border-cad-border px-3 flex items-center justify-between gap-3 z-10 shrink-0 text-xs min-w-0 overflow-x-auto no-scrollbar">
         <div className="flex items-center space-x-1 shrink-0">
-          {/* Tool Selectors */}
-          <button
-            onClick={() => {
-              setActiveTool('select');
-              setRouteStart(null);
-            }}
-            title="Select & Move Footprint (Esc)"
-            className={`px-2 py-0.5 rounded-xs transition-colors duration-fast flex items-center gap-1.5 text-xs font-medium ${
-              activeTool === 'select' ? 'bg-blue-600 text-white shadow-xs font-semibold' : 'hover:bg-cad-surfaceHover text-cad-text'
-            }`}
-          >
-            <Move size={13} />
-            <span className="hidden sm:inline">Select</span>
-          </button>
+          {toolButton('select', 'Select', 'Select and move (S)', Move)}
+          {toolButton('pan', 'Pan (H)', 'Pan (H, or drag with the right or middle button)', Hand)}
+          {toolButton('route', 'Route', 'Route track (X)', RouteIcon)}
+          {toolButton('via', 'Via', 'Place via (V)', CircleDot)}
+          {toolButton('zone', 'Zone', 'Draw copper zone (Z)', Square)}
+          {toolButton('measure', '', 'Measure a distance (M)', Ruler)}
+          {divider}
 
-          <button
-            onClick={() => {
-              setActiveTool('pan');
-              setRouteStart(null);
-            }}
-            title="Pan Canvas Tool (H / Middle Drag / Right Drag)"
-            className={`px-2 py-0.5 rounded-xs transition-colors duration-fast flex items-center gap-1.5 text-xs font-medium ${
-              activeTool === 'pan' ? 'bg-blue-600 text-white shadow-xs font-semibold' : 'hover:bg-cad-surfaceHover text-cad-text'
-            }`}
-          >
-            <Hand size={13} />
-            <span className="hidden sm:inline">Pan (H)</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTool('route')}
-            title="Interactive Route Track (X)"
-            className={`px-2 py-0.5 rounded-xs transition-colors duration-fast flex items-center gap-1.5 text-xs font-medium ${
-              activeTool === 'route' ? 'bg-blue-600 text-white shadow-xs font-semibold' : 'hover:bg-cad-surfaceHover text-cad-text'
-            }`}
-          >
-            <RouteIcon size={13} />
-            <span className="hidden md:inline">Route</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTool('via')}
-            title="Place Via (V)"
-            className={`px-2 py-0.5 rounded-xs transition-colors duration-fast flex items-center gap-1.5 text-xs font-medium ${
-              activeTool === 'via' ? 'bg-blue-600 text-white shadow-xs font-semibold' : 'hover:bg-cad-surfaceHover text-cad-text'
-            }`}
-          >
-            <CircleDot size={13} />
-            <span className="hidden md:inline">Via</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTool('zone');
-              setZonePoints([]);
-            }}
-            title="Draw Copper Zone Polygon"
-            className={`px-2 py-0.5 rounded-xs transition-colors duration-fast flex items-center gap-1.5 text-xs font-medium ${
-              activeTool === 'zone' ? 'bg-blue-600 text-white shadow-xs font-semibold' : 'hover:bg-cad-surfaceHover text-cad-text'
-            }`}
-          >
-            <Square size={13} />
-            <span className="hidden md:inline">Zone</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTool('measure')}
-            title="Measurement Ruler"
-            className={`p-1 rounded-xs transition-colors duration-fast ${
-              activeTool === 'measure' ? 'bg-blue-600 text-white shadow-xs' : 'hover:bg-cad-surfaceHover text-cad-text'
-            }`}
-          >
-            <Ruler size={13} />
-          </button>
-
-          <div className="h-3.5 w-px bg-cad-border mx-0.5" />
-
-          {/* Professional PCB Layer & View Mode Selector */}
-          <div className="flex items-center space-x-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border">
+          <div className="flex items-center space-x-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border shrink-0">
             <span className="text-[10px] text-cad-textMuted font-mono">View:</span>
-            <button
-              onClick={() => {
-                setActiveLayer('F.Cu');
-                setDimInactiveLayers(true);
-                setLayerVisibility((prev) => ({ ...prev, 'F.Cu': true, 'F.Silkscreen': true, 'Edge.Cuts': true }));
-              }}
-              title="Top Layer View (F.Cu)"
-              className={`px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold transition-colors duration-fast ${
-                activeLayer === 'F.Cu' && dimInactiveLayers
-                  ? 'bg-[#e05638] text-white shadow-xs'
-                  : 'text-cad-text hover:bg-cad-surfaceHover'
-              }`}
-            >
-              Top
-            </button>
-            <button
-              onClick={() => {
-                setActiveLayer('B.Cu');
-                setDimInactiveLayers(true);
-                setLayerVisibility((prev) => ({ ...prev, 'B.Cu': true, 'B.Silkscreen': true, 'Edge.Cuts': true }));
-              }}
-              title="Bottom Layer View (B.Cu)"
-              className={`px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold transition-colors duration-fast ${
-                activeLayer === 'B.Cu' && dimInactiveLayers
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-cad-text hover:bg-cad-surfaceHover'
-              }`}
-            >
-              Bottom
-            </button>
-            <button
-              onClick={() => {
-                setDimInactiveLayers(false);
-                setLayerVisibility((prev) => ({ ...prev, 'F.Cu': true, 'B.Cu': true, 'F.Silkscreen': true, 'B.Silkscreen': true, 'Edge.Cuts': true }));
-              }}
-              title="Both Copper Layers"
-              className={`px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold transition-colors duration-fast ${
-                !dimInactiveLayers
-                  ? 'bg-cad-border text-cad-textHeading font-bold shadow-xs'
-                  : 'text-cad-text hover:bg-cad-surfaceHover'
-              }`}
-            >
-              Both
-            </button>
-            <button
-              onClick={() => {
-                onSwitchTo3D?.();
-              }}
-              title="Inspect in 3D Board Viewer"
-              className="px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold text-emerald-400 hover:bg-emerald-500/20 transition-colors duration-fast flex items-center gap-1"
-            >
+            {viewButton('Top', 'Work on the top copper layer (Page Up)', dimInactive && activeLayer === 'F.Cu', 'bg-[#e05638] text-white', () => {
+              changeLayer('F.Cu');
+              setDimInactive(true);
+              setLayersShown(['F.Cu', 'F.Silkscreen', 'Edge.Cuts'], true);
+            })}
+            {viewButton('Bottom', 'Work on the bottom copper layer (Page Down)', dimInactive && activeLayer === 'B.Cu', 'bg-blue-600 text-white', () => {
+              changeLayer('B.Cu');
+              setDimInactive(true);
+              setLayersShown(['B.Cu', 'B.Silkscreen', 'Edge.Cuts'], true);
+            })}
+            {viewButton('Both', 'Show every copper layer at full strength', !dimInactive, 'bg-cad-border text-cad-textHeading font-bold', () => {
+              setDimInactive(false);
+              setLayersShown([...copperLayers, 'F.Silkscreen', 'B.Silkscreen', 'Edge.Cuts'], true);
+            })}
+            <button onClick={onSwitchTo3D} title="Inspect in 3D Board Viewer" className="px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors duration-fast flex items-center gap-1">
               <Box size={11} />
               <span>3D</span>
             </button>
           </div>
+          {divider}
 
-          <div className="h-3.5 w-px bg-cad-border mx-0.5" />
-
-          {/* Routing Mode Selector */}
-          {activeTool === 'route' && (
-            <div className="flex items-center space-x-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border">
-              <span className="text-[10px] text-cad-textMuted font-mono">Mode:</span>
-              {(['45', '90', 'free'] as RoutingMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  onClick={() => setRoutingMode(mode)}
-                  className={`px-1.5 py-0.5 rounded-xs text-[11px] font-mono transition-colors duration-fast ${
-                    routingMode === mode ? 'bg-cad-border text-cad-textHeading font-semibold' : 'text-cad-text hover:bg-cad-surfaceHover'
-                  }`}
+          {tool === 'route' && (
+            <>
+              <div className="flex items-center space-x-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border shrink-0">
+                <span className="text-[10px] text-cad-textMuted font-mono">Mode:</span>
+                {(['45', '90', 'free'] as RoutingMode[]).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setMode(m)}
+                    aria-pressed={mode === m}
+                    disabled={pairMode && m !== '45'}
+                    className={`px-1.5 py-0.5 rounded-xs text-[11px] font-mono transition-colors duration-fast disabled:opacity-40 ${mode === m || (pairMode && m === '45') ? 'bg-cad-border text-cad-textHeading font-semibold' : 'text-cad-text hover:bg-cad-surfaceHover'}`}
+                  >
+                    {m === '45' ? '45°' : m === '90' ? '90°' : 'Free'}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border text-[10px] text-cad-textMuted font-mono shrink-0">
+                Width:
+                <select
+                  value={widthPreset}
+                  onChange={(e) => {
+                    const next = e.target.value === 'netclass' ? 'netclass' : Number(e.target.value);
+                    setWidthPreset(next);
+                    if (draft && typeof next === 'number') setDraft({ ...draft, width: next });
+                  }}
+                  className={select}
                 >
-                  {mode === '45' ? '45°' : mode === '90' ? '90°' : 'Free'}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Track Width Preset */}
-          {activeTool === 'route' && (
-            <div className="flex items-center space-x-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border text-[11px]">
-              <span className="text-[10px] text-cad-textMuted font-mono">Width:</span>
-              <select
-                value={trackWidthPreset}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setTrackWidthPreset(val === 'netclass' ? 'netclass' : parseFloat(val));
+                  <option value="netclass">NetClass (Auto)</option>
+                  {WIDTHS.filter(([w]) => w >= rules.minTrackWidth).map(([w, name]) => (
+                    <option key={w} value={w}>
+                      {w.toFixed(2)} mm ({name})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                onClick={() => {
+                  if (draft) commitRoute(draft);
+                  setPairMode(!pairMode);
                 }}
-                className="bg-cad-inputBg border border-cad-inputBorder rounded-xs px-1.5 py-0.5 text-cad-inputText text-[11px] font-mono focus:border-blue-500"
+                title="Route both halves of a differential pair together"
+                aria-pressed={pairMode}
+                className={`px-2 py-0.5 rounded-xs text-xs flex items-center gap-1 font-mono border transition-colors duration-fast shrink-0 ${pairMode ? 'bg-purple-600 text-white border-purple-400 font-bold' : 'bg-cad-panel text-cad-text border-cad-border hover:bg-cad-surfaceHover'}`}
               >
-                <option value="netclass">NetClass (Auto)</option>
-                <option value="0.15">0.15 mm (Fine)</option>
-                <option value="0.25">0.25 mm (Std)</option>
-                <option value="0.40">0.40 mm (Med)</option>
-                <option value="0.60">0.60 mm (Power)</option>
-                <option value="1.00">1.00 mm (Heavy)</option>
-              </select>
-            </div>
+                <Activity size={13} />
+                <span>Diff Pair</span>
+              </button>
+            </>
           )}
+          {tool === 'via' && netSelect(viaNet, setViaNet, 'Net of new vias', 'From the copper below')}
+          {tool === 'zone' && netSelect(zoneNet, setZoneNet, 'Net of the new zone')}
 
-          {/* Differential Pair Routing Toggle */}
-          {activeTool === 'route' && (
-            <button
-              onClick={() => setIsDiffPairMode(!isDiffPairMode)}
-              title="Toggle Differential Pair Routing"
-              className={`px-2 py-0.5 rounded-xs text-xs flex items-center gap-1 font-mono border transition-colors duration-fast ${
-                isDiffPairMode
-                  ? 'bg-purple-600 text-white border-purple-400 font-bold'
-                  : 'bg-cad-panel text-cad-text border-cad-border hover:bg-cad-surfaceHover'
-              }`}
-            >
-              <Activity size={13} />
-              <span>Diff Pair</span>
-            </button>
-          )}
-
-          {/* Refill Copper Zones Button */}
-          <button
-            onClick={() => {
-              const refilled = ZoneEngine.refillAllZones(pcb, project.designRules);
-              onUpdateProject((prev) => ({
-                ...prev,
-                pcb: refilled,
-              }), 'Refill Copper Zones');
-            }}
-            title="Refill Copper Zones (B)"
-            className="px-2 py-0.5 bg-cad-panel hover:bg-cad-surfaceHover text-cad-text rounded-xs text-xs flex items-center gap-1.5 border border-cad-border transition-colors duration-fast font-medium"
-          >
+          <button onClick={() => void autoRoute()} disabled={routing !== null} title="Route the missing connections" className={button}>
+            <Wand2 size={13} className="text-blue-600 dark:text-blue-400" />
+            <span>Auto Route</span>
+          </button>
+          <button onClick={fillZones} title="Fill copper zones (B)" className={button}>
             <Zap size={13} className="text-blue-600 dark:text-blue-400" />
             <span>Fill Zones (B)</span>
           </button>
-
-          {/* Selection Filter Toggle */}
-          <button
-            onClick={() => setShowFilterBar(!showFilterBar)}
-            title="Toggle PCB Selection Filters"
-            className={`px-2 py-0.5 rounded-xs text-xs flex items-center gap-1 font-medium border transition-colors duration-fast ${
-              showFilterBar ? 'bg-cad-subpanel text-cad-textHeading border-cad-border font-semibold' : 'bg-cad-panel text-cad-text border-cad-border hover:bg-cad-surfaceHover'
-            }`}
-          >
+          <button onClick={onRunDRC} title="Check the board against the design rules (F9)" className={button}>
+            <ShieldCheck size={13} />
+            <span>DRC</span>
+          </button>
+          <button onClick={() => setShowFilterBar(!showFilterBar)} aria-pressed={showFilterBar} title="Choose what can be selected" className={`${button} ${showFilterBar ? 'bg-cad-subpanel font-semibold' : ''}`}>
             <Sliders size={13} />
             <span>Filter</span>
           </button>
-
-          {/* Board Setup Button */}
-          <button
-            onClick={() => setShowBoardSetup(true)}
-            title="Board Setup & Stackup Dialog"
-            className="px-2 py-0.5 bg-cad-panel hover:bg-cad-surfaceHover text-cad-text rounded-xs text-xs flex items-center gap-1.5 border border-cad-border transition-colors duration-fast font-medium"
-          >
+          <button onClick={() => setShowBoardSetup(true)} title="Board size, layers and design rules" className={button}>
             <Settings size={13} />
             <span>Board Setup</span>
           </button>
         </div>
 
-        {/* Status & Viewport Controls */}
-        <div className="flex items-center space-x-3 text-xs text-cad-text font-mono">
-          {/* Grid Selection */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-[10px] text-cad-textMuted">Grid:</span>
-            <select
-              value={gridSpacing}
-              onChange={(e) => setGridSpacing(parseFloat(e.target.value))}
-              className="bg-cad-inputBg border border-cad-inputBorder rounded-xs px-1.5 py-0.5 text-xs text-cad-inputText font-mono focus:border-blue-500"
-            >
-              <option value="0.05">0.05 mm</option>
-              <option value="0.1">0.10 mm</option>
-              <option value="0.25">0.25 mm</option>
-              <option value="0.5">0.50 mm</option>
-              <option value="1.0">1.00 mm</option>
-              <option value="2.5">2.50 mm</option>
+        <div className="flex items-center space-x-2 text-xs text-cad-text font-mono shrink-0">
+          <label className="flex items-center gap-1.5 text-[10px] text-cad-textMuted">
+            Grid:
+            <select value={grid} onChange={(e) => changeSettings({ gridSpacingPCB: Number(e.target.value) }, 'Change grid')} className={select}>
+              {[...new Set([...GRIDS, grid])].sort((a, b) => a - b).map((g) => (
+                <option key={g} value={g}>
+                  {g.toFixed(2)} mm
+                </option>
+              ))}
             </select>
-          </div>
-
-          <div className="h-3.5 w-px bg-cad-border" />
-
-          <span>X: {hoverPos.x.toFixed(2)} mm</span>
-          <span>Y: {hoverPos.y.toFixed(2)} mm</span>
-
-          <div className="h-3.5 w-px bg-cad-border" />
-
+          </label>
           <button
-            onClick={() => handleZoomByFactor(1.2)}
-            title="Zoom In (+)"
-            className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
+            onClick={() => changeSettings({ snapToGrid: !settings.snapToGrid }, 'Change snapping')}
+            title={settings.snapToGrid ? 'Snapping to the grid is on' : 'Snapping to the grid is off'}
+            aria-label="Snap to grid"
+            aria-pressed={settings.snapToGrid}
+            className={settings.snapToGrid ? 'p-1 rounded-xs bg-blue-600 text-white shadow-xs' : iconButton}
           >
+            <Magnet size={13} />
+          </button>
+          {divider}
+          <button onClick={() => zoomBy(1.25)} title="Zoom In (+)" aria-label="Zoom in" className={iconButton}>
             <ZoomIn size={13} />
           </button>
-          <button
-            onClick={() => handleZoomByFactor(0.8)}
-            title="Zoom Out (-)"
-            className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
-          >
+          <button onClick={() => zoomBy(0.8)} title="Zoom Out (-)" aria-label="Zoom out" className={iconButton}>
             <ZoomOut size={13} />
           </button>
-          <button
-            onClick={handleFitToBoard}
-            title="Zoom to Fit Board (Home)"
-            className="p-1 hover:bg-cad-surfaceHover rounded-xs text-cad-text transition-colors duration-fast"
-          >
+          <button onClick={fitAll} title="Zoom to Fit Board (Home)" aria-label="Zoom to fit board" className={iconButton}>
             <Maximize2 size={13} />
           </button>
-
-          {/* Toggle Panels Buttons */}
           <button
-            onClick={() => setShowLeftInspector((v) => !v)}
-            title="Toggle Left Inspector"
-            className={`p-1 rounded-xs transition-colors duration-fast ${showLeftInspector ? 'bg-blue-600 text-white shadow-xs' : 'text-cad-text hover:bg-cad-surfaceHover'}`}
-          >
-            <Sliders size={13} />
-          </button>
-
-          <button
-            onClick={() => setShowRightAppearance((v) => !v)}
-            title="Toggle Right Appearance Panel"
-            className={`p-1 rounded-xs transition-colors duration-fast ${showRightAppearance ? 'bg-blue-600 text-white shadow-xs' : 'text-cad-text hover:bg-cad-surfaceHover'}`}
+            onClick={() => setShowAppearance((v) => !v)}
+            title="Layers, objects and nets"
+            aria-label="Layers, objects and nets"
+            aria-pressed={showAppearance}
+            className={showAppearance ? 'p-1 rounded-xs bg-blue-600 text-white shadow-xs' : iconButton}
           >
             <Layers size={13} />
           </button>
         </div>
       </div>
 
-      {/* Selection Filter Bar */}
       {showFilterBar && (
-        <div className="h-7 bg-cad-panel border-b border-cad-border px-3 flex items-center gap-4 text-[11px] text-cad-textMuted z-10 shrink-0">
-          <span className="font-semibold text-cad-text flex items-center gap-1">
+        <div className="h-7 bg-cad-panel border-b border-cad-border px-3 flex items-center gap-4 text-[11px] text-cad-textMuted z-10 shrink-0 overflow-x-auto no-scrollbar">
+          <span className="font-semibold text-cad-text flex items-center gap-1 shrink-0">
             <Sliders size={11} /> Selection Filter:
           </span>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={selectionFilter.footprints}
-              onChange={(e) => setSelectionFilter((f) => ({ ...f, footprints: e.target.checked }))}
-              className="rounded text-blue-600 focus:ring-0 cursor-pointer"
-            />
-            <span>Footprints</span>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={selectionFilter.tracks}
-              onChange={(e) => setSelectionFilter((f) => ({ ...f, tracks: e.target.checked }))}
-              className="rounded text-blue-600 focus:ring-0 cursor-pointer"
-            />
-            <span>Tracks</span>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={selectionFilter.vias}
-              onChange={(e) => setSelectionFilter((f) => ({ ...f, vias: e.target.checked }))}
-              className="rounded text-blue-600 focus:ring-0 cursor-pointer"
-            />
-            <span>Vias</span>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={selectionFilter.zones}
-              onChange={(e) => setSelectionFilter((f) => ({ ...f, zones: e.target.checked }))}
-              className="rounded text-blue-600 focus:ring-0 cursor-pointer"
-            />
-            <span>Zones</span>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={selectionFilter.dimensions}
-              onChange={(e) => setSelectionFilter((f) => ({ ...f, dimensions: e.target.checked }))}
-              className="rounded text-blue-600 focus:ring-0 cursor-pointer"
-            />
-            <span>Dimensions</span>
-          </label>
+          {FILTERS.map(({ label, kinds }) => (
+            <label key={label} className="flex items-center gap-1 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={filter[kinds[0]] !== false}
+                onChange={(e) => setFilter((f) => ({ ...f, ...Object.fromEntries(kinds.map((k) => [k, e.target.checked])) }))}
+                className="rounded text-blue-600 focus:ring-0 cursor-pointer"
+              />
+              <span>{label}</span>
+            </label>
+          ))}
         </div>
       )}
 
-      {/* 2. CENTRAL LAYOUT & CANVAS AREA */}
       <div className="flex-1 flex overflow-hidden relative min-w-0 min-h-0">
-        {/* Left Properties Inspector Dock */}
-        {showLeftInspector && (
-          <aside className="w-64 h-full border-r border-cad-border bg-cad-panel shrink-0 z-10 flex flex-col min-w-0 overflow-hidden">
-            <PropertiesPanel
-              project={project}
-              selectedFootprintId={selectedFootprintId || undefined}
-              selectedTrackId={selectedTrackId || undefined}
-              selectedViaId={selectedViaId || undefined}
-              selectedZoneId={selectedZoneId || undefined}
-              onUpdateProject={onUpdateProject}
-            />
-          </aside>
-        )}
+        <div
+          ref={canvas.containerRef}
+          data-testid="pcb-canvas"
+          tabIndex={-1}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={cancelGesture}
+          onDoubleClick={onDoubleClick}
+          className={`flex-1 h-full relative overflow-hidden min-w-0 min-h-0 touch-none outline-none ${
+            gesture?.kind === 'pan' ? 'cursor-grabbing' : tool === 'pan' ? 'cursor-grab' : tool === 'select' ? 'cursor-default' : 'cursor-crosshair'
+          }`}
+        >
+          <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+          <canvas ref={overlayRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
-        {/* Central 2D Canvas Container */}
-        <div className="flex-1 h-full relative overflow-hidden min-w-0 min-h-0">
-          {/* Interactive Routing Status / Short Circuit Error Banners */}
-          {routeError && (
-            <div className="absolute top-3 left-4 right-4 z-20 bg-red-600 text-white px-3 py-1.5 rounded text-xs font-mono flex items-center justify-between shadow-lg border border-red-500 animate-in fade-in duration-100">
-              <div className="flex items-center gap-2">
-                <AlertTriangle size={14} />
-                <span className="font-bold">SHORT CIRCUIT PREVENTED:</span>
-                <span>{routeError.message}</span>
-              </div>
-              <button
-                onClick={() => setRouteError(null)}
-                className="px-2 py-0.5 bg-black/30 hover:bg-black/50 rounded font-semibold text-[11px] transition-colors"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {routeStart && !routeError && (
-            <div className="absolute top-3 left-4 z-20 bg-cad-panel border border-blue-500/50 text-cad-text px-3 py-1.5 rounded text-xs font-mono flex items-center gap-3 shadow-md">
-              <span className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-bold">
-                <RouteIcon size={14} /> Routing Net: {routeNetName} {isDiffPairMode && '(Diff Pair Mode)'}
-              </span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                [Net Length: {pcb.tracks.filter(t => t.netName === routeNetName).reduce((acc, t) => acc + Math.hypot(t.x2 - t.x1, t.y2 - t.y1), 0).toFixed(1)} mm]
-              </span>
-              <span className="text-cad-textMuted text-[11px]">
-                (Press 'V' to place via &amp; switch layer, '\' to flip posture, Esc to cancel)
-              </span>
-            </div>
-          )}
-
-          {activeTool === 'zone' && (
-            <div className="absolute top-3 left-4 z-20 bg-cad-panel border border-emerald-500/50 text-cad-text px-3 py-1.5 rounded text-xs font-mono flex items-center gap-3 shadow-md">
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                Drawing Copper Zone ({zonePoints.length} vertices)
-              </span>
-              <span className="text-cad-textMuted text-[11px]">
-                (Click to add point, press Enter to finish, Esc to cancel)
-              </span>
-            </div>
-          )}
-
-          {/* Selected Component Compact EDA Inspector HUD */}
-          {selectedFootprint && (
-            <div className="absolute bottom-3 left-4 z-20 bg-cad-panel/95 backdrop-blur-xs border border-cad-border text-cad-text px-3 py-2 rounded shadow-lg text-xs font-mono max-w-sm pointer-events-none">
-              <div className="flex items-center justify-between border-b border-cad-border pb-1 mb-1.5">
-                <span className="font-bold text-blue-400 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  {selectedFootprint.reference} ({selectedFootprint.value})
+          <div className="absolute top-3 left-4 right-4 z-20 space-y-2 pointer-events-none">
+            {problem && (
+              <div role="alert" className="bg-red-600 text-white px-3 py-1.5 rounded text-xs font-mono flex items-center justify-between gap-3 shadow-lg border border-red-500 pointer-events-auto">
+                <span className="flex items-center gap-2">
+                  <AlertTriangle size={14} className="shrink-0" />
+                  {problem}
                 </span>
-                <span className="text-[10px] text-cad-textMuted">{selectedFootprint.layer} • {selectedFootprint.rotation}°</span>
+                <button onPointerDown={(e) => e.stopPropagation()} onClick={() => setProblem(null)} className="px-2 py-0.5 bg-black/30 hover:bg-black/50 rounded font-semibold text-[11px] transition-colors">
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {draft && (
+              <div className="w-fit max-w-full bg-cad-panel border border-blue-500/50 text-cad-text px-3 py-1.5 rounded text-xs font-mono flex flex-wrap items-center gap-x-3 shadow-md">
+                <span className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-bold">
+                  <RouteIcon size={14} /> {draft.netName}
+                  {draft.pair && ` + ${draft.pair.netName}`} on {draft.layer}, {draft.width.toFixed(2)} mm
+                </span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                  {draftLength([...draft.tracks, ...leg], draft.netName).toFixed(2)} mm
+                  {draft.pair && `, skew ${Math.abs(draftLength([...draft.tracks, ...leg], draft.netName) - draftLength([...draft.tracks, ...leg], draft.pair.netName)).toFixed(2)} mm`}
+                </span>
+                {legProblem ? (
+                  <span className="text-red-600 dark:text-red-400 text-[11px]">{legProblem}</span>
+                ) : (
+                  <span className="text-cad-textMuted text-[11px]">V: via and other side, \: other corner, Backspace: step back, Esc: end here</span>
+                )}
+              </div>
+            )}
+            {tool === 'zone' && (
+              <div className="w-fit max-w-full bg-cad-panel border border-emerald-500/50 text-cad-text px-3 py-1.5 rounded text-xs font-mono flex flex-wrap items-center gap-x-3 shadow-md">
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                  Zone for {zoneNet} on {copperLayer}: {zonePoints.length} corners
+                </span>
+                <span className="text-cad-textMuted text-[11px]">Click to add a corner, Enter or double click to finish, Esc to cancel</span>
+              </div>
+            )}
+            {tool === 'measure' && ruler && (
+              <div className="w-fit bg-cad-panel border border-amber-500/50 text-cad-text px-3 py-1.5 rounded text-xs font-mono shadow-md">
+                {(() => {
+                  const end = ruler.to ?? target;
+                  const [dx, dy] = [end.x - ruler.from.x, end.y - ruler.from.y];
+                  return `${Math.hypot(dx, dy).toFixed(3)} mm   X ${Math.abs(dx).toFixed(3)}   Y ${Math.abs(dy).toFixed(3)}`;
+                })()}
+              </div>
+            )}
+          </div>
+
+          {pcb.footprints.length === 0 && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="text-xs text-cad-textMuted bg-cad-panel/90 border border-cad-border rounded px-4 py-3 text-center space-y-2 pointer-events-auto max-w-xs" onPointerDown={(e) => e.stopPropagation()}>
+                <p>{hasSymbols ? 'The parts of the schematic are not on this board yet.' : 'Place parts in the schematic first, then bring them onto the board.'}</p>
+                {hasSymbols && (
+                  <button onClick={onSyncBoard} className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-xs font-semibold inline-flex items-center gap-1.5">
+                    <RefreshCw size={12} /> Update PCB from Schematic (F8)
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {routing && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/30 cursor-wait" onPointerDown={(e) => e.stopPropagation()}>
+              <div role="status" className="bg-cad-panel border border-cad-border rounded shadow-xl p-4 w-72 text-xs text-cad-text space-y-3">
+                <div className="font-semibold text-cad-textHeading">Routing the board</div>
+                <div className="h-1.5 bg-cad-subpanel rounded overflow-hidden">
+                  <div className="h-full bg-blue-600 transition-all" style={{ width: `${Math.round((100 * routing.done) / Math.max(1, routing.total))}%` }} />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-cad-textMuted truncate">
+                    Pass {routing.attempt}: {routing.netName}
+                  </span>
+                  <button onClick={() => (cancelRouting.current = true)} className={button}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {part && (
+            <div className="absolute bottom-3 left-4 z-20 bg-cad-panel/95 border border-cad-border text-cad-text px-3 py-2 rounded shadow-lg text-xs font-mono max-w-sm pointer-events-none">
+              <div className="flex items-center justify-between gap-3 border-b border-cad-border pb-1 mb-1.5">
+                <span className="font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-500" />
+                  {part.reference} ({part.value})
+                </span>
+                <span className="text-[10px] text-cad-textMuted">
+                  {part.layer} • {part.rotation}°
+                </span>
               </div>
               <div className="text-[11px] text-cad-textMuted mb-1 truncate">
-                Package: <span className="text-cad-text font-semibold">{selectedFootprint.footprintDefId.split(':').pop()}</span>
+                Package: <span className="text-cad-text font-semibold">{part.footprintDefId.split(':').pop()}</span>
               </div>
               <div className="text-[10px] text-cad-textMuted">
-                Pos: ({selectedFootprint.x.toFixed(1)}, {selectedFootprint.y.toFixed(1)}) mm • {selectedFootprint.pads.length} Pads
+                Pos: ({part.x.toFixed(2)}, {part.y.toFixed(2)}) mm • {part.pads.length} Pads
               </div>
-              {selectedFootprint.pads.length > 0 && (
+              {part.pads.length > 0 && (
                 <div className="mt-1 pt-1 border-t border-cad-border/60 flex flex-wrap gap-1 max-h-16 overflow-hidden">
-                  {selectedFootprint.pads.slice(0, 8).map((pad) => (
-                    <span key={pad.id} className="px-1 py-0.2 bg-cad-subpanel border border-cad-border rounded text-[9px]">
-                      {pad.number}: <span className={pad.netName ? 'text-emerald-400 font-bold' : 'text-slate-500'}>{pad.netName || 'NC'}</span>
+                  {part.pads.slice(0, 8).map((pad) => (
+                    <span key={pad.id} className="px-1 bg-cad-subpanel border border-cad-border rounded text-[9px]">
+                      {pad.number}: <span className={pad.netName ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-cad-textMuted'}>{pad.netName || 'NC'}</span>
                     </span>
                   ))}
-                  {selectedFootprint.pads.length > 8 && (
-                    <span className="text-[9px] text-slate-500 self-center">+{selectedFootprint.pads.length - 8} more</span>
-                  )}
+                  {part.pads.length > 8 && <span className="text-[9px] text-cad-textMuted self-center">+{part.pads.length - 8} more</span>}
                 </div>
               )}
             </div>
           )}
-
-          {/* HTML5 Vector Canvas */}
-          <canvas
-            ref={canvasRef}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onWheel={handleWheel}
-            style={{
-              cursor:
-                activeTool === 'pan'
-                  ? isDragging
-                    ? 'grabbing'
-                    : 'grab'
-                  : activeTool === 'route'
-                  ? 'crosshair'
-                  : activeTool === 'measure'
-                  ? 'crosshair'
-                  : 'default',
-            }}
-            className="w-full h-full min-w-0 min-h-0 block"
-          />
         </div>
 
-        {/* Right Appearance Panel Dock */}
-        {showRightAppearance && (
-          <aside className="w-72 h-full border-l border-cad-border bg-cad-panel shrink-0 z-10 flex flex-col min-w-0 overflow-hidden">
+        {showAppearance && (
+          <aside className="w-60 h-full bg-cad-panel shrink-0 z-10 flex flex-col min-w-0 overflow-hidden">
             <AppearancePanel
-              project={project}
+              pcb={pcb}
+              unrouted={ratsnest}
               activeLayer={activeLayer}
-              onSelectActiveLayer={setActiveLayer}
-              layerVisibility={layerVisibility}
-              onToggleLayerVisibility={(layerId) =>
-                setLayerVisibility((prev) => ({ ...prev, [layerId]: prev[layerId] === false ? true : false }))
-              }
-              onSetAllLayersVisibility={(visible) => {
-                const updated: Record<string, boolean> = {};
-                STANDARD_PCB_LAYERS.forEach((l) => (updated[l.id] = visible));
-                setLayerVisibility(updated);
-              }}
-              objectVisibility={objectVisibility}
-              onToggleObjectVisibility={(objType) =>
-                setObjectVisibility((prev) => ({ ...prev, [objType]: prev[objType] === false ? true : false }))
-              }
-              dimInactiveLayers={dimInactiveLayers}
-              onToggleDimInactiveLayers={() => setDimInactiveLayers((v) => !v)}
+              onSelectActiveLayer={changeLayer}
+              isLayerVisible={layerVisible}
+              onSetLayersVisible={setLayersShown}
+              objectVisibility={objects}
+              onToggleObjectVisibility={(id) => setObjects((prev) => ({ ...prev, [id]: prev[id] === false }))}
+              dimInactiveLayers={dimInactive}
+              onToggleDimInactiveLayers={() => setDimInactive((v) => !v)}
               highlightedNet={highlightedNet}
               onSelectHighlightNet={setHighlightedNet}
             />
@@ -1942,124 +1038,59 @@ export const PCBEditor: React.FC<Props> = ({ project, onUpdateProject, onRunDRC,
         )}
       </div>
 
-      {/* 3. BOTTOM REAL-TIME STATUS BAR */}
-      <footer className="h-7 bg-cad-subpanel border-t border-cad-border px-3 flex items-center justify-between text-[11px] font-mono text-cad-textMuted shrink-0 min-w-0 overflow-x-auto no-scrollbar">
+      <footer className="h-6 bg-cad-subpanel border-t border-cad-border px-3 flex items-center justify-between gap-4 text-[11px] font-mono text-cad-textMuted shrink-0 min-w-0 overflow-x-auto no-scrollbar whitespace-nowrap">
         <div className="flex items-center space-x-4">
-          <span className="flex items-center gap-1.5 text-cad-text font-semibold">
-            <div className="w-2 h-2 rounded-full bg-emerald-500" />
-            PCB Engine Ready
-          </span>
-          <span>Pads: {pcb.footprints.reduce((acc, f) => acc + f.pads.length, 0)}</span>
+          <span>Pads: {padCount}</span>
           <span>Vias: {pcb.vias.length}</span>
           <span>Tracks: {pcb.tracks.length}</span>
-          <span>Unrouted: {ratsnestLines.length}</span>
-          {routeStart && (
-            <span className="text-blue-600 dark:text-blue-400 font-semibold">
-              Tuned Length: {pcb.tracks.filter(t => t.netName === routeNetName).reduce((acc, t) => acc + Math.hypot(t.x2 - t.x1, t.y2 - t.y1), 0).toFixed(1)} mm
-            </span>
+          <span data-testid="unrouted" className={ratsnest.length > 0 ? 'text-amber-600 dark:text-amber-400 font-semibold' : ''}>
+            Unrouted: {ratsnest.length}
+          </span>
+          {fillIsOld && (
+            <button onClick={fillZones} className="text-amber-600 dark:text-amber-400 font-semibold underline">
+              Copper zones are out of date. Fill them (B)
+            </button>
           )}
+          {highlightedNet && <span className="text-blue-600 dark:text-blue-400 font-semibold">Net: {highlightedNet}</span>}
+          {has && <span className="text-blue-600 dark:text-blue-400 font-semibold">Selected: {selection.length}</span>}
         </div>
-
         <div className="flex items-center space-x-3">
-          <span>Active: {activeLayer}</span>
-          <span>Zoom: {(zoom * 16.6).toFixed(0)}%</span>
-          <span>Snap: {snapEnabled ? 'ON' : 'OFF'}</span>
+          <span>
+            X: {at.x.toFixed(2)} Y: {at.y.toFixed(2)} mm
+          </span>
+          <span>Zoom: {Math.round((view.zoom / 3.78) * 100)}%</span>
         </div>
       </footer>
 
-      {/* 4. CONTEXT MENU */}
-      {contextMenu && (
-        <div
-          style={{ top: contextMenu.y, left: contextMenu.x }}
-          className="fixed z-50 bg-cad-panel border border-cad-border rounded shadow-xl py-1 text-xs text-cad-text font-medium min-w-[160px] animate-in fade-in duration-75"
-        >
-          {contextMenu.footprintId && (
+      {menu && (
+        <div role="menu" style={{ top: menu.y, left: menu.x }} onClick={() => setMenu(null)} className="fixed z-50 bg-cad-panel border border-cad-border rounded shadow-xl py-1 text-xs text-cad-text font-medium min-w-[190px]">
+          {has ? (
             <>
-              <button
-                onClick={() => {
-                  onUpdateProject((prev) => ({
-                    ...prev,
-                    pcb: {
-                      ...prev.pcb,
-                      footprints: prev.pcb.footprints.map((fp) =>
-                        fp.id === contextMenu.footprintId
-                          ? { ...fp, rotation: (fp.rotation + 90) % 360 }
-                          : fp
-                      ),
-                    },
-                  }), 'Rotate Footprint');
-                  setContextMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left hover:bg-cad-subpanel flex items-center gap-2"
-              >
+              <button role="menuitem" onClick={rotate} className={menuButton}>
                 <RotateCw size={13} /> Rotate 90° (R)
               </button>
-
-              <button
-                onClick={() => {
-                  onUpdateProject((prev) => ({
-                    ...prev,
-                    pcb: {
-                      ...prev.pcb,
-                      footprints: prev.pcb.footprints.map((fp) =>
-                        fp.id === contextMenu.footprintId
-                          ? { ...fp, layer: fp.layer === 'F.Cu' ? 'B.Cu' : 'F.Cu' }
-                          : fp
-                      ),
-                    },
-                  }), 'Flip Footprint Side');
-                  setContextMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left hover:bg-cad-subpanel flex items-center gap-2"
-              >
+              <button role="menuitem" onClick={flip} className={menuButton}>
                 <FlipHorizontal size={13} /> Flip Side (F)
               </button>
-
               <div className="h-px bg-cad-border my-1" />
-
-              <button
-                onClick={() => {
-                  onUpdateProject((prev) => ({
-                    ...prev,
-                    pcb: {
-                      ...prev.pcb,
-                      footprints: prev.pcb.footprints.filter((fp) => fp.id !== contextMenu.footprintId),
-                    },
-                  }), 'Delete Footprint');
-                  setContextMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left hover:bg-red-600/20 text-red-400 flex items-center gap-2"
-              >
-                <Trash2 size={13} /> Delete Footprint
+              <button role="menuitem" onClick={remove} className={`${menuButton} text-red-600 dark:text-red-400`}>
+                <Trash2 size={13} /> Delete (Del)
               </button>
             </>
-          )}
-
-          {!contextMenu.footprintId && (
-            <button
-              onClick={() => {
-                const refilled = ZoneEngine.refillAllZones(pcb, project.designRules);
-                onUpdateProject((prev) => ({
-                  ...prev,
-                  pcb: refilled,
-                }), 'Refill Copper Zones');
-                setContextMenu(null);
-              }}
-              className="w-full px-3 py-1.5 text-left hover:bg-cad-subpanel flex items-center gap-2"
-            >
-              <Zap size={13} /> Refill Zones (B)
-            </button>
+          ) : (
+            <>
+              <button role="menuitem" onClick={fillZones} className={menuButton}>
+                <Zap size={13} /> Fill Zones (B)
+              </button>
+              <button role="menuitem" onClick={fitAll} className={menuButton}>
+                <Maximize2 size={13} /> Zoom to Fit (Home)
+              </button>
+            </>
           )}
         </div>
       )}
 
-      {/* 5. BOARD SETUP MODAL */}
-      <BoardSetupModal
-        project={project}
-        isOpen={showBoardSetup}
-        onClose={() => setShowBoardSetup(false)}
-        onSave={onUpdateProject}
-      />
+      <BoardSetupModal project={project} isOpen={showBoardSetup} onClose={() => setShowBoardSetup(false)} onSave={onUpdateProject} />
     </div>
   );
 };
