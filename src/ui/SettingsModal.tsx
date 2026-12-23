@@ -115,6 +115,27 @@ export const FLOZ_PRESETS: FlozPreset[] = [
 const gridOptions = (sizes: number[], current: number) =>
   [...new Set([...sizes, current])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n} mm${n >= 0.635 && Math.abs((n / 0.0254) % 5) < 0.01 ? ` (${Math.round(n / 0.0254)} mil)` : ''}` }));
 
+/** Licences of the fonts, libraries and code of others that come with the program */
+const Notices: React.FC = () => {
+  const [text, setText] = useState('');
+  const load = async () => {
+    if (text) return;
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`);
+      if (!response.ok) throw new Error(`status ${response.status}`);
+      setText(await response.text());
+    } catch (err) {
+      setText(`The licences could not be loaded (${err instanceof Error ? err.message : String(err)}). They are in the file THIRD_PARTY_NOTICES.txt.`);
+    }
+  };
+  return (
+    <details onToggle={() => void load()} className="text-xs pt-1">
+      <summary className="cursor-pointer text-cad-textMuted hover:text-cad-text">Licences of third-party parts</summary>
+      <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap select-text bg-cad-subpanel border border-cad-border rounded-xs p-2 text-[10px] font-mono">{text || 'Loading…'}</pre>
+    </details>
+  );
+};
+
 export const SettingsModal: React.FC<Props> = ({
   isOpen,
   onClose,
@@ -572,6 +593,7 @@ export const SettingsModal: React.FC<Props> = ({
                   </Row>
                   <Row label="Footprints and 3D models">KiCad libraries, CC-BY-SA 4.0</Row>
                   <Row label="Fabrication files">Gerber X2, Excellon drill, BOM, pick and place</Row>
+                  <Notices />
                 </div>
               </div>
             )}

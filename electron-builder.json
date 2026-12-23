@@ -46,12 +46,6 @@
         "arch": [
           "x64"
         ]
-      },
-      {
-        "target": "tar.gz",
-        "arch": [
-          "x64"
-        ]
       }
     ],
     "category": "Electronics",
@@ -64,6 +58,7 @@
         "role": "Editor"
       }
     ],
-    "executableName": "floz-eca"
+    "executableName": "floz-eca",
+    "syncDesktopName": true
   }
 }

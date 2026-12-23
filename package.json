@@ -23,6 +23,7 @@
     "test:e2e": "npm run build && playwright test --project web",
     "test:desktop": "npm run desktop:build && playwright test --project desktop",
     "build:footprints": "node scripts/build/bundle-footprints.mjs",
+    "build:notices": "node scripts/build/third-party-notices.mjs",
     "build:demo": "vite-node scripts/build/generate-demo.ts",
     "desktop:build:electron": "node scripts/buildElectron.js",
     "desktop:build": "tsc --noEmit && vite build --mode desktop && npm run desktop:build:electron",
@@ -66,5 +67,9 @@
     "vite": "^6.2.0",
     "vite-node": "^3.2.4",
     "vitest": "^3.0.7"
+  },
+  "desktopName": "floz-eca.desktop",
+  "engines": {
+    "node": ">=22"
   }
 }

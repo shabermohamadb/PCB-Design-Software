@@ -1,98 +1,74 @@
-# FLOZ ECA — PCB Design Software
+# FLOZ ECA
 
-**Electronic Circuit Architect (FLOZ ECA)** is a cross-platform, AI-integrated Electronic Design Automation (EDA) suite for schematic capture, footprint assignment, multi-layer PCB layout, electrical/design rule checks (ERC/DRC), circuit simulation, 3D WebGL board visualization, and Gerber/manufacturing output.
+FLOZ ECA (Electronic Circuit Architect) is a program for designing circuit boards: draw the schematic, lay out the board, check it, look at it in 3D and export the files for manufacturing. It runs in the browser and as a desktop app.
 
-**Owner / Maintainer:** Shaber Mohamad B  
-**Organization:** FLOZ Tech  
-**Repository:** [https://github.com/shabermohamadb/PCB-Design-Software](https://github.com/shabermohamadb/PCB-Design-Software)
+**Owner / Maintainer:** Shaber Mohamad B, FLOZ Tech
 
----
+## What it does
 
-## Features
+- **Schematic:** parts with several units, wires, buses, labels, power symbols, several and nested sheets. Wires stay attached when parts move.
+- **Board:** up to eight copper layers, interactive routing with 45°, 90° and free angles, differential pairs, vias, copper zones with thermal spokes, and an automatic router.
+- **Checks:** electrical rules (ERC) and design rules (DRC): shorts, clearances, track widths, vias, holes, board edge, missing connections, courtyards, keepouts and silkscreen. All distances are calculated on the exact copper shapes.
+- **3D view:** the real copper, mask and holes, with 220 KiCad models.
+- **Simulation:** operating point, DC sweep, AC and transient analysis of the drawn circuit.
+- **Export:** Gerber X2, Excellon drill files, parts list, pick and place, KiCad schematic and board.
+- **Libraries:** 234 KiCad footprints are included. KiCad symbols and footprints can be imported.
+- **Projects:** saved on the device while you work, and in `.floz` files.
 
-- **Schematic Editor** — Multi-unit symbol placement, dynamic connected wire anchoring and rubber-band routing, pin resolution, annotation, and KiCad symbol library parsing.
-- **PCB Layout Editor** — Multi-layer board design, footprint synthesis and assignment, ratsnest generation, copper zone filling, differential pair routing, length tuning, and interactive routing.
-- **Electrical & Design Rule Checks (ERC / DRC)** — Automated validation for connectivity, clearances, design constraints, and project health with auto-fix support.
-- **3D Board Viewer** — Interactive Three.js WebGL 3D PCB visualization with silkscreen rendering and KiCad 3D model resolution/caching.
-- **FLOZ AI Assistant** — Built-in local circuit synthesis engine with optional OpenRouter and Ollama provider support, connection planning, and action safety validation.
-- **Circuit Simulation & Calculators** — MNA solver simulation panel, live circuit lab, and engineering calculators.
-- **KiCad Ecosystem Integration** — Bundled KiCad footprint (`Kicad/kicad-footprints-master`) and symbol (`Kicad/kicad-symbols-master (2)`) libraries with indexing and parsing.
-- **Project Persistence & Cloud Sync** — Native `.floz` project save/load serialization with optional Supabase cloud workspace sync.
-- **Cross-Platform Delivery** — Web (Vite + React 19 + TypeScript), Desktop (Electron & Tauri configurations).
+The assistant panel comes from the earlier version. It works with built-in rules, or with OpenRouter or Ollama if you set them up.
 
----
-
-## Tech Stack
-
-- **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS 3, Lucide Icons
-- **3D Rendering:** Three.js
-- **Desktop:** Electron 43 (`electron-builder`) & Tauri 1.5
-- **Data / Archive / Cloud:** JSZip, Supabase JS (optional)
-- **Testing:** Vitest 3
-
----
-
-## Project Structure
-
-```text
-├── assets/          # App icons and media assets
-├── docs/            # Architecture, setup, desktop build, and KiCad parity docs
-├── electron/        # Electron main process, preload, and IPC handlers
-├── Kicad/           # Bundled KiCad footprint & symbol libraries (CC-BY-SA 4.0)
-├── public/          # Static web assets, manifest, SEO metadata
-├── scripts/         # Build and icon generation scripts
-├── src/             # Application source code (ai, core, erc, drc, features, pcb,
-│                    #   schematic, services, simulation, three3d, ui, etc.)
-├── src-tauri/       # Tauri desktop shell configuration
-├── supabase/        # Optional Supabase database schema and docs
-└── tests/           # Unit, schematic, PCB, 3D, and integration tests (Vitest)
-```
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- **Node.js** `>= 18` (v20/v22 LTS recommended)
-- **npm** `>= 9`
-- Modern browser with WebGL support (for 3D Board Viewer)
-
-### Local Setup
+## Start
 
 ```bash
-git clone https://github.com/shabermohamadb/PCB-Design-Software.git
-cd PCB-Design-Software
-npm install
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Open `http://localhost:5173`. Node.js 22 or later is needed. More in [Setup](docs/development/LOCAL_SETUP.md).
 
-For full setup details and optional environment variables, see [`.env.example`](.env.example) and [`docs/development/LOCAL_SETUP.md`](docs/development/LOCAL_SETUP.md).
+## Commands
 
----
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build`, `npm run preview` | Website in `dist/`, and a look at it |
+| `npm run desktop:dev` | Desktop app |
+| `npm run dist:linux`, `npm run dist:win` | Packaged desktop app in `release/` |
+| `npm run typecheck`, `npm run lint` | Static checks |
+| `npm test` | Engine and integration tests |
+| `npm run test:e2e`, `npm run test:desktop` | Tests of the running program |
 
-## Scripts
+## Known limits
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Start Vite development server on port `5173` |
-| `npm run build` | Type-check (`tsc`) and build production web bundle (`dist/`) |
-| `npm run preview` | Preview the production build locally |
-| `npm test` | Run the Vitest test suite |
-| `npm run desktop:build:electron` | Bundle Electron main & preload scripts into `dist-electron/` |
-| `npm run desktop:build` | Build both web assets and Electron bundles |
-| `npm run desktop:dev` | Run the Electron desktop app locally |
-| `npm run dist:win` / `dist:linux` / `dist:all` | Package desktop installers with `electron-builder` |
+- Only the Linux desktop package has been run. The Windows package is set up, but has never been started. See [Desktop app](docs/development/DESKTOP_BUILD.md).
+- A clean ERC and DRC does not prove that a circuit works. Look at the Gerber files with your manufacturer's viewer before you order.
+- The simulator has models for passive parts, diodes, LEDs, transistors, op-amps and regulators. Microcontrollers, timers and other complex parts are not simulated and are named in the results.
+- The automatic router works for boards of moderate size. It says which connections are still open.
+- Accounts and cloud storage need your own Supabase project and were not tested against a real one.
+- `src-tauri` is unfinished and not supported.
 
----
+## Structure
+
+```text
+electron/     Desktop app: window, menu, file access
+Kicad/        KiCad libraries, source of the packed footprints
+public/       Static files, 3D models, licences
+scripts/      Build scripts
+src/core/     Data model, geometry, connectivity, board and simulation engines
+src/features/ Editors, checks, 3D view, exports, libraries
+src/services/ Storage, KiCad files, libraries, accounts
+src/ui/       Main window, dialogs, properties
+tests/        Unit, integration, browser and desktop tests
+```
+
+The [audit and repair plan](docs/AUDIT_AND_REPAIR_PLAN.md) lists what was wrong in the earlier version.
 
 ## Attribution & Licensing
 
 - **Original Source Repository:** Migrated from [`nrnnaveen/PCP-Design-Software`](https://github.com/nrnnaveen/PCP-Design-Software) with full git commit history preserved.
 - **Contributors:** Naveen M (`nrnnaveen`), Shaber Mohamad B (`FLOZ Tech`), and the FLOZ ECA Engineering Team.
 - **Project License:** No root `LICENSE` file was present in the original upstream repository. All original author attributions and commit histories are preserved. Contact the maintainer before redistributing under a specific license.
+- **Third-party parts:** the licences of all included libraries, fonts and models are in [`public/THIRD_PARTY_NOTICES.txt`](public/THIRD_PARTY_NOTICES.txt), and in the program under Settings.
 - **KiCad Libraries (`Kicad/`):** Bundled KiCad footprint and symbol libraries are licensed under the **Creative Commons CC-BY-SA 4.0 License** with the KiCad library exception. See:
   - [`Kicad/kicad-footprints-master/LICENSE.md`](Kicad/kicad-footprints-master/LICENSE.md)
   - [`Kicad/kicad-symbols-master (2)/LICENSE.md`](Kicad/kicad-symbols-master%20(2)/LICENSE.md)
