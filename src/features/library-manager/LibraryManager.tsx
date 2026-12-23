@@ -136,7 +136,7 @@ export const LibraryManager: React.FC<Props> = ({
       onDrop={handleDrop}>
       <div className="bg-cad-panel border border-cad-border w-[1080px] max-w-full h-[680px] max-h-full rounded-sm shadow-xl flex flex-col overflow-hidden text-cad-text animate-in fade-in zoom-in-95 duration-100">
         {/* Header */}
-        <div className="h-10 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between">
+        <div className="h-12 bg-cad-header border-b border-cad-border px-3 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2.5">
             <div className="p-1 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-xs border border-blue-500/25">
               <Layers size={15} />

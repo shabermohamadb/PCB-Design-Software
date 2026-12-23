@@ -3,7 +3,7 @@
  * Escape closes the top dialog, Tab stays inside it, and the focus returns to where it was.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 
 interface Props extends React.HTMLAttributes<HTMLDivElement> {
   /** Id of the element that holds the title */
@@ -21,7 +21,8 @@ export const Dialog: React.FC<Props> = ({ labelledBy, onClose, busy = false, cla
   const state = useRef({ onClose, busy });
   state.current = { onClose, busy };
 
-  useEffect(() => {
+  // A layout effect: a key pressed right after a dialog closed must reach the one below it
+  useLayoutEffect(() => {
     const id = Symbol(labelledBy);
     const before = document.activeElement as HTMLElement | null;
     openDialogs.push(id);

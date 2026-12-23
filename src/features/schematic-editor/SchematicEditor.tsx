@@ -796,6 +796,7 @@ export const SchematicEditor: React.FC<Props> = ({
         <div
           ref={canvas.containerRef}
           data-testid="schematic-canvas"
+              data-view={`${view.zoom},${view.panX},${view.panY}`}
           tabIndex={-1}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

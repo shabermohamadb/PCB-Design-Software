@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { siteConfig } from '../../config/siteConfig';
+import { Dialog } from '../../ui/Dialog';
 import {
   Search,
   Cpu,
@@ -46,15 +47,13 @@ interface CommandPaletteProps {
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, commands }) => {
   const [query, setQuery] = useState<string>('');
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Focus input on open
+  // Start afresh each time it opens
   useEffect(() => {
     if (isOpen) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen]);
 
@@ -74,6 +73,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
     setSelectedIndex((prev) => Math.min(prev, Math.max(0, filteredCommands.length - 1)));
   }, [filteredCommands.length]);
 
+  useEffect(() => {
+    listRef.current?.children[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex]);
+
   // Keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
@@ -88,22 +91,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
         filteredCommands[selectedIndex].action();
         onClose();
       }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
     }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-theme-modalBackdrop select-none"
-      onClick={onClose}
-    >
+    <Dialog labelledBy="command-palette-title" onClose={onClose} className="!items-start !pt-16 sm:!pt-24 select-none" onClick={onClose}>
+      <h2 id="command-palette-title" className="sr-only">
+        Command Palette
+      </h2>
       <div
         className="w-full max-w-xl bg-cad-panel border border-cad-border rounded-sm shadow-2xl overflow-hidden flex flex-col text-cad-text animate-in fade-in zoom-in-95 duration-100"
         onClick={(e) => e.stopPropagation()}
@@ -112,7 +109,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
         <div className="h-10 px-3 border-b border-cad-border bg-cad-header flex items-center gap-2.5">
           <Search size={14} className="text-cad-textMuted shrink-0" />
           <input
-            ref={inputRef}
+            autoFocus
+            aria-label="Command"
             type="text"
             placeholder="Type a CAD workspace or command (e.g. PCB, DRC, SPICE, Gerber)..."
             value={query}
@@ -194,6 +192,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
           <span>FLOZ ECA v{siteConfig.version}</span>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 };

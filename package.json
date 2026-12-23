@@ -20,6 +20,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:e2e": "npm run build && playwright test --project web",
+    "test:desktop": "npm run desktop:build && playwright test --project desktop",
     "build:footprints": "node scripts/build/bundle-footprints.mjs",
     "build:demo": "vite-node scripts/build/generate-demo.ts",
     "desktop:build:electron": "node scripts/buildElectron.js",

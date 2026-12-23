@@ -755,6 +755,69 @@ export const PCBEditor: React.FC<Props> = ({
           </div>
           {divider}
 
+          <button onClick={() => void autoRoute()} disabled={routing !== null} title="Route the missing connections" className={button}>
+            <Wand2 size={13} className="text-blue-600 dark:text-blue-400" />
+            <span>Auto Route</span>
+          </button>
+          <button onClick={fillZones} title="Fill copper zones (B)" className={button}>
+            <Zap size={13} className="text-blue-600 dark:text-blue-400" />
+            <span>Fill Zones (B)</span>
+          </button>
+          <button onClick={onRunDRC} title="Check the board against the design rules (F9)" className={button}>
+            <ShieldCheck size={13} />
+            <span>DRC</span>
+          </button>
+          <button onClick={() => setShowFilterBar(!showFilterBar)} aria-pressed={showFilterBar} title="Choose what can be selected" className={`${button} ${showFilterBar ? 'bg-cad-subpanel font-semibold' : ''}`}>
+            <Sliders size={13} />
+            <span>Filter</span>
+          </button>
+          <button onClick={() => setShowBoardSetup(true)} title="Board size, layers and design rules" className={button}>
+            <Settings size={13} />
+            <span>Board Setup</span>
+          </button>
+        </div>
+
+        {/* The options of the tool have a row of their own, so that the board stays in place when the tool changes */}
+        <div className="flex items-center gap-2 h-7 w-full text-xs text-cad-text font-mono min-w-0 overflow-x-auto no-scrollbar">
+          <label className="flex items-center gap-1.5 text-[10px] text-cad-textMuted shrink-0">
+            Grid:
+            <select value={grid} onChange={(e) => changeSettings({ gridSpacingPCB: Number(e.target.value) }, 'Change grid')} className={select}>
+              {[...new Set([...GRIDS, grid])].sort((a, b) => a - b).map((g) => (
+                <option key={g} value={g}>
+                  {g.toFixed(2)} mm
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            onClick={() => changeSettings({ snapToGrid: !settings.snapToGrid }, 'Change snapping')}
+            title={settings.snapToGrid ? 'Snapping to the grid is on' : 'Snapping to the grid is off'}
+            aria-label="Snap to grid"
+            aria-pressed={settings.snapToGrid}
+            className={settings.snapToGrid ? 'p-1 rounded-xs bg-blue-600 text-white shadow-xs' : iconButton}
+          >
+            <Magnet size={13} />
+          </button>
+          {divider}
+          <button onClick={() => zoomBy(1.25)} title="Zoom In (+)" aria-label="Zoom in" className={iconButton}>
+            <ZoomIn size={13} />
+          </button>
+          <button onClick={() => zoomBy(0.8)} title="Zoom Out (-)" aria-label="Zoom out" className={iconButton}>
+            <ZoomOut size={13} />
+          </button>
+          <button onClick={fitAll} title="Zoom to Fit Board (Home)" aria-label="Zoom to fit board" className={iconButton}>
+            <Maximize2 size={13} />
+          </button>
+          <button
+            onClick={() => setShowAppearance((v) => !v)}
+            title="Layers, objects and nets"
+            aria-label="Layers, objects and nets"
+            aria-pressed={showAppearance}
+            className={showAppearance ? 'p-1 rounded-xs bg-blue-600 text-white shadow-xs' : iconButton}
+          >
+            <Layers size={13} />
+          </button>
+          {(tool === 'route' || tool === 'via' || tool === 'zone') && divider}
           {tool === 'route' && (
             <>
               <div className="flex items-center space-x-1 bg-cad-subpanel px-1.5 py-0.5 rounded-xs border border-cad-border shrink-0">
@@ -806,68 +869,6 @@ export const PCBEditor: React.FC<Props> = ({
           )}
           {tool === 'via' && netSelect(viaNet, setViaNet, 'Net of new vias', 'From the copper below')}
           {tool === 'zone' && netSelect(zoneNet, setZoneNet, 'Net of the new zone')}
-
-          <button onClick={() => void autoRoute()} disabled={routing !== null} title="Route the missing connections" className={button}>
-            <Wand2 size={13} className="text-blue-600 dark:text-blue-400" />
-            <span>Auto Route</span>
-          </button>
-          <button onClick={fillZones} title="Fill copper zones (B)" className={button}>
-            <Zap size={13} className="text-blue-600 dark:text-blue-400" />
-            <span>Fill Zones (B)</span>
-          </button>
-          <button onClick={onRunDRC} title="Check the board against the design rules (F9)" className={button}>
-            <ShieldCheck size={13} />
-            <span>DRC</span>
-          </button>
-          <button onClick={() => setShowFilterBar(!showFilterBar)} aria-pressed={showFilterBar} title="Choose what can be selected" className={`${button} ${showFilterBar ? 'bg-cad-subpanel font-semibold' : ''}`}>
-            <Sliders size={13} />
-            <span>Filter</span>
-          </button>
-          <button onClick={() => setShowBoardSetup(true)} title="Board size, layers and design rules" className={button}>
-            <Settings size={13} />
-            <span>Board Setup</span>
-          </button>
-        </div>
-
-        <div className="flex items-center space-x-2 text-xs text-cad-text font-mono shrink-0">
-          <label className="flex items-center gap-1.5 text-[10px] text-cad-textMuted">
-            Grid:
-            <select value={grid} onChange={(e) => changeSettings({ gridSpacingPCB: Number(e.target.value) }, 'Change grid')} className={select}>
-              {[...new Set([...GRIDS, grid])].sort((a, b) => a - b).map((g) => (
-                <option key={g} value={g}>
-                  {g.toFixed(2)} mm
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            onClick={() => changeSettings({ snapToGrid: !settings.snapToGrid }, 'Change snapping')}
-            title={settings.snapToGrid ? 'Snapping to the grid is on' : 'Snapping to the grid is off'}
-            aria-label="Snap to grid"
-            aria-pressed={settings.snapToGrid}
-            className={settings.snapToGrid ? 'p-1 rounded-xs bg-blue-600 text-white shadow-xs' : iconButton}
-          >
-            <Magnet size={13} />
-          </button>
-          {divider}
-          <button onClick={() => zoomBy(1.25)} title="Zoom In (+)" aria-label="Zoom in" className={iconButton}>
-            <ZoomIn size={13} />
-          </button>
-          <button onClick={() => zoomBy(0.8)} title="Zoom Out (-)" aria-label="Zoom out" className={iconButton}>
-            <ZoomOut size={13} />
-          </button>
-          <button onClick={fitAll} title="Zoom to Fit Board (Home)" aria-label="Zoom to fit board" className={iconButton}>
-            <Maximize2 size={13} />
-          </button>
-          <button
-            onClick={() => setShowAppearance((v) => !v)}
-            title="Layers, objects and nets"
-            aria-label="Layers, objects and nets"
-            aria-pressed={showAppearance}
-            className={showAppearance ? 'p-1 rounded-xs bg-blue-600 text-white shadow-xs' : iconButton}
-          >
-            <Layers size={13} />
-          </button>
         </div>
       </div>
 
@@ -894,6 +895,7 @@ export const PCBEditor: React.FC<Props> = ({
         <div
           ref={canvas.containerRef}
           data-testid="pcb-canvas"
+          data-view={`${view.zoom},${view.panX},${view.panY}`}
           tabIndex={-1}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

@@ -1124,10 +1124,16 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
         <div className="flex items-center space-x-4 shrink-0">
           <span className="text-cad-text font-medium">Units: {project.metadata.units}</span>
           <span>Grid: {tab === 'schematic' ? project.settings.gridSpacingSchematic : project.settings.gridSpacingPCB} mm</span>
-          <span>Components: {project.pcb.footprints.length}</span>
-          <span>Nets: {Object.keys(project.netGraph.nets).length}</span>
-          <span>Tracks: {project.pcb.tracks.length}</span>
-          <span>Vias: {project.pcb.vias.length}</span>
+          {tab === 'schematic' ? (
+            <span>Symbols: {project.schematic.sheets.reduce((n, s) => n + s.symbols.length, 0)}</span>
+          ) : (
+            <>
+              <span>Components: {project.pcb.footprints.length}</span>
+              <span>Nets: {Object.keys(project.netGraph.nets).length}</span>
+              <span>Tracks: {project.pcb.tracks.length}</span>
+              <span>Vias: {project.pcb.vias.length}</span>
+            </>
+          )}
         </div>
         <div className="flex items-center space-x-4 shrink-0 ml-4">
           <span
