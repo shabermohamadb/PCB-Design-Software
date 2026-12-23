@@ -161,8 +161,8 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
         { pin: '2', mode: 'INPUT_PULLUP' },
         { pin: '9', mode: 'OUTPUT' },
       ]);
-      expect(analysis.simulationAvailable).toBe(true);
-      expect(analysis.simulationStatus).toBe('supported');
+      // The tool must not claim to run code: it only reads it
+      expect(analysis.scopeMessage).toContain('does not compile Arduino (AVR)');
     });
 
     it('detects syntax errors such as unbalanced brackets', () => {
@@ -192,9 +192,7 @@ describe('FloZ EDA — Ultimate Production Verification Suite', () => {
 
       const analysis = CircuitCodeAnalyzer.analyze(esp32Code);
       expect(analysis.platform).toBe('ESP32 (Xtensa)');
-      expect(analysis.simulationAvailable).toBe(false);
-      expect(analysis.simulationStatus).toBe('unsupported_target');
-      expect(analysis.simulationMessage).toContain('Bare-metal ESP32 (Xtensa)');
+      expect(analysis.scopeMessage).toContain('does not compile ESP32 (Xtensa)');
     });
   });
 
