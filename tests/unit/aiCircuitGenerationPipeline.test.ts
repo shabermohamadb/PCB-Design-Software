@@ -1,16 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { createDemoProject } from '../../src/examples/demoProject';
 import { TransactionManager } from '../../src/core/transaction';
-import { ProjectSerializer } from '../../src/core/serialization';
 import { NetConnectivitySolver } from '../../src/schematic/connectivity';
-import { ERCEngine } from '../../src/erc/ercEngine';
 import { DesignIntent } from '../../src/ai/generation/designIntent';
 import { LibraryResolver } from '../../src/ai/generation/libraryResolver';
 import { PinResolver } from '../../src/ai/generation/pinResolver';
 import { PlacementPlanner } from '../../src/ai/generation/placementPlanner';
-import { ConnectionPlanner } from '../../src/ai/generation/connectionPlanner';
 import { SchematicCompiler } from '../../src/ai/generation/schematicCompiler';
-import { GenerationValidator } from '../../src/ai/generation/generationValidator';
 import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 import { ContextBuilder } from '../../src/ai/contextBuilder';
 import { ToolCallParser } from '../../src/ai/generation/toolCallParser';

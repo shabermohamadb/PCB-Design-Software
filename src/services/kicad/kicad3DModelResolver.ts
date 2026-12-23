@@ -16,10 +16,6 @@ import modelIndex from './generated/modelIndex.json';
 import { kicad3DSourceIndex, KiCad3DSourceEntry } from './kicad3DSourceIndex';
 import {
   kicad3DModelCache,
-  ModelCacheEntry,
-  Model3DAvailabilityStatus,
-  ModelFileFormat,
-  SourceFileFormat,
 } from './kicad3DModelCache';
 
 export interface Official3DModelMeta {

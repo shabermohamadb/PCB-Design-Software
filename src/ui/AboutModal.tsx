@@ -24,8 +24,6 @@ import {
   X,
   Send,
   ExternalLink,
-  MessageSquare,
-  ChevronRight,
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
 import { LogoMark } from '../components/branding/LogoMark';

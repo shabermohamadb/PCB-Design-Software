@@ -10,7 +10,7 @@
  */
 
 import { padNumbersForPin } from '../../core/pcb/pinMapping';
-import { SymbolDefinition, FootprintDefinition, PCBFootprintInstance } from '../../core/types';
+import { SymbolDefinition, FootprintDefinition } from '../../core/types';
 import { kicadLibraryManager } from './kicadLibraryManager';
 import { kicad3DModelResolver, Resolved3DModel, ModelTransform } from './kicad3DModelResolver';
 import { kicad3DSourceIndex, KiCad3DSourceEntry } from './kicad3DSourceIndex';

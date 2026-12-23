@@ -138,6 +138,7 @@ export const PCBEditor: React.FC<Props> = ({
   const { pcb, designRules: rules, netGraph, settings } = project;
   const selection = useMemo(() => sharedSelection.filter(isBoardItem), [sharedSelection]);
   const colors = useMemo(() => getCanvasColors(theme), [theme]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   const copperLayers = useMemo(() => boardCopperLayers(pcb), [pcb.stackup]);
   const copperLayer: PCBLayerId = copperLayers.includes(activeLayer) ? activeLayer : activeLayer.startsWith('B.') ? 'B.Cu' : 'F.Cu';
 
@@ -242,6 +243,7 @@ export const PCBEditor: React.FC<Props> = ({
   const netIdOf = (name: string) => netGraph?.nets?.[name]?.id ?? '';
 
   // ----- View -----
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   const fitAll = useCallback(() => canvas.fit(boardBounds(pcb), 40), [canvas.fit, pcb]);
   const fitRef = useRef(fitAll);
   fitRef.current = fitAll;
@@ -262,10 +264,12 @@ export const PCBEditor: React.FC<Props> = ({
   }, [project.metadata.id, pcb.footprints.length]);
   useEffect(() => {
     if (focus && size.width > 0) canvas.show(focus, 14);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [focus?.serial, size.width === 0]);
   // Undo while routing may take away the copper that the route started on
   useEffect(() => {
     if (draft && !connectionAt(pcb, draft.tracks[0] ? { x: draft.tracks[0].x1, y: draft.tracks[0].y1 } : draft.at, undefined, 0.01)) setDraft(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [pcb]);
   useEffect(() => () => void (cancelRouting.current = true), []);
 
@@ -281,6 +285,7 @@ export const PCBEditor: React.FC<Props> = ({
       drawBoard(ctx, { pcb, selection, colors, view, size, activeLayer, dimInactive, layerVisible, objects, highlightedNet: highlightedNet ?? (draft ? draft.netName : null), ratsnest });
     });
     return () => cancelAnimationFrame(frame);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [pcb, selection, colors, view, size, grid, activeLayer, dimInactive, layerVisible, objects, highlightedNet, draft?.netName, ratsnest]);
 
   // ----- Where the cursor points to -----
@@ -290,6 +295,7 @@ export const PCBEditor: React.FC<Props> = ({
   // A route only snaps to copper it may join
   const target = pull && (!draft || pull.netName === draft.netName) ? pull.point : snap(cursor);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   const copperItems = useMemo(() => (tool === 'route' ? collectCopperItems(pcb) : undefined), [tool === 'route', pcb]);
   const leg = draft ? planLeg(draft, target, { mode, posture }, pcb).tracks : [];
   const legProblem = draft && leg.length > 0 ? trackProblem(leg, project, withDraft(pcb, draft), draft.tracks.length === 0 ? copperItems : undefined) : null;

@@ -6,7 +6,6 @@
 
 import {
   PCBData,
-  PCBTrackSegment,
   PCBPad,
   PCBFootprintInstance,
   Point2D,

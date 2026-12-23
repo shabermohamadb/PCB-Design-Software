@@ -11,11 +11,9 @@ import {
   FullEngineeringContext,
   ToolActivity,
   AISettings,
-  FLOZ_AI_MODELS,
   getFloZAIKey,
 } from '../types';
 import { ContextBuilder } from '../contextBuilder';
-import { LocalEngineeringEngine } from './localEngine';
 import { ToolCallParser } from '../generation/toolCallParser';
 
 export class OpenRouterProvider implements IAIProvider {
@@ -150,6 +148,8 @@ ${contextText}`;
         let fullText = '';
         const reader = response.body?.getReader();
         const decoder = new TextDecoder();
+        // A network chunk can end in the middle of a line
+        let rest = '';
 
         if (reader) {
           let done = false;
@@ -161,9 +161,10 @@ ${contextText}`;
 
             const { value, done: isDone } = await reader.read();
             done = isDone;
-            if (value) {
-              const chunk = decoder.decode(value);
-              const lines = chunk.split('\n');
+            rest += decoder.decode(value, { stream: !isDone });
+            const lines = rest.split('\n');
+            rest = isDone ? '' : (lines.pop() ?? '');
+            {
               for (const line of lines) {
                 if (line.startsWith('data: ')) {
                   const dataStr = line.replace('data: ', '').trim();
@@ -175,7 +176,9 @@ ${contextText}`;
                       fullText += token;
                       onChunk(token);
                     }
-                  } catch {}
+                  } catch (err) {
+                    console.warn('The service sent a line that is not JSON:', dataStr, err);
+                  }
                 }
               }
             }

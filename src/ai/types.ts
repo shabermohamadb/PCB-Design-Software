@@ -3,6 +3,7 @@
  * Robust data structures for tool permissions, context scoping, action validation, and circuit generation.
  */
 
+import { readLocal } from '../core/localStore';
 import { ApexProject, Point2D } from '../core/types';
 
 export type AIProviderType = 'openrouter' | 'ollama' | 'custom' | 'local';
@@ -38,29 +39,20 @@ export const FLOZ_AI_MODELS: FloZModelDefinition[] = [
 ];
 
 export function getFloZAIKey(): string {
-  try {
-    if (typeof import.meta !== 'undefined' && import.meta.env) {
-      if (import.meta.env.VITE_OPENROUTER_API_KEY) return import.meta.env.VITE_OPENROUTER_API_KEY;
-      if (import.meta.env.VITE_FLOZ_AI_API_KEY) return import.meta.env.VITE_FLOZ_AI_API_KEY;
-      if (import.meta.env.VITE_AI_API_KEY) return import.meta.env.VITE_AI_API_KEY;
-      if (import.meta.env.OPENROUTER_API_KEY) return import.meta.env.OPENROUTER_API_KEY;
-    }
-  } catch {}
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    if (import.meta.env.VITE_OPENROUTER_API_KEY) return import.meta.env.VITE_OPENROUTER_API_KEY;
+    if (import.meta.env.VITE_FLOZ_AI_API_KEY) return import.meta.env.VITE_FLOZ_AI_API_KEY;
+    if (import.meta.env.VITE_AI_API_KEY) return import.meta.env.VITE_AI_API_KEY;
+    if (import.meta.env.OPENROUTER_API_KEY) return import.meta.env.OPENROUTER_API_KEY;
+  }
 
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
-      if (process.env.VITE_OPENROUTER_API_KEY) return process.env.VITE_OPENROUTER_API_KEY;
-      if (process.env.FLOZ_AI_API_KEY) return process.env.FLOZ_AI_API_KEY;
-    }
-  } catch {}
+  if (typeof process !== 'undefined' && process.env) {
+    if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
+    if (process.env.VITE_OPENROUTER_API_KEY) return process.env.VITE_OPENROUTER_API_KEY;
+    if (process.env.FLOZ_AI_API_KEY) return process.env.FLOZ_AI_API_KEY;
+  }
 
-  try {
-    const saved = localStorage.getItem('floz_ai_api_key');
-    if (saved && saved.trim()) return saved.trim();
-  } catch {}
-
-  return '';
+  return readLocal('floz_ai_api_key')?.trim() || '';
 }
 
 export type ToolPermission = 'READ' | 'ANALYZE' | 'VISUALIZE' | 'MUTATE' | 'DESTRUCTIVE';

@@ -8,25 +8,6 @@ import { siteConfig } from '../../config/siteConfig';
 import { Dialog } from '../../ui/Dialog';
 import {
   Search,
-  Cpu,
-  Layers,
-  Box,
-  Activity,
-  Calculator,
-  FileCode,
-  LayoutDashboard,
-  ShieldCheck,
-  Download,
-  Plus,
-  Upload,
-  Settings,
-  Sparkles,
-  Sun,
-  Moon,
-  Info,
-  Terminal,
-  X,
-  Package,
 } from 'lucide-react';
 
 export interface CommandItem {

@@ -32,15 +32,11 @@ import { Dialog } from '../../ui/Dialog';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSelectSymbol?: (symbol: ApexSymbolDef) => void;
-  onSelectFootprint?: (footprint: ApexFootprintDef) => void;
 }
 
 export const LibraryManager: React.FC<Props> = ({
   isOpen,
   onClose,
-  onSelectSymbol,
-  onSelectFootprint,
 }) => {
   const [libraries, setLibraries] = useState<ApexLibrary[]>(() => libraryRegistry.getAllLibraries());
   const [selectedLibId, setSelectedLibId] = useState<string>(libraries[0]?.id || '');
@@ -207,7 +203,7 @@ export const LibraryManager: React.FC<Props> = ({
             <input
               type="file"
               ref={folderInputRef}
-              // @ts-ignore
+              // @ts-expect-error React has no types for choosing a folder
               webkitdirectory=""
               directory=""
               multiple

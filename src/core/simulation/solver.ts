@@ -307,7 +307,7 @@ export class CircuitSolver {
   /** Newton iteration for alpha·C·x + f(x) = b(t) + history */
   private newton(x0: Float64Array, alpha: number, history: Float64Array | null, sources: (d: Extract<SimDevice, { kind: 'source' }>) => number, gmin: number): Float64Array | null {
     const n = this.size;
-    let x = x0.slice();
+    const x = x0.slice();
     const hasNonlinear = this.netlist.devices.some((d) => !['resistor', 'capacitor', 'inductor', 'source'].includes(d.kind));
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
       const A = new Float64Array(n * n);

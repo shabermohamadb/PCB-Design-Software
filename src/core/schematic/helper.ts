@@ -24,7 +24,7 @@ export class SchematicHelper {
     pin: SchematicPin
   ): Point2D {
     let px = pin.x;
-    let py = pin.y;
+    const py = pin.y;
 
     if (sym.mirrorX) {
       px = -px;

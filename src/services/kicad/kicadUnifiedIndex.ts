@@ -8,7 +8,7 @@
  * - Availability status and offline inspection
  */
 
-import { OFFICIAL_KICAD_LIBRARIES, KICAD_FOOTPRINT_INDEX } from './kicadFootprintIndex';
+import { KICAD_FOOTPRINT_INDEX } from './kicadFootprintIndex';
 import { OFFICIAL_KICAD_3D_CATALOG } from './kicad3DModelResolver';
 import { OFFICIAL_KICAD_3D_SOURCE_CATALOG } from './kicad3DSourceIndex';
 import { KiCadRepositoryType } from './kicadEcosystemManager';

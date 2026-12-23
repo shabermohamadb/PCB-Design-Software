@@ -7,9 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { KiCadSymbolParser } from '../../src/library/kicadParser';
 import { ECOEngine } from '../../src/sync/ecoEngine';
-import { NetConnectivitySolver } from '../../src/schematic/connectivity';
-import { SchematicHelper } from '../../src/schematic/helper';
-import { ApexProject, SchematicSymbolInstance } from '../../src/core/types';
+import { SchematicSymbolInstance } from '../../src/core/types';
 import { createDemoProject } from '../../src/examples/demoProject';
 
 describe('Generic KiCad Multi-Unit Symbol Import & Architecture Suite', () => {

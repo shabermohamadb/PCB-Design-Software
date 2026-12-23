@@ -21,7 +21,6 @@ import {
   SchematicSymbolInstance,
   SchematicWireSegment,
   SchematicSheet,
-  PCBData,
   PCBFootprintInstance,
 } from '../../src/core/types';
 

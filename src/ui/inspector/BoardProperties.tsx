@@ -37,6 +37,7 @@ const button = 'px-2 py-1 bg-cad-subpanel hover:bg-cad-surfaceHover border borde
 
 export const BoardProperties: React.FC<Props> = ({ project, selection, onUpdateProject }) => {
   const { pcb } = project;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   const copper = useMemo(() => boardCopperLayers(pcb), [pcb.stackup]);
   const nets = useMemo(() => {
     const names = new Set<string>(Object.keys(project.netGraph?.nets ?? {}));

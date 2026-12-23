@@ -8,13 +8,7 @@
 import { padWorldPosition } from '../../src/core/pcb/boardItems';
 import { describe, it, expect } from 'vitest';
 import {
-  ApexProject,
-  PCBData,
-  PCBLayerId,
-  PCBTrackSegment,
-  PCBVia,
   PCBZone,
-  PCBFootprintInstance,
   Point2D,
 } from '../../src/core/types';
 import { createDemoProject } from '../../src/examples/demoProject';

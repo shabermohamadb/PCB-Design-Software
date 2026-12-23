@@ -64,6 +64,7 @@ export const SimulationPanel: React.FC<Props> = ({ project }) => {
   const results = run?.results ?? null;
   const stale = !!run && run.project.schematic !== project.schematic;
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   const sources = useMemo(() => MNASimulationEngine.listSources(project), [project.schematic]);
 
   const start = (analysis: SimulationType = type) => {
@@ -114,6 +115,7 @@ export const SimulationPanel: React.FC<Props> = ({ project }) => {
   useEffect(() => {
     start('transient');
     // Runs once when the panel opens; later runs are started by the user
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, []);
 
   useEffect(() => {
@@ -239,6 +241,7 @@ export const SimulationPanel: React.FC<Props> = ({ project }) => {
       ctx.fillStyle = color(l.t);
       ctx.fillText(l.text, boxX + 8, margin.top + 34 + i * 14);
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [plotted, shown, cursor, size]);
 
   const field = (key: keyof typeof form, label: string) => (

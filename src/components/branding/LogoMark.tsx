@@ -9,7 +9,6 @@ import React from 'react';
 export interface LogoMarkProps {
   size?: number | string;
   className?: string;
-  color?: string;
   accentColor?: string;
   isAnimated?: boolean;
   strokeProgress?: number; // 0 to 1 for animated drawing sequence
@@ -18,7 +17,6 @@ export interface LogoMarkProps {
 export const LogoMark: React.FC<LogoMarkProps> = ({
   size = 24,
   className = '',
-  color = 'currentColor',
   accentColor = '#0078d4',
   isAnimated = false,
   strokeProgress = 1,

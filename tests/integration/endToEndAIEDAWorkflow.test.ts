@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createDemoProject, createEmptyProject } from '../../src/examples/demoProject';
+import { createEmptyProject } from '../../src/examples/demoProject';
 import { DesignIntent } from '../../src/ai/generation/designIntent';
 import { SchematicCompiler } from '../../src/ai/generation/schematicCompiler';
 import { AITools } from '../../src/ai/aiTools';
@@ -15,11 +15,9 @@ import { AutoPlacer } from '../../src/pcb/autoPlacer';
 import { AutoRouter } from '../../src/pcb/autoRouter';
 import { ZoneGenerator } from '../../src/pcb/zoneGenerator';
 import { ComponentRegistry } from '../../src/library/componentRegistry';
-import { AssetResolver } from '../../src/library/assetResolver';
 import { ProjectHealthEvaluator } from '../../src/validation/projectHealth';
 import { AutoFixEngine } from '../../src/validation/autoFixEngine';
 import { ERCEngine } from '../../src/erc/ercEngine';
-import { DRCEngine } from '../../src/drc/drcEngine';
 
 describe('FLOZ ECA - Master AI EDA Pipeline', () => {
   const masterPrompt =

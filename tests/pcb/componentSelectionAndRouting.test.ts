@@ -615,7 +615,7 @@ describe('FLOZ ECA — Component Selection, "R" Key Rotation & Schematic Wire Co
     });
 
     it('does nothing when R is pressed with NO component selected', () => {
-      let selectedFootprintId: string | null = null;
+      const selectedFootprintId: string | null = null;
       const originalRotations = project.pcb.footprints.map((f) => f.rotation);
 
       const handlePressR = () => {

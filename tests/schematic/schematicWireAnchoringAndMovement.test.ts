@@ -8,7 +8,6 @@
 import { describe, it, expect } from 'vitest';
 import { RubberBandRouter } from '../../src/schematic/rubberBandRouter';
 import { SchematicHelper } from '../../src/schematic/helper';
-import { libraryRegistry } from '../../src/library/libraryRegistry';
 import {
   SchematicSymbolInstance,
   SchematicWireSegment,

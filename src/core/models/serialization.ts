@@ -29,7 +29,7 @@ export class ProjectSerializer {
     try {
       data = JSON.parse(text.replace(/^\uFEFF/, ''));
     } catch (err) {
-      throw new Error(`The file is not a readable project file (${err instanceof Error ? err.message : String(err)}).`);
+      throw new Error(`The file is not a readable project file (${err instanceof Error ? err.message : String(err)}).`, { cause: err });
     }
     // Some earlier versions wrapped the project in an outer object
     const inner = data && typeof data === 'object' && data.project && typeof data.project === 'object' ? data.project : data;
@@ -38,6 +38,7 @@ export class ProjectSerializer {
 
   /** File name for a project, safe on every operating system */
   public static fileName(project: ApexProject): string {
+    // eslint-disable-next-line no-control-regex -- Windows refuses control characters in names
     const name = (project.metadata.name || '').trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/\s+/g, '_').replace(/^\.+|\.+$/g, '');
     return `${name || 'Project'}.${PROJECT_FILE_EXTENSION}`;
   }

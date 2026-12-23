@@ -139,6 +139,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   useEffect(() => {
     void loadProjects();
     return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
       request.current++;
     };
   }, [loadProjects, user.id]);

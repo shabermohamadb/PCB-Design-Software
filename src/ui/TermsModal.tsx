@@ -5,7 +5,6 @@
 
 import React from 'react';
 import { X, AlertTriangle, Scale } from 'lucide-react';
-import { siteConfig } from '../config/siteConfig';
 import { Dialog } from './Dialog';
 
 interface Props {

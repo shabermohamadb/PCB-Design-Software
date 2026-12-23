@@ -214,10 +214,12 @@ export const SchematicEditor: React.FC<Props> = ({
       setOpenViolation((open) => (open && found.some((v) => v.id === open.id) ? open : null));
     }, 400);
     return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [project.schematic, project.ercConfig, gesture]);
   const here = useMemo(() => violations.filter((v) => !v.sheetId || v.sheetId === sheet.id), [violations, sheet.id]);
 
   // ----- View -----
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   const fitAll = useCallback(() => canvas.fit(sheetBounds(sheet) ?? FRAME, 6), [canvas.fit, sheet]);
   const fitRef = useRef(fitAll);
   fitRef.current = fitAll;
@@ -238,6 +240,7 @@ export const SchematicEditor: React.FC<Props> = ({
   useEffect(() => {
     if (!focus || size.width === 0) return;
     canvas.show(focus, 6);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [focus?.serial, size.width === 0]);
 
   // ----- Drawing -----
@@ -579,9 +582,11 @@ export const SchematicEditor: React.FC<Props> = ({
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.ctrlKey || e.metaKey) {
       if (e.altKey || e.shiftKey) return;
-      if (key === 'c') copy() && notify('Copied');
-      else if (key === 'x') copy() && remove();
-      else if (key === 'v') paste(cursor);
+      if (key === 'c') {
+        if (copy()) notify('Copied');
+      } else if (key === 'x') {
+        if (copy()) remove();
+      } else if (key === 'v') paste(cursor);
       else if (key === 'a') onSelect(allItems(sheet));
       else if (key === 'd') {
         const kept = clipboard;

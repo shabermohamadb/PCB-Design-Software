@@ -5,15 +5,13 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createDemoProject, createEmptyProject } from '../../src/examples/demoProject';
+import { createEmptyProject } from '../../src/examples/demoProject';
 import { AITools } from '../../src/ai/aiTools';
 import { GerberGenerator } from '../../src/manufacturing/gerberGenerator';
 import { ExcellonDrillGenerator } from '../../src/manufacturing/excellonDrill';
 import { BOMGenerator, PickAndPlaceGenerator } from '../../src/manufacturing/bomGenerator';
 import { KiCadExporter } from '../../src/manufacturing/kicadExporter';
 import { ManufacturingReportGenerator } from '../../src/manufacturing/manufacturingReport';
-import { DRCEngine } from '../../src/drc/drcEngine';
-import { ERCEngine } from '../../src/erc/ercEngine';
 
 describe('Manufacturing-Grade Validation', { timeout: 20_000 }, () => {
   const esp32Prompt =

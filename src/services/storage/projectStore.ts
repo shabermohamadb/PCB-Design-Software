@@ -5,6 +5,7 @@
  * told so through `persistent`.
  */
 
+import { readLocal, writeLocal } from '../../core/localStore';
 import { ApexProject } from '@core/types';
 import { boardCopperLayers } from '@core/pcb/boardItems';
 import { ProjectSerializer } from '@core/models/serialization';
@@ -144,7 +145,7 @@ export class ProjectStore {
   public async save(record: StoredProject): Promise<void> {
     const backend = await this.connect();
     await backend.put(record.project.metadata.id, summarize(record.project), { ...record, project: libraryRegistry.withProjectLibrary(record.project) });
-    if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_PROJECT_KEY, record.project.metadata.id);
+    writeLocal(LAST_PROJECT_KEY, record.project.metadata.id);
   }
 
   public async load(id: string): Promise<StoredProject | null> {
@@ -155,7 +156,7 @@ export class ProjectStore {
 
   /** The project that was open last, or null if there is none */
   public async loadLast(): Promise<StoredProject | null> {
-    const id = typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_PROJECT_KEY) : null;
+    const id = readLocal(LAST_PROJECT_KEY);
     return id ? this.load(id) : null;
   }
 
@@ -167,7 +168,7 @@ export class ProjectStore {
 
   public async remove(id: string): Promise<void> {
     await (await this.connect()).remove(id);
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(LAST_PROJECT_KEY) === id) localStorage.removeItem(LAST_PROJECT_KEY);
+    if (readLocal(LAST_PROJECT_KEY) === id) localStorage.removeItem(LAST_PROJECT_KEY);
   }
 
   /**
@@ -181,7 +182,7 @@ export class ProjectStore {
     const problems: string[] = [];
     const keys = Object.keys(localStorage).filter((k) => k.startsWith('apex_eda_backup_'));
     // The latest autosave goes last, so that it wins over an older backup and is the one reopened
-    if (localStorage.getItem('apex_eda_autosave_latest')) keys.push('apex_eda_autosave_latest');
+    if (readLocal('apex_eda_autosave_latest')) keys.push('apex_eda_autosave_latest');
     for (const key of keys) {
       try {
         const project = ProjectSerializer.deserialize(localStorage.getItem(key) || '');

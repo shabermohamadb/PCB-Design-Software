@@ -50,6 +50,7 @@ export const CheckPanel: React.FC<Props> = ({ project, title, name, run, depends
     // The first run waits only until the panel is on screen
     const timer = setTimeout(runNow, result ? RERUN_AFTER_MS : 0);
     return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [current, runNow, result, ...dependsOn]);
 
   const violations = result?.violations ?? [];

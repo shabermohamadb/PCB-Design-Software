@@ -264,7 +264,7 @@ function compute3PointArc(
   const na2 = norm(a2);
   const na3 = norm(a3);
 
-  let isCCW = false;
+  let isCCW: boolean;
   if (na1 < na3) {
     isCCW = na2 > na1 && na2 < na3;
   } else {
@@ -306,7 +306,7 @@ export class KiCadSymbolParser {
       return { symbols, warnings, errors };
     }
 
-    let symbolNodes: SExpr[][] = [];
+    let symbolNodes: SExpr[][];
 
     if (rootList[0] === 'kicad_symbol_lib') {
       symbolNodes = getAllSubLists(rootList, 'symbol');
@@ -325,7 +325,6 @@ export class KiCadSymbolParser {
         const libName = nameParts.length > 0 ? nameParts.join(':') : defaultLibName;
 
         const reference = getProperty(symNode, 'Reference') || 'U';
-        const value = getProperty(symNode, 'Value') || symName;
         const footprint = getProperty(symNode, 'Footprint') || '';
         const datasheet = getProperty(symNode, 'Datasheet') || '';
         const description = getProperty(symNode, 'ki_description') || getProperty(symNode, 'Description') || '';

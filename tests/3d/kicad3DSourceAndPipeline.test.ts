@@ -18,7 +18,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { kicad3DSourceIndex } from '../../src/library/kicad/kicad3DSourceIndex';
 import { kicad3DModelCache, KICAD_WRL_SCALE_FACTOR } from '../../src/library/kicad/kicad3DModelCache';
 import { kicad3DModelResolver } from '../../src/library/kicad/kicad3DModelResolver';
-import { PCBFootprintInstance, SchematicSymbolInstance, SymbolDefinition, Model3DReference } from '../../src/core/types';
+import { PCBFootprintInstance, SymbolDefinition } from '../../src/core/types';
 
 describe('Official KiCad 3D Source Repository (kicad-packages3D-source)', () => {
   it('indexes mechanical CAD source files with correct formats and generator tools', () => {

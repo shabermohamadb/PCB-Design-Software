@@ -27,7 +27,6 @@ import {
 import {
   SpatialGrid,
   boundsOverlap,
-  circleShape,
   pointInPolygon,
   segmentShape,
   shapeBounds,

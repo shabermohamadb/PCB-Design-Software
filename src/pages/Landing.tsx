@@ -40,7 +40,6 @@ export const Landing: React.FC<LandingProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(true);
-  const [hasEnded, setHasEnded] = useState<boolean>(false);
 
   // Autoplay video on initial load
   useEffect(() => {
@@ -66,7 +65,6 @@ export const Landing: React.FC<LandingProps> = ({
     if (videoRef.current) {
       videoRef.current.currentTime = 0;
       videoRef.current.play().catch(() => {});
-      setHasEnded(false);
     }
   };
 
@@ -80,7 +78,6 @@ export const Landing: React.FC<LandingProps> = ({
           muted={isMuted}
           playsInline
           loop
-          onEnded={() => setHasEnded(true)}
           className="w-full h-full object-cover pointer-events-none"
         >
           <source src={`${import.meta.env.BASE_URL}pcp_intro.mp4`} type="video/mp4" />

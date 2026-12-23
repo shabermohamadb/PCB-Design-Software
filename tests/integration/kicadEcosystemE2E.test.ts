@@ -22,7 +22,7 @@ import { kicadUnifiedIndex } from '../../src/library/kicad/kicadUnifiedIndex';
 import { kicadTemplateRegistry } from '../../src/library/kicad/kicadTemplateRegistry';
 import { kicadResolutionEngine } from '../../src/library/kicad/kicadResolutionEngine';
 import { kicadIntegrityValidator } from '../../src/library/kicad/kicadIntegrityValidator';
-import { SymbolDefinition, FootprintDefinition, PCBFootprintInstance, ApexProject } from '../../src/core/types';
+import { SymbolDefinition, FootprintDefinition, PCBFootprintInstance } from '../../src/core/types';
 import { createBlankProject } from '../../src/examples/demoProject';
 
 describe('Official KiCad Libraries Ecosystem Architecture', () => {

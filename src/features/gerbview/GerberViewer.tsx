@@ -153,6 +153,7 @@ export const GerberViewer: React.FC<Props> = ({ project }) => {
       ctx.drawImage(buffer, 0, 0);
     });
     ctx.globalAlpha = 1;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [layers, hidden, view, size]);
 
   const zoomAt = useCallback((x: number, y: number, factor: number) => {

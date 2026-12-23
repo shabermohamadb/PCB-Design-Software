@@ -39,13 +39,6 @@
       }
     ]
   },
-  "nsis": {
-    "oneClick": false,
-    "allowToChangeInstallationDirectory": true,
-    "createDesktopShortcut": true,
-    "createStartMenuShortcut": true,
-    "shortcutName": "FLOZ ECA"
-  },
   "linux": {
     "target": [
       {
@@ -53,9 +46,15 @@
         "arch": [
           "x64"
         ]
+      },
+      {
+        "target": "tar.gz",
+        "arch": [
+          "x64"
+        ]
       }
     ],
-    "category": "Development",
+    "category": "Electronics",
     "icon": "assets/icon.png",
     "fileAssociations": [
       {

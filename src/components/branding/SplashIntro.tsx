@@ -35,7 +35,9 @@ export const SplashIntro: React.FC<SplashIntroProps> = ({ onComplete, forceShow 
   const finishSplash = useCallback(() => {
     try {
       sessionStorage.setItem(SPLASH_SESSION_KEY, 'true');
-    } catch {}
+    } catch (err) {
+      console.warn('The intro will show again, because this browser keeps nothing for the session:', err);
+    }
     setIsVisible(false);
     onComplete?.();
   }, [onComplete]);

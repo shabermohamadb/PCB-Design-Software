@@ -48,6 +48,7 @@ import {
 import { SchematicCompiler } from '../ai/generation/schematicCompiler';
 import { DesignIntent } from '../ai/generation/designIntent';
 import { FloZAIPanel } from '../ai/FloZAIPanel';
+import { readLocal, writeLocal } from '../core/localStore';
 import { CommandItem, CommandPalette } from '../components/common/CommandPalette';
 import { Logo } from '../components/branding/Logo';
 import { SplashIntro } from '../components/branding/SplashIntro';
@@ -61,7 +62,7 @@ import { readableInk } from '../core/pcb/boardColors';
 import { ProjectSession } from '../core/models/projectSession';
 import { FocusRequest, isBoardItem, SelectedItem } from '../core/selection';
 import { SEOEngine } from '../core/seo';
-import { ApexProject, DiagnosticViolation, PCBLayerId, SymbolDefinition } from '../core/types';
+import { ApexProject, DiagnosticViolation, PCBLayerId } from '../core/types';
 import { Calculators } from '../calculator/Calculators';
 import { DRCPanel } from '../features/drc/DRCPanel';
 import { ERCPanel } from '../features/erc/ERCPanel';
@@ -152,7 +153,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 const startParameter = (name: string) => new URLSearchParams(window.location.search).get(name);
 
 function savedPanelWidth(): number {
-  const wanted = parseInt(startParameter('panel_width') || localStorage.getItem('floz_right_panel_width') || '', 10);
+  const wanted = parseInt(startParameter('panel_width') || readLocal('floz_right_panel_width') || '', 10);
   return Number.isFinite(wanted) ? Math.min(850, Math.max(260, wanted)) : 300;
 }
 
@@ -478,7 +479,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', stop);
       handle.removeEventListener('pointercancel', stop);
-      localStorage.setItem('floz_right_panel_width', String(Math.round(width)));
+      writeLocal('floz_right_panel_width', String(Math.round(width)));
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', stop);
@@ -707,6 +708,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
 
   const missingAssets = useMemo(
     () => (route.view === 'workspace' ? AssetResolver.scanProject(project).missingCount : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
     [route.view, project.schematic, project.pcb.footprints]
   );
 
@@ -739,7 +741,7 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
         />
       )}
       {dialog === 'auth' && <AuthModal isOpen onClose={close} onAuthSuccess={(u) => !u.isGuest && notify(`Signed in as ${u.name}`)} onOpenTerms={() => setDialog('terms')} onOpenPrivacyPolicy={() => setDialog('privacy')} />}
-      {dialog === 'sketch' && <LiveCircuitLab project={project} isOpen onClose={close} />}
+      {dialog === 'sketch' && <LiveCircuitLab isOpen onClose={close} />}
       {dialog === 'about' && <AboutModal isOpen onClose={close} initialTab={aboutTab} />}
       {dialog === 'privacy' && <PrivacyPolicyModal isOpen onClose={close} />}
       {dialog === 'terms' && <TermsModal isOpen onClose={close} />}
@@ -1107,11 +1109,6 @@ export const Workspace: React.FC<Props> = ({ session, autosave, notices }) => {
                   selectedSymbolId={selection.find((i) => i.kind === 'symbol')?.id}
                   selectedFootprintId={selection.find((i) => i.kind === 'footprint')?.id}
                   onUpdateProject={updateProject}
-                  panelWidth={panelWidth}
-                  onSetPanelWidth={(w) => {
-                    setPanelWidth(w);
-                    localStorage.setItem('floz_right_panel_width', String(w));
-                  }}
                 />
               )}
             </ErrorBoundary>

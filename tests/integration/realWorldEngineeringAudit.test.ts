@@ -16,9 +16,6 @@ import {
   Point2D,
   PCBLayerId,
   PCBTrackSegment,
-  PCBVia,
-  PCBZone,
-  PCBFootprintInstance,
   DesignRules,
 } from '../../src/core/types';
 import { ProjectMigrationAdapter } from '../../src/core/migrationAdapter';
@@ -30,13 +27,9 @@ import { InteractiveRouter } from '../../src/router/router';
 import { DiffPairRouter } from '../../src/router/diffPair';
 import { LengthTuner } from '../../src/router/lengthTuning';
 import { ZoneEngine } from '../../src/pcb/zoneEngine';
-import { BOMGenerator } from '../../src/manufacturing/bomGenerator';
 import { GerberGenerator } from '../../src/manufacturing/gerberGenerator';
 import { ExcellonDrillGenerator } from '../../src/manufacturing/excellonDrill';
 import { GerberParser } from '../../src/gerbview/gerberParser';
-import { libraryRegistry } from '../../src/library/libraryRegistry';
-import { PCBCalculators } from '../../src/calculator/calculators';
-import { getCanvasColors } from '../../src/theme/themeManager';
 import { RubberBandRouter } from '../../src/schematic/rubberBandRouter';
 
 describe('FLOZ ECA — Deep Real-World Engineering & Parity Audit', () => {

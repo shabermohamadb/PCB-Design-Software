@@ -10,6 +10,8 @@
  * 7. Zero performance regression & instantaneous responsiveness
  */
 
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ThemeManager, AVAILABLE_THEMES, getCanvasColors, AppThemeId } from '../../src/theme/themeManager';
 import { libraryRegistry } from '../../src/library/libraryRegistry';
@@ -118,8 +120,6 @@ describe('FLOZ ECA — Safe Rollback, Multi-Theme & Performance Suite', () => {
     });
 
     it('contains all explicit core, component, overlay, canvas, and gerber semantic tokens in stylesheet', () => {
-      const fs = require('fs');
-      const path = require('path');
       const cssContent = fs.readFileSync(path.resolve(__dirname, '../../src/index.css'), 'utf-8');
 
       const requiredTokens = [

@@ -51,6 +51,7 @@ export const AppearancePanel: React.FC<Props> = ({
     const flex = pcb.stackup.some((l) => l.isFlex);
     const drawn = new Set([...pcb.graphics, ...pcb.texts].map((g) => canonicalLayer(g.layer)));
     return STANDARD_PCB_LAYERS.filter((l) => (l.isCopper ? copper.includes(l.id) : flex || drawn.has(l.id) || !FLEX_ONLY.test(l.id)));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [pcb.stackup, pcb.graphics, pcb.texts]);
 
   const netList = useMemo(() => {

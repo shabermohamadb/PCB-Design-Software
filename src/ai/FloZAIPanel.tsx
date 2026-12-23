@@ -4,6 +4,7 @@
  * clickable cross-probing, permission badges, and multi-provider health indicators.
  */
 
+import { readLocal, writeLocal } from '../core/localStore';
 import React, { useState, useRef, useEffect } from 'react';
 import { ApexProject } from '../core/types';
 import {
@@ -13,7 +14,6 @@ import {
   ActionProposal,
   ToolActivity,
   FLOZ_AI_MODELS,
-  FloZModelId,
 } from './types';
 import { ContextBuilder } from './contextBuilder';
 import { AIProviderFactory } from './providers/aiProvider';
@@ -22,20 +22,15 @@ import { ActionValidator } from './actionValidator';
 import { eventBus } from '../core/eventBus';
 import {
   Sparkles,
-  Cpu,
   Send,
   Square,
   Settings,
   Plus,
-  CheckCircle2,
   AlertTriangle,
   Zap,
   Check,
   X,
-  RefreshCw,
   ShieldCheck,
-  Info,
-  ChevronDown,
 } from 'lucide-react';
 
 interface Props {
@@ -43,8 +38,6 @@ interface Props {
   selectedSymbolId?: string;
   selectedFootprintId?: string;
   onUpdateProject: (updater: (prev: ApexProject) => ApexProject, actionName?: string) => void;
-  panelWidth?: number;
-  onSetPanelWidth?: (w: number) => void;
 }
 
 export const FloZAIPanel: React.FC<Props> = ({
@@ -52,15 +45,15 @@ export const FloZAIPanel: React.FC<Props> = ({
   selectedSymbolId,
   selectedFootprintId,
   onUpdateProject,
-  panelWidth,
-  onSetPanelWidth,
 }) => {
   // 1. Settings State
   const [settings, setSettings] = useState<AISettings>(() => {
+    const saved = readLocal('floz_ai_settings_v1');
     try {
-      const saved = localStorage.getItem('floz_ai_settings_v1');
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch (err) {
+      console.warn('The saved assistant settings are damaged. The defaults are used:', err);
+    }
     return DEFAULT_AI_SETTINGS;
   });
 
@@ -90,9 +83,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
   // Save settings
   const handleSaveSettings = (newSettings: AISettings) => {
     setSettings(newSettings);
-    try {
-      localStorage.setItem('floz_ai_settings_v1', JSON.stringify(newSettings));
-    } catch {}
+    writeLocal('floz_ai_settings_v1', JSON.stringify(newSettings));
   };
 
   // Scroll to bottom on updates
@@ -110,6 +101,7 @@ Ask questions about your design, inspect nets and components, or choose a quick 
     return () => {
       if (typeof unsub === 'function') unsub();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows only these values on purpose
   }, [isStreaming, settings, project]);
 
   // Stop / Cancel Streaming

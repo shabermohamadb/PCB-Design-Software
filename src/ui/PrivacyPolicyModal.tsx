@@ -4,8 +4,7 @@
  */
 
 import React from 'react';
-import { Shield, X, Lock, HardDrive, Cpu, Mail } from 'lucide-react';
-import { siteConfig } from '../config/siteConfig';
+import { Shield, X } from 'lucide-react';
 import { Dialog } from './Dialog';
 
 interface Props {

@@ -125,7 +125,7 @@ export class LocalEngineeringEngine implements IAIProvider {
         const prop = AITools.proposeCreateWire(project, startRef, startPin, endRef, endPin);
         if (prop) {
           proposals.push(prop);
-          let text = `## Verified Project Facts\n` +
+          const text = `## Verified Project Facts\n` +
             `- Start Component: **${startRef.toUpperCase()}** (Pin ${startPin})\n` +
             `- End Component: **${endRef.toUpperCase()}** (Pin ${endPin})\n` +
             `- Verified both target symbols and pins exist on active schematic sheet.\n\n` +
@@ -378,7 +378,7 @@ export class LocalEngineeringEngine implements IAIProvider {
       recordTool('runERC', 'Validating design rules', 'ANALYZE');
       const erc = AITools.runERC(project);
 
-      let text = `## Verified Project Facts\n` +
+      const text = `## Verified Project Facts\n` +
         `- Project: **"${project.metadata.name}"** (${project.metadata.units})\n` +
         `- Active Components: ${sch.map((c) => `${c.reference} (${c.value})`).join(', ')}\n` +
         `- ERC Status: ${erc.length === 0 ? 'Clean (0 errors)' : `${erc.length} warnings/errors detected`}\n` +

@@ -1,7 +1,7 @@
 /** The main workflows, done the way a user does them: mouse and keyboard in the built program */
 import fs from 'fs/promises';
 import JSZip from 'jszip';
-import { clickAt, DEMO, dragTo, expect, netOf, newProject, openTab, padOf, pinTip, placePart, sheetOf, smallCircuit, stored, synced, test } from './app';
+import { clickAt, DEMO, dragTo, expect, netOf, newProject, openTab, padOf, placePart, sheetOf, smallCircuit, stored, synced, test } from './app';
 
 test('starts, shows the project list and leaves no error', async ({ page }) => {
   await page.goto('/');

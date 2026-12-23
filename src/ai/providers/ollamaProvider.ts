@@ -41,20 +41,16 @@ export class OllamaProvider implements IAIProvider {
         return { ok: true, message: `Ollama is running with ${count} installed model(s).` };
       }
       return { ok: false, message: `Ollama endpoint returned status ${res.status}` };
-    } catch (err: any) {
+    } catch {
       return { ok: false, message: `Cannot connect to Ollama at ${this.endpoint}. Ensure ollama is running.` };
     }
   }
 
   public async listModels(): Promise<string[]> {
-    try {
-      const res = await fetch(`${this.endpoint}/api/tags`);
-      if (res.ok) {
-        const json = await res.json();
-        return (json.models || []).map((m: any) => m.name);
-      }
-    } catch {}
-    return ['llama3:latest', 'mistral:latest', 'qwen2.5-coder:latest', 'codellama:latest'];
+    const res = await fetch(`${this.endpoint}/api/tags`);
+    if (!res.ok) throw new Error(`Ollama endpoint returned status ${res.status}`);
+    const json = await res.json();
+    return (json.models || []).map((m: any) => m.name);
   }
 
   public async chatStream(
@@ -112,6 +108,8 @@ ${contextText}`;
       let fullText = '';
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
+      // A network chunk can end in the middle of a line
+      let rest = '';
 
       if (reader) {
         let done = false;
@@ -123,10 +121,11 @@ ${contextText}`;
 
           const { value, done: isDone } = await reader.read();
           done = isDone;
-          if (value) {
-            const raw = decoder.decode(value);
-            const lines = raw.split('\n').filter((l) => l.trim().length > 0);
-            for (const line of lines) {
+          rest += decoder.decode(value, { stream: !isDone });
+          const lines = rest.split('\n');
+          rest = isDone ? '' : (lines.pop() ?? '');
+          {
+            for (const line of lines.filter((l) => l.trim())) {
               try {
                 const json = JSON.parse(line);
                 const token = json.message?.content || '';
@@ -134,7 +133,9 @@ ${contextText}`;
                   fullText += token;
                   onChunk(token);
                 }
-              } catch {}
+              } catch (err) {
+                console.warn('Ollama sent a line that is not JSON:', line, err);
+              }
             }
           }
         }

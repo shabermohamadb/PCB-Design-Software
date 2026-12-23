@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { AISettings, AIProviderType, ContextLevel } from './types';
+import { AISettings, ContextLevel } from './types';
 import { AIProviderFactory } from './providers/aiProvider';
 import {
   Sparkles,
-  Server,
   Key,
-  Cpu,
   Layers,
   ShieldCheck,
   RefreshCw,
@@ -35,7 +33,6 @@ export const AISettingsModal: React.FC<Props> = ({
   const [testStatus, setTestStatus] = useState<{ testing: boolean; result?: { ok: boolean; message: string } }>({
     testing: false,
   });
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
 
   if (!isOpen) return null;
 
@@ -44,8 +41,6 @@ export const AISettingsModal: React.FC<Props> = ({
     try {
       const provider = AIProviderFactory.createProvider(localSettings);
       const res = await provider.testConnection();
-      const models = await provider.listModels();
-      setDiscoveredModels(models);
       setTestStatus({ testing: false, result: res });
     } catch (err: any) {
       setTestStatus({ testing: false, result: { ok: false, message: err.message } });

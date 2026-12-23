@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { KiCadSymbolParser, KiCadFootprintParser } from '../../src/library/kicadParser';
+import { KiCadSymbolParser } from '../../src/library/kicadParser';
 import { createEmptyProject } from '../../src/examples/demoProject';
 import { AITools } from '../../src/ai/aiTools';
 import { AutoPlacer } from '../../src/pcb/autoPlacer';
@@ -248,6 +248,8 @@ describe('FLOZ ECA — Multi-Unit Symbol & Library Import', () => {
     const erc = ERCEngine.run(result);
     const drc = DRCEngine.run(result);
     expect(erc.filter((e) => e.severity === 'error').length).toBe(0);
+    // The board is not routed yet, which is no more than a warning
+    expect(drc.filter((v) => v.severity === 'error')).toEqual([]);
 
     // Verify KiCad export
     const kicadSch = KiCadExporter.exportSchematic(result);

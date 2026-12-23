@@ -7,9 +7,7 @@
  * 4. Preservation of EDA electrical colors across themes (no blind color inversion)
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { libraryRegistry } from '../../src/library/libraryRegistry';
-import { createDemoProject } from '../../src/examples/demoProject';
+import { describe, it, expect, beforeEach } from 'vitest';
 
 describe('FLOZ ECA — Workspace Default Startup & Theme System', () => {
   let mockStorage: Record<string, string> = {};

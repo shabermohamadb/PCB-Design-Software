@@ -17,7 +17,7 @@ import {
   requiredClearance,
   CopperItem,
 } from './boardItems';
-import { boundsOverlap, circleShape, pointInPolygon, shapeToPolygon, shapeTouchesPolygon } from '../geometry/shapes';
+import { boundsOverlap, pointInPolygon, shapeToPolygon, shapeTouchesPolygon } from '../geometry/shapes';
 import { PolygonSet, fracturePolygon } from '../geometry/polygonOps';
 import { TOUCH_TOLERANCE, polygonBounds } from './copperConnectivity';
 

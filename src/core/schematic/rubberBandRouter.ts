@@ -87,11 +87,7 @@ export class RubberBandRouter {
     movedSymbols: Array<{ symbol: SchematicSymbolInstance; delta: Point2D }>,
     wires: SchematicWireSegment[],
     junctions: SchematicJunction[] = [],
-    tolerance = 0.5,
-    options?: {
-      splitSingleSegments?: boolean;
-      allSymbols?: SchematicSymbolInstance[];
-    }
+    tolerance = 0.5
   ): { wires: SchematicWireSegment[]; junctions: SchematicJunction[] } {
     if (movedSymbols.length === 0 || wires.length === 0) {
       return { wires, junctions };
@@ -102,8 +98,6 @@ export class RubberBandRouter {
 
     // Map of moved pin vertices to their new world coordinate
     const movedPinPositions = new Map<WireGraphVertex, Point2D>();
-    // Map of moved pin vertices to their delta
-    const movedPinDeltas = new Map<WireGraphVertex, Point2D>();
 
     movedSymbols.forEach(({ symbol, delta }) => {
       const newSym: SchematicSymbolInstance = {
@@ -125,7 +119,6 @@ export class RubberBandRouter {
           if (matchesRef || matchesPos) {
             v.pinConnection = { symbolId: symbol.id, pinNumber: pin.number };
             movedPinPositions.set(v, newPos);
-            movedPinDeltas.set(v, { x: newPos.x - oldPos.x, y: newPos.y - oldPos.y });
           }
         });
       });
@@ -146,7 +139,6 @@ export class RubberBandRouter {
 
     // Process each moving pin vertex
     for (const [vPin, targetPos] of movedPinPositions.entries()) {
-      const pinDelta = movedPinDeltas.get(vPin) || { x: 0, y: 0 };
 
       for (const endRef of vPin.ends) {
         if (processedWireIds.has(endRef.wireId)) continue;
@@ -296,9 +288,7 @@ export class RubberBandRouter {
     wires: SchematicWireSegment[],
     tolerance = 0.5,
     options?: {
-      splitSingleSegments?: boolean;
       junctions?: SchematicJunction[];
-      allSymbols?: SchematicSymbolInstance[];
     }
   ): SchematicWireSegment[] {
     if (delta.x === 0 && delta.y === 0) return wires;
@@ -307,8 +297,7 @@ export class RubberBandRouter {
       [{ symbol, delta }],
       wires,
       options?.junctions || [],
-      tolerance,
-      options
+      tolerance
     );
 
     return res.wires;
@@ -417,7 +406,7 @@ export class RubberBandRouter {
       updatedWiresMap.set(w.id, { ...w });
     });
 
-    let updatedJunctions = junctions.map((j) => ({ ...j }));
+    const updatedJunctions = junctions.map((j) => ({ ...j }));
     const newStubs: SchematicWireSegment[] = [];
 
     // Process each dragged wire segment

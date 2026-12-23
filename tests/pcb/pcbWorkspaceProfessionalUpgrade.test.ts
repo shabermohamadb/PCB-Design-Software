@@ -359,6 +359,7 @@ describe('Professional PCB Layout Workspace Upgrade', () => {
       const btmTracks = project.pcb.tracks.filter((t) => t.layer === 'B.Cu');
 
       expect(topTracks.length).toBeGreaterThan(0);
+      expect(btmTracks.length).toBeGreaterThan(0);
       // Both F.Cu and B.Cu tracks are valid PCB tracks
       project.pcb.tracks.forEach((track) => {
         expect(['F.Cu', 'B.Cu', 'In1.Cu', 'In2.Cu']).toContain(track.layer);

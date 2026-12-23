@@ -12,7 +12,6 @@ import * as THREE from 'three';
 import { readModelFile } from '../../src/features/3d-viewer/modelFile';
 import {
   kicad3DModelResolver,
-  OFFICIAL_KICAD_3D_CATALOG,
 } from '../../src/library/kicad/kicad3DModelResolver';
 import { Model3DReference, PCBFootprintInstance } from '../../src/core/types';
 import { createDemoProject } from '../../src/examples/demoProject';
@@ -181,7 +180,7 @@ describe('Realistic 3D Board Viewer Physical Engine & Double-Sided Stackup', () 
     const bcuTracks = pcb.tracks.filter((t) => t.layer === 'B.Cu');
     const bcuZones = pcb.zones.filter((z) => z.layer === 'B.Cu');
 
-    // Both should be validly defined
+    expect(bcuTracks.length).toBeGreaterThan(0);
     expect(bcuZones.length).toBeGreaterThan(0);
 
     const boardThickness = 1.6;

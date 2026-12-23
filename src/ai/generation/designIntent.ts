@@ -4,7 +4,6 @@
  */
 
 import { CircuitDesignPlan, PlannedComponent, PlannedConnection } from './types';
-import { LibraryResolver } from './libraryResolver';
 
 export class DesignIntent {
   /**

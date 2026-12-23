@@ -8,7 +8,6 @@ import { ConflictResolutionAction, ImportAnalysisSummary, ImportItem, ImportResu
 import { ComponentPreviewCanvas } from './ComponentPreviewCanvas';
 import {
   Layers,
-  CheckCircle2,
   AlertTriangle,
   XCircle,
   Cpu,

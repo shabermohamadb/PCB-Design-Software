@@ -6,28 +6,18 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { ApexProject } from '@core/types';
 import {
-  Code,
   Upload,
-  Play,
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  FileCode,
-  Cpu,
-  Zap,
-  Terminal,
   Activity,
   Copy,
   Check,
-  RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { Dialog } from '../../ui/Dialog';
 
 interface Props {
-  project: ApexProject;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -192,21 +182,18 @@ export class CircuitCodeAnalyzer {
   }
 }
 
-export const LiveCircuitLab: React.FC<Props> = ({ project, isOpen, onClose }) => {
+export const LiveCircuitLab: React.FC<Props> = ({ isOpen, onClose }) => {
   const [code, setCode] = useState<string>(DEFAULT_ARDUINO_SKETCH);
   const [analysis, setAnalysis] = useState<CodeAnalysisResult>(() => CircuitCodeAnalyzer.analyze(DEFAULT_ARDUINO_SKETCH));
-  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'editor' | 'analysis' | 'pins' | 'logs'>('editor');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Debounced static analysis on code change
   useEffect(() => {
-    setIsAnalyzing(true);
     const timer = setTimeout(() => {
       const res = CircuitCodeAnalyzer.analyze(code);
       setAnalysis(res);
-      setIsAnalyzing(false);
     }, 250);
 
     return () => clearTimeout(timer);

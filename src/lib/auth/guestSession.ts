@@ -3,6 +3,7 @@
  * Manages client-local temporary sessions without altering authenticated user tokens or backend routes.
  */
 
+import { readLocal, writeLocal } from '../../core/localStore';
 import { AuthService, User } from '../../core/auth';
 
 const GUEST_NOTICE_SEEN_KEY = 'floz_guest_notice_acknowledged';
@@ -33,20 +34,14 @@ export class GuestSessionManager {
    * Checks whether the unobtrusive guest storage notification has been acknowledged.
    */
   public static hasAcknowledgedNotice(): boolean {
-    try {
-      return localStorage.getItem(GUEST_NOTICE_SEEN_KEY) === 'true';
-    } catch {
-      return false;
-    }
+    return readLocal(GUEST_NOTICE_SEEN_KEY) === 'true';
   }
 
   /**
    * Acknowledges the guest storage notice for this browser.
    */
   public static acknowledgeNotice(): void {
-    try {
-      localStorage.setItem(GUEST_NOTICE_SEEN_KEY, 'true');
-    } catch {}
+    writeLocal(GUEST_NOTICE_SEEN_KEY, 'true');
   }
 
   /**

@@ -123,6 +123,7 @@ describe('FLOZ ECA — Full-Screen Dashboard & Modernized UI Suite', () => {
       // Segment 2 is 45° diagonal (from 30,10 to 50,30)
       const diagDx = x2 - midX; // 20
       const diagDy = y2 - y1; // 20
+      expect(diagDx).toBe(bevelLen);
       expect(diagDx).toBe(diagDy); // Perfect 45-degree angle!
     });
   });

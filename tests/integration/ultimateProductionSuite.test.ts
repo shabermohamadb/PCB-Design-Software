@@ -231,7 +231,6 @@ describe('FLOZ ECA — Ultimate Production Verification Suite', () => {
       expect(initialRats.length).toBeGreaterThan(0);
 
       // Move a footprint
-      const fp0 = project.pcb.footprints[0];
       const updatedPcb = {
         ...project.pcb,
         footprints: project.pcb.footprints.map((fp, i) =>
@@ -241,6 +240,7 @@ describe('FLOZ ECA — Ultimate Production Verification Suite', () => {
 
       const updatedRats = RatsnestGenerator.generate(updatedPcb);
       expect(updatedRats.length).toBeGreaterThan(0);
+      expect(updatedRats).not.toEqual(initialRats);
       // Airwire positions should adapt to new physical pad locations
       const line0 = updatedRats[0];
       expect(line0).toBeDefined();

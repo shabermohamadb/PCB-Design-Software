@@ -3,6 +3,7 @@
  * Theme, account, grid and saving, AI assistant and design rule presets.
  */
 
+import { readLocal, writeLocal } from '../core/localStore';
 import React, { useState, useEffect } from 'react';
 import { APP_NAME, APP_VERSION } from '../core/appInfo';
 import { ApexProject } from '../core/types';
@@ -21,7 +22,6 @@ import {
   User as UserIcon,
   LogOut,
   Cpu,
-  ShieldCheck,
   Zap,
 } from 'lucide-react';
 import { Dialog } from './Dialog';
@@ -134,7 +134,7 @@ export const SettingsModal: React.FC<Props> = ({
   // The assistant panel keeps its settings under this name
   const [aiModel, setAiModel] = useState<string>(() => {
     try {
-      return JSON.parse(localStorage.getItem('floz_ai_settings_v1') ?? '{}').model ?? DEFAULT_AI_SETTINGS.model;
+      return JSON.parse(readLocal('floz_ai_settings_v1') ?? '{}').model ?? DEFAULT_AI_SETTINGS.model;
     } catch {
       return DEFAULT_AI_SETTINGS.model;
     }
@@ -142,17 +142,17 @@ export const SettingsModal: React.FC<Props> = ({
   const chooseModel = (model: string) => {
     let saved = DEFAULT_AI_SETTINGS;
     try {
-      saved = { ...saved, ...JSON.parse(localStorage.getItem('floz_ai_settings_v1') ?? '{}') };
+      saved = { ...saved, ...JSON.parse(readLocal('floz_ai_settings_v1') ?? '{}') };
     } catch {
       // Unreadable settings are replaced
     }
-    localStorage.setItem('floz_ai_settings_v1', JSON.stringify({ ...saved, model }));
+    writeLocal('floz_ai_settings_v1', JSON.stringify({ ...saved, model }));
     setAiModel(model);
   };
 
   // FLOZ Engineering Presets State
   const [selectedPresetId, setSelectedPresetId] = useState<string>(() => {
-    return localStorage.getItem('floz_active_preset') || 'floz-proto-2l';
+    return readLocal('floz_active_preset') || 'floz-proto-2l';
   });
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
@@ -165,7 +165,7 @@ export const SettingsModal: React.FC<Props> = ({
 
   const handleApplyPreset = (preset: FlozPreset) => {
     setSelectedPresetId(preset.id);
-    localStorage.setItem('floz_active_preset', preset.id);
+    writeLocal('floz_active_preset', preset.id);
 
     onUpdateProject?.((prev) => {
       const wanted = prev.designRules.defaultNetClass;

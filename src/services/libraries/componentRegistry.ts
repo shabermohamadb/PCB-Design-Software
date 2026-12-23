@@ -6,7 +6,7 @@
 import { SchematicPin, Model3DReference, SymbolDefinition, FootprintDefinition } from '@core/types';
 import { libraryRegistry } from './libraryRegistry';
 import { padNumbersForPin } from '../../core/pcb/pinMapping';
-import { BUILTIN_FOOTPRINTS, footprintLibrary } from './footprintLibrary';
+import { footprintLibrary } from './footprintLibrary';
 
 export type ComponentCategory =
   | 'passive'

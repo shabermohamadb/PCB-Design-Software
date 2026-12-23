@@ -3,7 +3,6 @@ import { createDemoProject } from '../../src/examples/demoProject';
 import { TransactionManager } from '../../src/core/transaction';
 import { ActionValidator } from '../../src/ai/actionValidator';
 import { CircuitGenerator } from '../../src/ai/circuitGenerator';
-import { AITools } from '../../src/ai/aiTools';
 import { ActionProposal } from '../../src/ai/types';
 import { LocalEngineeringEngine } from '../../src/ai/providers/localEngine';
 import { OpenRouterProvider } from '../../src/ai/providers/openRouterProvider';

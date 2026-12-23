@@ -20,7 +20,6 @@ import { AutoPlacer } from '../pcb/autoPlacer';
 import { AutoRouter } from '../pcb/autoRouter';
 import { ZoneGenerator } from '../pcb/zoneGenerator';
 import { AutoFixEngine } from '../validation/autoFixEngine';
-import { AssetResolver } from '../library/assetResolver';
 
 export class AITools {
   // ==========================================
@@ -628,11 +627,6 @@ export class AITools {
       applyAction: (prevPrj: ApexProject): ApexProject => {
         // 1. Apply Schematic Generation
         let nextPrj = schemProposal.applyAction(prevPrj);
-
-        // 2. Resolve missing footprints if any
-        const activeSheet =
-          nextPrj.schematic.sheets.find((s) => s.id === nextPrj.schematic.activeSheetId) ||
-          nextPrj.schematic.sheets[0];
 
         // 3. Place Footprints on PCB & Generate Board Outline
         nextPrj = AutoPlacer.placeComponents(nextPrj, { boardMarginMm: 6.0 });
