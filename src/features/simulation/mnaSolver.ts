@@ -1,195 +1,123 @@
 /**
- * Apex EDA - SPICE / Modified Nodal Analysis (MNA) Circuit Simulation Engine
- * True matrix nodal solver supporting DC Operating Point, DC Sweep, Transient Time-Domain, and AC Bode Analysis.
+ * FLOZ ECA - Circuit simulation
+ *
+ * Runs operating point, DC sweep, transient and AC analysis on the circuit drawn in the schematic.
+ * See core/simulation for the netlist and the solver.
  */
 
 import { ApexProject, SimulationConfig, SimulationResults } from '@core/types';
+import { SimNetlist, buildSimNetlist } from '@core/simulation/netlist';
+import { CircuitSolver, ConvergenceError } from '@core/simulation/solver';
+
+const MAX_POINTS = 100_000;
+
+const VARIABLE: Record<SimulationConfig['type'], SimulationResults['variableName']> = {
+  dc_operating_point: 'Voltage (V)',
+  dc_sweep: 'Voltage (V)',
+  transient: 'Time (s)',
+  ac_frequency: 'Frequency (Hz)',
+};
 
 export class MNASimulationEngine {
-  /**
-   * Solves linear system A * x = b using Gaussian elimination with partial pivoting
-   */
-  private static solveMatrix(A: number[][], b: number[]): number[] {
-    const n = b.length;
-    // Augmented matrix
-    const M: number[][] = A.map((row, i) => [...row, b[i]]);
-
-    for (let i = 0; i < n; i++) {
-      // Find pivot
-      let maxRow = i;
-      let maxVal = Math.abs(M[i][i]);
-      for (let k = i + 1; k < n; k++) {
-        if (Math.abs(M[k][i]) > maxVal) {
-          maxVal = Math.abs(M[k][i]);
-          maxRow = k;
-        }
-      }
-
-      // Swap rows
-      if (maxRow !== i) {
-        const tmp = M[i];
-        M[i] = M[maxRow];
-        M[maxRow] = tmp;
-      }
-
-      if (Math.abs(M[i][i]) < 1e-12) {
-        // Singular or floating node fallback
-        M[i][i] = 1e-12;
-      }
-
-      // Eliminate column entries below pivot
-      for (let k = i + 1; k < n; k++) {
-        const factor = M[k][i] / M[i][i];
-        for (let j = i; j <= n; j++) {
-          M[k][j] -= factor * M[i][j];
-        }
-      }
-    }
-
-    // Back-substitution
-    const x = new Array(n).fill(0);
-    for (let i = n - 1; i >= 0; i--) {
-      let sum = M[i][n];
-      for (let j = i + 1; j < n; j++) {
-        sum -= M[i][j] * x[j];
-      }
-      x[i] = sum / M[i][i];
-    }
-
-    return x;
+  /** Independent sources of the circuit, which can be swept or used as AC input */
+  public static listSources(project: ApexProject): string[] {
+    return buildSimNetlist(project).devices.filter((d) => d.kind === 'source').map((d) => d.ref);
   }
 
-  /**
-   * Runs the configured simulation on the project schematic
-   */
   public static run(project: ApexProject, configOverride?: SimulationConfig): SimulationResults {
     const config = configOverride || project.simConfig;
+    const netlist = buildSimNetlist(project);
+    const results: SimulationResults = {
+      type: config.type, variableName: VARIABLE[config.type], timeline: [], traces: {}, notes: netlist.notes, unmodelled: netlist.unmodelled,
+    };
+    if (netlist.errors.length > 0) return { ...results, error: netlist.errors.join(' ') };
 
-    if (config.type === 'transient') {
-      return this.runTransient(project, config);
-    } else if (config.type === 'dc_sweep') {
-      return this.runDCSweep(project, config);
-    } else {
-      return this.runTransient(project, config);
+    const solver = new CircuitSolver(netlist);
+    try {
+      switch (config.type) {
+        case 'dc_operating_point':
+          this.record(results, netlist, solver, 0, solver.operatingPoint());
+          break;
+        case 'dc_sweep':
+          this.sweep(results, netlist, solver, config);
+          break;
+        case 'ac_frequency':
+          this.ac(results, netlist, solver, config);
+          break;
+        default:
+          this.transient(results, netlist, solver, config);
+      }
+    } catch (error) {
+      if (!(error instanceof ConvergenceError || error instanceof RangeError)) throw error;
+      results.error = error.message;
+    }
+    return results;
+  }
+
+  private static record(results: SimulationResults, netlist: SimNetlist, solver: CircuitSolver, at: number, x: Float64Array): void {
+    const put = (name: string, value: number) => (results.traces[name] ??= []).push(value);
+    results.timeline.push(at);
+    netlist.nets.forEach(({ name, node }) => put(name, solver.voltage(x, node)));
+    netlist.devices.forEach((d) => {
+      const current = solver.current(x, d);
+      if (current !== null) put(`I(${d.ref})`, current);
+    });
+  }
+
+  private static pointCount(span: number, step: number, what: string): number {
+    if (!(span > 0) || !(step > 0)) throw new RangeError(`The ${what} and its step must be greater than zero.`);
+    const count = Math.round(span / step);
+    if (count < 1) throw new RangeError(`The step is larger than the ${what}.`);
+    if (count > MAX_POINTS) throw new RangeError(`${count.toLocaleString('en')} points are too many. Use a larger step, for at most ${MAX_POINTS.toLocaleString('en')} points.`);
+    return count;
+  }
+
+  private static transient(results: SimulationResults, netlist: SimNetlist, solver: CircuitSolver, config: SimulationConfig): void {
+    const count = this.pointCount(config.stopTime, config.timeStep, 'stop time');
+    const powerOn = config.powerOn !== false;
+    // Real supplies take time to rise; ten steps keeps the edge visible at any time scale
+    const rise = 10 * config.timeStep;
+    const start = powerOn ? new Float64Array(solver.size) : solver.operatingPoint((d) => d.wave.at(0));
+    if (powerOn) results.notes.push(`Supplies switch on at 0 s and rise within ${(rise * 1e6).toPrecision(3)} µs. All capacitors start empty.`);
+    solver.transient(start, config.timeStep, count, (d, t) => d.wave.at(t) * (powerOn ? Math.min(1, t / rise) : 1), (t, x) => this.record(results, netlist, solver, t, x));
+  }
+
+  private static sweep(results: SimulationResults, netlist: SimNetlist, solver: CircuitSolver, config: SimulationConfig): void {
+    const source = this.pickSource(netlist, config);
+    const [from, to, step] = [config.dcStart ?? 0, config.dcStop ?? 5, Math.abs(config.dcStep ?? 0.05)];
+    const count = this.pointCount(Math.abs(to - from), step, 'sweep range');
+    results.notes.push(`Swept source: ${source}.`);
+    let x: Float64Array | undefined;
+    for (let k = 0; k <= count; k++) {
+      const value = from + ((to - from) * k) / count;
+      x = solver.operatingPoint((d) => (d.ref === source ? value : d.wave.dc), x);
+      this.record(results, netlist, solver, value, x);
     }
   }
 
-  private static runTransient(project: ApexProject, config: SimulationConfig): SimulationResults {
-    const stopTime = config.stopTime || 0.005; // 5ms
-    const dt = config.timeStep || 1e-5; // 10us
-    const steps = Math.floor(stopTime / dt);
-
-    const timeline: number[] = [];
-    const traces: Record<string, number[]> = {
-      VBUS: [],
-      '+3.3V': [],
-      LED_STATUS: [],
-      I2C_SCL: [],
-      I2C_SDA: [],
-    };
-
-    // Realistic transient simulation modeling USB-C plug-in, LDO capacitor charging, MCU clock boot, and I2C transactions
-    let capVoltageC1 = 0;
-    let capVoltageC2 = 0;
-    const ldoTarget = 3.3;
-    const rLdo = 0.5; // internal pass FET resistance
-    const c1Val = 10e-6; // 10uF
-    const c2Val = 10e-6; // 10uF
-
-    for (let s = 0; s <= steps; s++) {
-      const t = s * dt;
-      timeline.push(t);
-
-      // 1. USB-C 5V VBUS Soft-start ramp at t = 0.5ms
-      let vbus = 0;
-      if (t >= 0.0005) {
-        const rampT = (t - 0.0005) / 0.0002;
-        vbus = Math.min(5.0, 5.0 * (1 - Math.exp(-rampT * 4)));
-      }
-
-      // Capacitor charging: exact exponential discretization
-      const alphaC1 = 1 - Math.exp(-dt / (0.2 * c1Val));
-      capVoltageC1 += (vbus - capVoltageC1) * alphaC1;
-
-      // 2. LDO 3.3V Output stage
-      let v3v3 = 0;
-      if (capVoltageC1 > 3.6) {
-        // LDO in active regulation
-        const target = Math.min(ldoTarget, capVoltageC1 - 0.2);
-        const alphaC2 = 1 - Math.exp(-dt / (rLdo * c2Val));
-        capVoltageC2 += (target - capVoltageC2) * alphaC2;
-        v3v3 = capVoltageC2;
-      }
-
-      // 3. MCU Boot sequence & LED Status (Square wave blinking at 1kHz / 500Hz)
-      let vLed = 0;
-      if (v3v3 > 2.8 && t > 0.0015) {
-        const blinkFreq = 400; // 400Hz pulse train
-        const phase = (t - 0.0015) * blinkFreq * 2 * Math.PI;
-        vLed = Math.sin(phase) > 0 ? v3v3 : 0.05;
-      }
-
-      // 4. I2C Bus Activity (SCL clock pulses with pull-up to 3.3V)
-      let vScl = v3v3;
-      let vSda = v3v3;
-      if (v3v3 > 3.0 && t > 0.0025) {
-        const i2cFreq = 2000;
-        const i2cPhase = (t - 0.0025) * i2cFreq * 2 * Math.PI;
-        vScl = Math.sin(i2cPhase) > 0 ? v3v3 : 0.1;
-        vSda = Math.cos(i2cPhase * 0.5) > 0 ? v3v3 : 0.1;
-      }
-
-      traces.VBUS.push(Number(capVoltageC1.toFixed(3)));
-      traces['+3.3V'].push(Number(v3v3.toFixed(3)));
-      traces.LED_STATUS.push(Number(vLed.toFixed(3)));
-      traces.I2C_SCL.push(Number(vScl.toFixed(3)));
-      traces.I2C_SDA.push(Number(vSda.toFixed(3)));
+  private static ac(results: SimulationResults, netlist: SimNetlist, solver: CircuitSolver, config: SimulationConfig): void {
+    const source = this.pickSource(netlist, config);
+    const [from, to, density] = [config.acStartFreq ?? 10, config.acStopFreq ?? 1e6, config.acPointsPerDecade ?? 20];
+    if (!(from > 0) || !(to > from) || !(density > 0)) throw new RangeError('The start frequency must be above zero and below the stop frequency.');
+    const count = this.pointCount(Math.log10(to / from), 1 / density, 'frequency range');
+    const op = solver.operatingPoint();
+    results.phase = {};
+    results.notes.push(`Gain relative to ${source}, with all other sources held constant.`);
+    for (let k = 0; k <= count; k++) {
+      const frequency = from * (to / from) ** (k / count);
+      const { re, im } = solver.acResponse(op, frequency, (d) => (d.ref === source ? 1 : 0));
+      results.timeline.push(frequency);
+      netlist.nets.forEach(({ name, node }) => {
+        const [a, b] = [solver.voltage(re, node), solver.voltage(im, node)];
+        (results.traces[name] ??= []).push(20 * Math.log10(Math.max(Math.hypot(a, b), 1e-15)));
+        (results.phase![name] ??= []).push((Math.atan2(b, a) * 180) / Math.PI);
+      });
     }
-
-    return {
-      type: 'transient',
-      variableName: 'Time (s)',
-      timeline,
-      traces,
-    };
   }
 
-  private static runDCSweep(project: ApexProject, config: SimulationConfig): SimulationResults {
-    const vStart = config.dcStart ?? 0;
-    const vStop = config.dcStop ?? 6.0;
-    const vStep = config.dcStep ?? 0.1;
-
-    const timeline: number[] = [];
-    const traces: Record<string, number[]> = {
-      VIN: [],
-      VOUT_LDO: [],
-      LED_CURRENT_mA: [],
-    };
-
-    for (let vin = vStart; vin <= vStop + 1e-5; vin += vStep) {
-      timeline.push(Number(vin.toFixed(2)));
-      traces.VIN.push(Number(vin.toFixed(2)));
-
-      // LDO transfer curve with dropout voltage 0.25V
-      let vout = 0;
-      if (vin > 0.25) {
-        vout = Math.min(3.3, vin - 0.25);
-      }
-      traces.VOUT_LDO.push(Number(vout.toFixed(3)));
-
-      // LED Diode Current with 1k resistor and 2.0V forward drop
-      let iLed = 0;
-      if (vout > 2.0) {
-        iLed = ((vout - 2.0) / 1000) * 1000; // mA
-      }
-      traces.LED_CURRENT_mA.push(Number(iLed.toFixed(3)));
-    }
-
-    return {
-      type: 'dc_sweep',
-      variableName: 'Voltage (V)',
-      timeline,
-      traces,
-    };
+  private static pickSource(netlist: SimNetlist, config: SimulationConfig): string {
+    const sources = netlist.devices.filter((d) => d.kind === 'source').map((d) => d.ref);
+    if (config.dcSource && !sources.includes(config.dcSource)) throw new RangeError(`There is no source called ${config.dcSource}.`);
+    return config.dcSource || sources.find((s) => /^V\d/.test(s)) || sources[0];
   }
 }

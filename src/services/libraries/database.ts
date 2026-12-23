@@ -457,6 +457,26 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     ],
   },
   {
+    id: 'sim_vsource',
+    name: 'VSOURCE',
+    library: 'Simulation',
+    description: "Voltage source for simulation. Value: '5V', 'SIN(0 1 1k)' or 'PULSE(0 5 0 1u 1u 0.5m 1m)'",
+    category: 'Power Symbols',
+    keywords: ['voltage', 'source', 'simulation', 'spice', 'sine', 'pulse', 'battery'],
+    defaultPrefix: 'V',
+    defaultFootprint: '',
+    pins: [
+      { id: 'p1', number: '1', name: '+', electricalType: 'power_out', x: 0, y: -4, length: 4, orientation: 270, visible: true },
+      { id: 'p2', number: '2', name: '-', electricalType: 'passive', x: 0, y: 4, length: 4, orientation: 90, visible: true },
+    ],
+    shapes: [
+      { type: 'circle', strokeWidth: 0.3, x: 0, y: 0, radius: 4 },
+      { type: 'line', strokeWidth: 0.3, points: [{ x: -1, y: -2 }, { x: 1, y: -2 }] },
+      { type: 'line', strokeWidth: 0.3, points: [{ x: 0, y: -3 }, { x: 0, y: -1 }] },
+      { type: 'line', strokeWidth: 0.3, points: [{ x: -1, y: 2 }, { x: 1, y: 2 }] },
+    ],
+  },
+  {
     id: 'pwr_flag',
     name: 'PWR_FLAG',
     library: 'Power',

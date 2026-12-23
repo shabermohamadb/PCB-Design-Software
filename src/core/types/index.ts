@@ -585,6 +585,8 @@ export interface SimulationConfig {
   acStartFreq?: number;
   acStopFreq?: number;
   acPointsPerDecade?: number;
+  /** Start with all supplies at zero and switch them on, instead of from the settled state */
+  powerOn?: boolean;
   probes: Array<{
     id: string;
     netName: string;
@@ -601,8 +603,17 @@ export interface SimulationResultPoint {
 export interface SimulationResults {
   type: SimulationType;
   variableName: 'Time (s)' | 'Frequency (Hz)' | 'Voltage (V)';
-  traces: Record<string, number[]>; // netName -> array of values
+  /** Net voltages by net name and currents as I(R1). In AC analysis: gain in dB. */
+  traces: Record<string, number[]>;
   timeline: number[]; // X axis data
+  /** AC analysis only: phase in degrees, by the same names as the traces */
+  phase?: Record<string, number[]>;
+  /** Models and assumptions behind the result */
+  notes: string[];
+  /** Parts that have no model and were left out */
+  unmodelled: string[];
+  /** Why there is no result, or why it stops early */
+  error?: string;
 }
 
 // ==========================================
