@@ -1,99 +1,90 @@
 /**
- * Apex EDA - Schematic Auto-Annotator Engine
- * Generates and resets reference designators (R1, R2, C1, U1, etc.) deterministically.
+ * FLOZ ECA - Schematic annotation
+ * Numbers reference designators (R1, R2, C1, U1 ...) uniquely across every sheet of a project.
  */
 
-import { SchematicSheet } from '@core/types';
+import { SchematicData, SchematicSheet, SchematicSymbolInstance } from '@core/types';
 
 export interface AnnotationOptions {
-  resetExisting: boolean; // if true, clears existing R1 -> R? and renumbers all
+  /** Renumber every part instead of only those without a number */
+  resetExisting: boolean;
   sortOrder: 'left_to_right' | 'top_to_bottom';
 }
 
+const DEFAULTS: AnnotationOptions = { resetExisting: false, sortOrder: 'left_to_right' };
+
+/** Splits 'R12' or 'R?' into prefix and number. A reference without a number has number null. */
+export function splitReference(reference: string): { prefix: string; number: number | null } {
+  const m = /^(.*?)(\d+)?\??$/.exec(reference.trim());
+  return { prefix: m?.[1]?.replace(/\?+$/, '') || 'U', number: m?.[2] ? parseInt(m[2], 10) : null };
+}
+
 export class SchematicAnnotator {
-  public static annotate(sheet: SchematicSheet, options: AnnotationOptions = { resetExisting: false, sortOrder: 'left_to_right' }): SchematicSheet {
-    const symbols = [...sheet.symbols];
+  public static annotateProject(schematic: SchematicData, options: AnnotationOptions = DEFAULTS): SchematicData {
+    const used = new Set<string>();
+    const counters = new Map<string, number>();
+    const next = (prefix: string): string => {
+      let n = counters.get(prefix) || 0;
+      do n++;
+      while (used.has(`${prefix}${n}`));
+      counters.set(prefix, n);
+      used.add(`${prefix}${n}`);
+      return `${prefix}${n}`;
+    };
 
-    // Sort symbols by position
-    symbols.sort((a, b) => {
-      if (options.sortOrder === 'left_to_right') {
-        return a.x === b.x ? a.y - b.y : a.x - b.x;
-      } else {
-        return a.y === b.y ? a.x - b.x : a.y - b.y;
-      }
-    });
-
-    const prefixCounters: Map<string, number> = new Map();
-    const usedReferences = new Set<string>();
-
-    // 1. If not resetting, collect existing numeric references
     if (!options.resetExisting) {
-      symbols.forEach((sym) => {
-        const match = sym.reference.match(/^([A-Za-z#]+)(\d+)$/);
-        if (match) {
-          const prefix = match[1];
-          const num = parseInt(match[2], 10);
-          usedReferences.add(sym.reference);
-          const currentMax = prefixCounters.get(prefix) || 0;
-          if (num > currentMax) {
-            prefixCounters.set(prefix, num);
-          }
-        }
+      schematic.sheets.forEach((sheet) =>
+        sheet.symbols.forEach((s) => {
+          if (splitReference(s.reference).number !== null) used.add(s.reference);
+        })
+      );
+      used.forEach((ref) => {
+        const { prefix, number } = splitReference(ref);
+        counters.set(prefix, Math.max(counters.get(prefix) || 0, number || 0));
       });
     }
 
-    // 2. Assign numbers to unannotated symbols (e.g. 'R?', 'C?', 'U?', or when resetExisting is true)
-    const updatedSymbols = symbols.map((sym) => {
-      const match = sym.reference.match(/^([A-Za-z#]+)(\?|\d+)?$/);
-      let prefix = match ? match[1] : 'U';
-      if (prefix.endsWith('?')) prefix = prefix.slice(0, -1);
-
-      // Skip power flags or power symbols starting with '#'
-      if (prefix.startsWith('#')) return sym;
-
-      const isAlreadyAnnotated = !options.resetExisting && sym.reference.match(/^([A-Za-z]+)(\d+)$/);
-
-      if (isAlreadyAnnotated) {
-        return sym;
-      }
-
-      let nextNum = (prefixCounters.get(prefix) || 0) + 1;
-      let candidateRef = `${prefix}${nextNum}`;
-      while (usedReferences.has(candidateRef)) {
-        nextNum++;
-        candidateRef = `${prefix}${nextNum}`;
-      }
-
-      prefixCounters.set(prefix, nextNum);
-      usedReferences.add(candidateRef);
-
-      return {
-        ...sym,
-        reference: candidateRef,
-      };
-    });
+    // Units of one device share a number and must keep doing so
+    const renamed = new Map<string, string>();
+    const assigned = new Map<SchematicSymbolInstance, string>();
+    const byPosition = (a: SchematicSymbolInstance, b: SchematicSymbolInstance) =>
+      options.sortOrder === 'left_to_right' ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x;
+    schematic.sheets.forEach((sheet) =>
+      [...sheet.symbols].sort(byPosition).forEach((sym) => {
+        if (sym.reference.startsWith('#')) return;
+        const { prefix, number } = splitReference(sym.reference);
+        if (number !== null && !options.resetExisting) return;
+        if (number === null) {
+          assigned.set(sym, next(prefix));
+          return;
+        }
+        if (!renamed.has(sym.reference)) renamed.set(sym.reference, next(prefix));
+        assigned.set(sym, renamed.get(sym.reference)!);
+      })
+    );
 
     return {
-      ...sheet,
-      symbols: updatedSymbols,
+      ...schematic,
+      sheets: schematic.sheets.map((sheet) => ({
+        ...sheet,
+        symbols: sheet.symbols.map((s) => (assigned.has(s) ? { ...s, reference: assigned.get(s)! } : s)),
+      })),
     };
   }
 
-  public static resetAnnotation(sheet: SchematicSheet): SchematicSheet {
-    const updatedSymbols = sheet.symbols.map((sym) => {
-      const match = sym.reference.match(/^([A-Za-z]+)(\d+)$/);
-      if (match && !sym.reference.startsWith('#')) {
-        return {
-          ...sym,
-          reference: `${match[1]}?`,
-        };
-      }
-      return sym;
-    });
+  /** Annotates one sheet on its own */
+  public static annotate(sheet: SchematicSheet, options: AnnotationOptions = DEFAULTS): SchematicSheet {
+    return this.annotateProject({ sheets: [sheet], activeSheetId: sheet.id }, options).sheets[0];
+  }
 
+  public static resetAnnotation(sheet: SchematicSheet): SchematicSheet {
     return {
       ...sheet,
-      symbols: updatedSymbols,
+      symbols: sheet.symbols.map((s) => {
+        if (s.reference.startsWith('#')) return s;
+        const { prefix, number } = splitReference(s.reference);
+        return number === null ? s : { ...s, reference: `${prefix}?` };
+      }),
     };
   }
 }

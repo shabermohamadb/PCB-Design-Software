@@ -1,338 +1,371 @@
 /**
- * FloZ EDA - Intelligent PCB Component Placer
- * Places footprints inside the board according to real EDA engineering rules:
- * - Connectors placed along board edges with mating face outward
- * - Main MCU / ICs placed centrally
- * - Power regulation & input protection placed between power input and ICs
- * - Decoupling capacitors placed adjacent to IC power pins
- * - LEDs and passives grouped neatly
- * - Rectangular board outline with Edge.Cuts, clearance margin, and 4 corner mounting holes
- * - Full data integrity matching schematic pin count and numbering
+ * FLOZ ECA - Automatic component placement
+ *
+ * Parts are placed one at a time, the most connected first, at the position with the shortest
+ * connections that keeps every courtyard clear of the others, of mounting holes and of the board
+ * edge. Connectors go to the left edge. Parts that are already placed never move unless a complete
+ * new placement is requested.
  */
 
-import {
-  ApexProject,
-  PCBFootprintInstance,
-  Point2D,
-  FootprintGraphicShape,
-  PCBTextGraphic,
-} from '@core/types';
-import { FootprintSynthesizer } from './footprintSynthesizer';
-import { NetConnectivitySolver } from '@core/schematic/connectivity';
+import { ApexProject, BoundingBox2D, FootprintGraphicShape, PCBFootprintInstance, PCBTextGraphic, Point2D } from '@core/types';
+import { pointInPolygon, pointToSegmentDistance } from '../geometry/shapes';
+import { footprintWorldBounds, normalizeNet, padWorldPosition } from './boardItems';
+import { syncBoard } from './boardSync';
 
 export interface PlacementOptions {
   boardMarginMm?: number;
-  originX?: number;
-  originY?: number;
+  /** Discard the current placement, routing and outline and start again */
   forceRegenerate?: boolean;
 }
 
-export class AutoPlacer {
-  /**
-   * Intelligently arranges footprints inside the PCB board and creates/updates a clean board outline with mounting holes.
-   */
-  public static placeComponents(project: ApexProject, options: PlacementOptions = {}): ApexProject {
-    const margin = options.boardMarginMm || 8.0;
-    const activeSheet =
-      project.schematic.sheets.find((s) => s.id === project.schematic.activeSheetId) ||
-      project.schematic.sheets[0];
+/** Room left between courtyards so that tracks and vias fit between parts */
+const PART_GAP_MM = 1.5;
+const STEP_MM = 0.5;
+const HOLE_INSET_MM = 4.0;
+/** 3.2 mm drill for M3 screws */
+const HOLE_RADIUS_MM = 1.6;
+const HOLE_KEEPOUT_MM = HOLE_INSET_MM + HOLE_RADIUS_MM + 1.4;
 
-    const connectivity = NetConnectivitySolver.solveSheet(activeSheet);
+/** Connectors with a cable side, which has to face outwards */
+const EDGE_CONNECTOR = /USB|JST|BarrelJack|TerminalBlock/i;
 
-    // If board already exists and has placed footprints, preserve existing placed ones unless forced
-    const existingOutline = project.pcb.boardOutline || [];
-    const hasValidBoard = existingOutline.length >= 3;
-    const existingFpMap = new Map(project.pcb.footprints.map((f) => [f.reference, f]));
+const snap = (v: number) => Math.round(v / STEP_MM) * STEP_MM;
+const grow = (b: BoundingBox2D, by: number): BoundingBox2D => ({ minX: b.minX - by, minY: b.minY - by, maxX: b.maxX + by, maxY: b.maxY + by });
+const overlaps = (a: BoundingBox2D, b: BoundingBox2D) => a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+const isConnector = (fp: PCBFootprintInstance) => /^(J|P|CN|X)\d/i.test(fp.reference) || /^(Connector|TerminalBlock)/.test(fp.footprintDefId);
 
-    // Group symbols by functional category
-    const connectors: string[] = [];
-    const protection: string[] = [];
-    const ics: string[] = [];
-    const leds: string[] = [];
-    const passives: string[] = [];
+function unionBounds(boxes: BoundingBox2D[]): BoundingBox2D {
+  return {
+    minX: Math.min(...boxes.map((b) => b.minX)),
+    minY: Math.min(...boxes.map((b) => b.minY)),
+    maxX: Math.max(...boxes.map((b) => b.maxX)),
+    maxY: Math.max(...boxes.map((b) => b.maxY)),
+  };
+}
 
-    const addRef = (list: string[], r: string) => {
-      if (!list.includes(r)) list.push(r);
-    };
+class Placement {
+  public readonly placed: PCBFootprintInstance[] = [];
+  private boxes: BoundingBox2D[] = [];
+  private anchors = new Map<string, Point2D[]>();
 
-    activeSheet.symbols.forEach((sym) => {
-      if (sym.reference.startsWith('#')) return;
-      const ref = sym.reference;
-      const val = sym.value.toUpperCase();
-      const prefix = ref.replace(/[0-9]/g, '');
+  constructor(private netWeight: Map<string, number>, private obstacles: BoundingBox2D[], private outline: Point2D[] | null, public readonly edge: number) {}
 
-      if (prefix === 'J' || val.includes('USB') || val.includes('CONN') || val.includes('HEADER')) {
-        addRef(connectors, ref);
-      } else if (
-        prefix === 'F' ||
-        val.includes('FUSE') ||
-        (prefix === 'D' && (val.includes('1N5819') || val.includes('DIODE') || val.includes('SS14') || val.includes('SCHOTTKY')))
-      ) {
-        addRef(protection, ref);
-      } else if (
-        prefix === 'U' ||
-        val.includes('STM32') ||
-        val.includes('ESP32') ||
-        val.includes('555') ||
-        val.includes('358') ||
-        val.includes('LDO') ||
-        val.includes('REG') ||
-        val.includes('74') ||
-        sym.pins.length >= 4
-      ) {
-        addRef(ics, ref);
-      } else if (val.includes('LED') || prefix === 'D') {
-        addRef(leds, ref);
-      } else {
-        addRef(passives, ref);
-      }
+  public add(fp: PCBFootprintInstance): void {
+    this.placed.push(fp);
+    this.boxes.push(grow(footprintWorldBounds(fp), PART_GAP_MM));
+    fp.pads.forEach((pad) => {
+      const net = normalizeNet(pad.netName);
+      if (!net) return;
+      const list = this.anchors.get(net);
+      if (list) list.push(padWorldPosition(fp, pad));
+      else this.anchors.set(net, [padWorldPosition(fp, pad)]);
     });
-
-    const placedFootprints: PCBFootprintInstance[] = [];
-
-    // Helper to get or create footprint instance
-    const getOrCreateFp = (ref: string, defaultX: number, defaultY: number, defaultRot = 0): PCBFootprintInstance => {
-      const existing = existingFpMap.get(ref);
-      const sym = activeSheet.symbols.find((s) => s.reference === ref);
-      if (!sym) {
-        return existing || ({} as PCBFootprintInstance);
-      }
-
-      // Always resolve high-fidelity footprint definition with matching pin count
-      const fpDef = FootprintSynthesizer.resolveOrSynthesizeFootprint(sym);
-
-      if (existing && !options.forceRegenerate) {
-        // Preserve position, rotation, layer; ensure pads match latest pins
-        return {
-          ...existing,
-          footprintDefId: fpDef.id,
-          value: sym.value,
-          courtyard: fpDef.courtyard,
-          shapes: JSON.parse(JSON.stringify(fpDef.shapes)),
-          pads: this.syncPadPositions(existing.pads, fpDef.pads),
-          model3D: fpDef.model3D,
-        };
-      }
-
-      return {
-        id: existing?.id || `fp_${Date.now()}_${ref.toLowerCase()}`,
-        footprintDefId: fpDef.id,
-        reference: sym.reference,
-        value: sym.value,
-        layer: 'F.Cu',
-        x: defaultX,
-        y: defaultY,
-        rotation: defaultRot,
-        pads: JSON.parse(JSON.stringify(fpDef.pads)),
-        shapes: JSON.parse(JSON.stringify(fpDef.shapes)),
-        courtyard: fpDef.courtyard,
-        model3D: fpDef.model3D,
-      };
-    };
-
-    let curX = 14.0;
-    let curY = 22.0;
-
-    // 1. Place Connectors along left board edge (x=10mm)
-    connectors.forEach((ref, idx) => {
-      const x = 12.0;
-      const y = 22.0 + idx * 24.0;
-      placedFootprints.push(getOrCreateFp(ref, x, y, 90));
-      curX = Math.max(curX, x + 16.0);
-    });
-
-    // 2. Place Input Protection / Fuses / Regulators near power entry
-    protection.forEach((ref, idx) => {
-      const x = curX + idx * 14.0;
-      const y = 16.0;
-      placedFootprints.push(getOrCreateFp(ref, x, y, 0));
-    });
-
-    if (protection.length > 0) {
-      curX += protection.length * 14.0 + 6.0;
-    }
-
-    // 3. Place ICs centrally
-    const icCenterX = curX + 18.0;
-    const icCenterY = 28.0;
-    ics.forEach((ref, idx) => {
-      const x = icCenterX + idx * 26.0;
-      const y = icCenterY;
-      placedFootprints.push(getOrCreateFp(ref, x, y, 0));
-    });
-
-    // 4. Place Decoupling & Passives near connected ICs or orderly grid
-    let passiveCol = 0;
-    passives.forEach((ref) => {
-      // Find if this passive connects to any IC pad
-      const sym = activeSheet.symbols.find((s) => s.reference === ref);
-      let posX = curX + (passiveCol % 4) * 11.0;
-      let posY = 44.0 + Math.floor(passiveCol / 4) * 11.0;
-
-      // If decoupling capacitor (C...), place near IC
-      if (sym && sym.reference.startsWith('C') && ics.length > 0) {
-        posX = icCenterX - 14.0 + (passiveCol % 3) * 10.0;
-        posY = 14.0 + Math.floor(passiveCol / 3) * 10.0;
-      }
-
-      placedFootprints.push(getOrCreateFp(ref, posX, posY, 0));
-      passiveCol++;
-    });
-
-    // 5. Place LEDs visibly along top right
-    const ledBaseX = Math.max(curX + 24.0, icCenterX + 18.0);
-    leds.forEach((ref, idx) => {
-      const x = ledBaseX + idx * 12.0;
-      const y = 16.0;
-      placedFootprints.push(getOrCreateFp(ref, x, y, 0));
-    });
-
-    // 6. Connect footprint pads to solved electrical nets
-    placedFootprints.forEach((fp) => {
-      fp.pads.forEach((pad) => {
-        for (const [netName, node] of Object.entries(connectivity.netGraph.nets)) {
-          if (node.pins.some((p) => p.symbolRef === fp.reference && p.pinNumber === pad.number)) {
-            pad.netName = netName;
-            pad.netId = node.id;
-            break;
-          }
-        }
-      });
-    });
-
-    // 7. Calculate Board Outline
-    let boardOutline: Point2D[];
-    let graphics: FootprintGraphicShape[] = [...(project.pcb.graphics || [])];
-
-    // Compute bounding box covering all placed footprints
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    placedFootprints.forEach((fp) => {
-      const hw = (fp.courtyard.maxX - fp.courtyard.minX) / 2 || 4.0;
-      const hh = (fp.courtyard.maxY - fp.courtyard.minY) / 2 || 4.0;
-      minX = Math.min(minX, fp.x - hw);
-      minY = Math.min(minY, fp.y - hh);
-      maxX = Math.max(maxX, fp.x + hw);
-      maxY = Math.max(maxY, fp.y + hh);
-    });
-
-    if (!isFinite(minX)) {
-      minX = 10; minY = 10; maxX = 75; maxY = 55;
-    }
-
-    const hasExistingFootprints = project.pcb.footprints.length > 0;
-    if (hasExistingFootprints && hasValidBoard && !options.forceRegenerate) {
-      const existMinX = Math.min(...existingOutline.map((p) => p.x));
-      const existMaxX = Math.max(...existingOutline.map((p) => p.x));
-      const existMinY = Math.min(...existingOutline.map((p) => p.y));
-      const existMaxY = Math.max(...existingOutline.map((p) => p.y));
-
-      // Keep existing board outline if all placed footprints fit within it
-      if (existMinX <= minX && existMaxX >= maxX && existMinY <= minY && existMaxY >= maxY) {
-        boardOutline = [...existingOutline];
-      } else {
-        const boardLeft = Math.min(existMinX, Math.max(0, Math.floor(minX - margin)));
-        const boardTop = Math.min(existMinY, Math.max(0, Math.floor(minY - margin)));
-        const boardRight = Math.max(existMaxX, Math.ceil(maxX + margin));
-        const boardBottom = Math.max(existMaxY, Math.ceil(maxY + margin));
-        boardOutline = [
-          { x: boardLeft, y: boardTop },
-          { x: boardRight, y: boardTop },
-          { x: boardRight, y: boardBottom },
-          { x: boardLeft, y: boardBottom },
-        ];
-      }
-    } else {
-      const boardLeft = Math.max(0, Math.floor(minX - margin));
-      const boardTop = Math.max(0, Math.floor(minY - margin));
-      const boardRight = Math.ceil(maxX + margin);
-      const boardBottom = Math.ceil(maxY + margin);
-
-      boardOutline = [
-        { x: boardLeft, y: boardTop },
-        { x: boardRight, y: boardTop },
-        { x: boardRight, y: boardBottom },
-        { x: boardLeft, y: boardBottom },
-      ];
-
-      // Add 4 corner mounting holes (3.2mm M3 standard with 4mm inset)
-      const holeInset = 4.0;
-      const holeRadius = 1.6; // 3.2mm drill diameter
-
-      // Filter out old mounting hole graphics
-      graphics = graphics.filter(
-        (g) => !(g.layer === 'Edge.Cuts' && g.type === 'circle' && g.radius === holeRadius)
-      );
-
-      const cornerHoles: Point2D[] = [
-        { x: boardLeft + holeInset, y: boardTop + holeInset },
-        { x: boardRight - holeInset, y: boardTop + holeInset },
-        { x: boardRight - holeInset, y: boardBottom - holeInset },
-        { x: boardLeft + holeInset, y: boardBottom - holeInset },
-      ];
-
-      cornerHoles.forEach((hole) => {
-        graphics.push({
-          type: 'circle',
-          layer: 'Edge.Cuts',
-          x: hole.x,
-          y: hole.y,
-          radius: holeRadius,
-          strokeWidth: 0.2,
-        });
-      });
-    }
-
-    // 8. Generate Clean Professional Silkscreen Title & Markings
-    const projectName = project.metadata.name || 'FloZ PCB';
-    const cleanTitle = projectName.replace(/_/g, ' ').toUpperCase();
-    const texts: PCBTextGraphic[] = [
-      {
-        id: `txt_title_${Date.now()}`,
-        text: cleanTitle,
-        layer: 'F.Silkscreen',
-        x: (boardOutline[0].x + boardOutline[1].x) / 2,
-        y: boardOutline[0].y + 3.5,
-        fontSize: 1.5,
-        strokeWidth: 0.2,
-        rotation: 0,
-        mirror: false,
-      },
-      {
-        id: `txt_rev_${Date.now()}`,
-        text: 'REV 1.0',
-        layer: 'F.Silkscreen',
-        x: (boardOutline[0].x + boardOutline[1].x) / 2,
-        y: boardOutline[0].y + 6.5,
-        fontSize: 1.1,
-        strokeWidth: 0.15,
-        rotation: 0,
-        mirror: false,
-      },
-    ];
-
-    return {
-      ...project,
-      pcb: {
-        ...project.pcb,
-        boardOutline,
-        footprints: placedFootprints,
-        graphics,
-        texts,
-      },
-    };
   }
 
-  private static syncPadPositions(existingPads: any[], newPads: any[]): any[] {
-    return newPads.map((newPad) => {
-      const match = existingPads.find((p) => p.number === newPad.number);
-      if (match) {
-        return {
-          ...newPad,
-          netId: match.netId || newPad.netId,
-          netName: match.netName || newPad.netName,
-        };
-      }
-      return newPad;
+  public affinity(fp: PCBFootprintInstance): number {
+    return fp.pads.reduce((sum, pad) => sum + (this.anchors.has(normalizeNet(pad.netName)) ? this.netWeight.get(normalizeNet(pad.netName)) || 0 : 0), 0);
+  }
+
+  public bounds(): BoundingBox2D {
+    return this.boxes.length ? grow(unionBounds(this.boxes), -PART_GAP_MM) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  }
+
+  public isFree(fp: PCBFootprintInstance): boolean {
+    const box = footprintWorldBounds(fp);
+    if (this.boxes.some((b) => overlaps(box, b)) || this.obstacles.some((b) => overlaps(box, b))) return false;
+    if (!this.outline) return true;
+    const outline = this.outline;
+    const corners = [
+      { x: box.minX, y: box.minY },
+      { x: box.maxX, y: box.minY },
+      { x: box.maxX, y: box.maxY },
+      { x: box.minX, y: box.maxY },
+    ];
+    return (
+      corners.every((c) => pointInPolygon(c, outline) && outline.every((p, i) => pointToSegmentDistance(c, p, outline[(i + 1) % outline.length]) >= this.edge)) &&
+      !outline.some((p) => p.x > box.minX && p.x < box.maxX && p.y > box.minY && p.y < box.maxY)
+    );
+  }
+
+  private wireLength(fp: PCBFootprintInstance): number {
+    let total = 0;
+    fp.pads.forEach((pad) => {
+      const net = normalizeNet(pad.netName);
+      const targets = this.anchors.get(net);
+      if (!targets) return;
+      const p = padWorldPosition(fp, pad);
+      let best = Infinity;
+      for (const t of targets) best = Math.min(best, Math.hypot(t.x - p.x, t.y - p.y));
+      total += best * (this.netWeight.get(net) || 0);
     });
+    return total;
+  }
+
+  /** Best free position, searched in growing squares around the parts it connects to */
+  public find(fp: PCBFootprintInstance, reach: number): PCBFootprintInstance | null {
+    const area = this.bounds();
+    let cx = (area.minX + area.maxX) / 2;
+    let cy = (area.minY + area.maxY) / 2;
+    let weight = 0;
+    let sx = 0;
+    let sy = 0;
+    fp.pads.forEach((pad) => {
+      const net = normalizeNet(pad.netName);
+      const targets = this.anchors.get(net);
+      if (!targets) return;
+      const w = this.netWeight.get(net) || 0;
+      targets.forEach((t) => {
+        weight += w / targets.length;
+        sx += (t.x * w) / targets.length;
+        sy += (t.y * w) / targets.length;
+      });
+    });
+    if (weight > 0) {
+      cx = sx / weight;
+      cy = sy / weight;
+    }
+    const rotations = fp.pads.length <= 3 ? [0, 90, 180, 270] : [fp.rotation || 0];
+    let best: PCBFootprintInstance | null = null;
+    let bestCost = Infinity;
+    let ringsAfterHit = 0;
+    for (let ring = 0; ring * STEP_MM <= reach && ringsAfterHit < 6; ring++) {
+      if (best) ringsAfterHit++;
+      for (let i = -ring; i <= ring; i++) {
+        const cells = Math.abs(i) === ring ? Array.from({ length: 2 * ring + 1 }, (_, k) => k - ring) : ring === 0 ? [0] : [-ring, ring];
+        for (const j of cells) {
+          for (const rotation of rotations) {
+            const candidate = { ...fp, x: snap(cx + i * STEP_MM), y: snap(cy + j * STEP_MM), rotation };
+            if (!this.isFree(candidate)) continue;
+            const cost = weight > 0 ? this.wireLength(candidate) : Math.hypot(i, j) * STEP_MM;
+            if (cost < bestCost - 1e-9) {
+              bestCost = cost;
+              best = candidate;
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+}
+
+/** Short nets pull harder than nets that reach many pads, such as ground */
+function netWeights(footprints: PCBFootprintInstance[]): Map<string, number> {
+  const count = new Map<string, number>();
+  footprints.forEach((fp) => fp.pads.forEach((p) => normalizeNet(p.netName) && count.set(p.netName!, (count.get(p.netName!) || 0) + 1)));
+  return new Map([...count].map(([net, n]) => [net, 1 / Math.max(1, n - 1)]));
+}
+
+function moved(fp: PCBFootprintInstance, dx: number, dy: number): PCBFootprintInstance {
+  return { ...fp, x: fp.x + dx, y: fp.y + dy };
+}
+
+export class AutoPlacer {
+  /** Creates missing footprints from the schematic, places them, and draws a board outline when there is none. */
+  public static placeComponents(project: ApexProject, options: PlacementOptions = {}): ApexProject {
+    const synced = syncBoard(project);
+    return this.place(synced.project, new Set(synced.addedIds), options);
+  }
+
+  /** Gives a position to the footprints whose ids are listed, leaving all others alone */
+  public static place(project: ApexProject, unplaced: Set<string>, options: PlacementOptions = {}): ApexProject {
+    const force = !!options.forceRegenerate;
+    const all = project.pcb.footprints;
+    const toPlace = all.filter((fp) => (force ? !fp.locked : unplaced.has(fp.id)));
+    const fixed = all.filter((fp) => !toPlace.includes(fp));
+    const outline = project.pcb.boardOutline || [];
+    const hasOutline = outline.length >= 3;
+    if (toPlace.length === 0 && (hasOutline || all.length === 0)) return project;
+
+    const base = force ? { ...project, pcb: { ...project.pcb, tracks: [], vias: [], zones: project.pcb.zones.map((z) => ({ ...z, filledPolygons: [], isFilled: false })) } } : project;
+    const weights = netWeights(all);
+
+    if (hasOutline && !(force && fixed.length === 0)) {
+      const board = fixed.length === 0 ? this.withCornerHoles(base) : base;
+      const inside = this.placeInside(board, fixed, toPlace, weights, fixed.length === 0);
+      if (inside) return this.withTitle(this.keepOrder(board, inside));
+    }
+    if (fixed.length > 0) {
+      if (toPlace.length === 0) return this.withOutline(base, all, options.boardMarginMm);
+    }
+    return this.placeOnNewBoard(base, fixed, toPlace, weights, options.boardMarginMm);
+  }
+
+  private static keepOrder(project: ApexProject, placed: PCBFootprintInstance[]): ApexProject {
+    const byId = new Map(placed.map((fp) => [fp.id, fp]));
+    return { ...project, pcb: { ...project.pcb, footprints: project.pcb.footprints.map((fp) => byId.get(fp.id) || fp) } };
+  }
+
+  private static order(placement: Placement, waiting: PCBFootprintInstance[]): PCBFootprintInstance {
+    let best = waiting[0];
+    let bestScore = -Infinity;
+    waiting.forEach((fp) => {
+      const score = placement.affinity(fp) * 10 + fp.pads.length * 0.01;
+      if (score > bestScore) {
+        bestScore = score;
+        best = fp;
+      }
+    });
+    return best;
+  }
+
+  /**
+   * Places parts within the existing outline. Parts that find no room are set down to the right of
+   * the board, where the design rule check reports them, because the outline belongs to the user.
+   * With `allOrNothing` the caller gets null instead, so that a new board can be made.
+   */
+  private static placeInside(
+    project: ApexProject,
+    fixed: PCBFootprintInstance[],
+    toPlace: PCBFootprintInstance[],
+    weights: Map<string, number>,
+    allOrNothing: boolean
+  ): PCBFootprintInstance[] | null {
+    const { boardOutline, graphics, keepouts } = project.pcb;
+    const obstacles: BoundingBox2D[] = [];
+    (graphics || []).forEach((g) => {
+      if (g.layer !== 'Edge.Cuts' || g.type !== 'circle' || !g.radius) return;
+      const r = g.radius + 1;
+      obstacles.push({ minX: (g.x || 0) - r, minY: (g.y || 0) - r, maxX: (g.x || 0) + r, maxY: (g.y || 0) + r });
+    });
+    (keepouts || []).forEach((k) => {
+      if (!k.noComponents || k.points.length < 3) return;
+      obstacles.push({ minX: Math.min(...k.points.map((p) => p.x)), minY: Math.min(...k.points.map((p) => p.y)), maxX: Math.max(...k.points.map((p) => p.x)), maxY: Math.max(...k.points.map((p) => p.y)) });
+    });
+    const box = { minX: Math.min(...boardOutline.map((p) => p.x)), minY: Math.min(...boardOutline.map((p) => p.y)), maxX: Math.max(...boardOutline.map((p) => p.x)), maxY: Math.max(...boardOutline.map((p) => p.y)) };
+    const placement = new Placement(weights, obstacles, boardOutline, project.designRules?.boardEdgeClearance || 0.5);
+    fixed.forEach((fp) => placement.add(fp));
+
+    let waiting = [...toPlace];
+    if (allOrNothing) {
+      // An empty board gets its connectors first, spread along the left edge
+      const connectors = waiting.filter(isConnector).map((fp) => ({ ...fp, x: 0, y: 0, rotation: EDGE_CONNECTOR.test(fp.footprintDefId) ? 90 : 0 }));
+      connectors.forEach((fp, i) => {
+        const b = footprintWorldBounds(fp);
+        const y = box.minY + ((box.maxY - box.minY) * (i + 1)) / (connectors.length + 1);
+        const spot = { ...fp, x: Math.ceil(2 * (box.minX + placement.edge + 0.01 - b.minX)) / 2, y: snap(y - (b.minY + b.maxY) / 2) };
+        if (!placement.isFree(spot)) return;
+        placement.add(spot);
+        waiting = waiting.filter((w) => w.id !== fp.id);
+      });
+    }
+    const centre = { x: snap((box.minX + box.maxX) / 2), y: snap((box.minY + box.maxY) / 2) };
+    const reach = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+    let parkX = box.maxX + 3;
+    while (waiting.length > 0) {
+      const next = this.order(placement, waiting);
+      waiting.splice(waiting.indexOf(next), 1);
+      const first = placement.placed.every(isConnector) ? { ...next, ...centre } : null;
+      const spot = first && placement.isFree(first) ? first : placement.find(next, reach);
+      if (spot) {
+        placement.add(spot);
+        continue;
+      }
+      if (allOrNothing) return null;
+      const b = footprintWorldBounds({ ...next, x: 0, y: 0 });
+      placement.placed.push({ ...next, x: snap(parkX - b.minX), y: snap(box.minY - b.minY) });
+      parkX += b.maxX - b.minX + PART_GAP_MM;
+    }
+    return placement.placed;
+  }
+
+  private static placeOnNewBoard(
+    project: ApexProject,
+    fixed: PCBFootprintInstance[],
+    toPlace: PCBFootprintInstance[],
+    weights: Map<string, number>,
+    margin?: number
+  ): ApexProject {
+    const placement = new Placement(weights, [], null, 0);
+    fixed.forEach((fp) => placement.add(fp));
+    const waiting = toPlace.filter((fp) => !isConnector(fp));
+    const connectors = toPlace.filter(isConnector);
+    if (fixed.length === 0 && waiting.length === 0) waiting.push(...connectors.splice(0, 1));
+
+    while (waiting.length > 0) {
+      const next = this.order(placement, waiting);
+      waiting.splice(waiting.indexOf(next), 1);
+      placement.add(placement.placed.length === 0 ? { ...next, x: 0, y: 0 } : placement.find(next, 400) || next);
+    }
+
+    // Connectors stand in a column on the left, open side outwards
+    if (connectors.length > 0) {
+      const area = placement.bounds();
+      const turned = connectors.map((fp) => ({ ...fp, x: 0, y: 0, rotation: EDGE_CONNECTOR.test(fp.footprintDefId) ? 90 : 0 }));
+      const boxes = turned.map(footprintWorldBounds);
+      const height = boxes.reduce((sum, b) => sum + b.maxY - b.minY + PART_GAP_MM, -PART_GAP_MM);
+      let y = (area.minY + area.maxY) / 2 - height / 2;
+      const width = Math.max(...boxes.map((b) => b.maxX - b.minX));
+      const left = area.minX - 2 * PART_GAP_MM - width;
+      turned.forEach((fp, i) => {
+        placement.add(moved(fp, snap(left - boxes[i].minX), snap(y - boxes[i].minY)));
+        y += boxes[i].maxY - boxes[i].minY + PART_GAP_MM;
+      });
+    }
+
+    // Bring the result to the upper left of the sheet
+    const area = placement.bounds();
+    const room = Math.max(margin ?? 8, HOLE_KEEPOUT_MM);
+    const dx = fixed.length > 0 ? 0 : Math.ceil(10 + room - area.minX);
+    const dy = fixed.length > 0 ? 0 : Math.ceil(10 + room - area.minY);
+    const placed = placement.placed.map((fp) => moved(fp, dx, dy));
+    return this.withOutline(this.keepOrder(project, placed), placed, margin);
+  }
+
+  /** Rectangular outline around the given parts with a mounting hole in each corner */
+  private static withOutline(project: ApexProject, footprints: PCBFootprintInstance[], margin = 8): ApexProject {
+    const area = unionBounds(footprints.map(footprintWorldBounds));
+    const room = Math.max(margin, HOLE_KEEPOUT_MM);
+    // An edge connector sits at the edge itself, clear of the corner holes above and below it
+    const leftmost = footprints.filter((fp) => footprintWorldBounds(fp).minX <= area.minX + 1);
+    const left = Math.floor(leftmost.length > 0 && leftmost.every(isConnector) ? area.minX - 0.5 : area.minX - room);
+    const top = Math.floor(area.minY - room);
+    const right = Math.ceil(area.maxX + room);
+    const bottom = Math.ceil(area.maxY + room);
+    const boardOutline: Point2D[] = [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+    ];
+
+    const graphics = (project.pcb.graphics || []).filter((g) => !(g.layer === 'Edge.Cuts' && g.type === 'circle' && g.radius === HOLE_RADIUS_MM));
+    return this.withTitle(this.withCornerHoles({ ...project, pcb: { ...project.pcb, boardOutline, graphics } }));
+  }
+
+  /** Adds a mounting hole in each corner of a rectangular board that has no holes or cut-outs yet */
+  private static withCornerHoles(project: ApexProject): ApexProject {
+    const { boardOutline, graphics } = project.pcb;
+    const xs = boardOutline.map((p) => p.x);
+    const ys = boardOutline.map((p) => p.y);
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const rectangular = boardOutline.length === 4 && boardOutline.every((p) => (p.x === left || p.x === right) && (p.y === top || p.y === bottom));
+    const roomy = Math.min(right - left, bottom - top) >= 4 * HOLE_KEEPOUT_MM;
+    if (!rectangular || !roomy || (graphics || []).some((g) => g.layer === 'Edge.Cuts')) return project;
+    const holes = [left + HOLE_INSET_MM, right - HOLE_INSET_MM].flatMap((x) =>
+      [top + HOLE_INSET_MM, bottom - HOLE_INSET_MM].map((y): FootprintGraphicShape => ({ type: 'circle', layer: 'Edge.Cuts', x, y, radius: HOLE_RADIUS_MM, strokeWidth: 0.1 }))
+    );
+    return { ...project, pcb: { ...project.pcb, graphics: [...(graphics || []), ...holes] } };
+  }
+
+  /** Prints the project name on a board without any text, where no part is in the way */
+  private static withTitle(project: ApexProject): ApexProject {
+    const { boardOutline, footprints, texts } = project.pcb;
+    const name = (project.metadata.name || '').replace(/_/g, ' ').trim().toUpperCase();
+    if ((texts || []).length > 0 || !name) return project;
+    const xs = boardOutline.map((p) => p.x);
+    const ys = boardOutline.map((p) => p.y);
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const size = Math.min(1.5, Math.max(0.8, (right - left - 2 * HOLE_KEEPOUT_MM) / name.length));
+    const width = name.length * size;
+    const middle = (left + right) / 2;
+    const busy = (y: number) =>
+      footprints.some((fp) => overlaps(footprintWorldBounds(fp), { minX: middle - width / 2, maxX: middle + width / 2, minY: y - 1, maxY: y + 3.5 }));
+    const y = [top + 3, bottom - 5.5].find((v) => !busy(v));
+    if (y === undefined) return project;
+    const label = (id: string, text: string, at: number, fontSize: number): PCBTextGraphic => ({
+      id, text, layer: 'F.Silkscreen', x: middle, y: at, fontSize, strokeWidth: 0.15, rotation: 0, mirror: false,
+    });
+    return { ...project, pcb: { ...project.pcb, texts: [label('txt_title', name, y, size), label('txt_rev', 'REV 1.0', y + 2.5, 1)] } };
   }
 }

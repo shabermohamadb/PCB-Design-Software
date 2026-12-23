@@ -100,7 +100,7 @@ export class ZoneEngine {
     boardHoles(pcb).forEach((hole) => {
       if (hole.plated) return;
       const gap = hole.kind === 'mounting' ? Math.max(rules.boardEdgeClearance || 0, zone.clearance || 0) : clearanceTo('');
-      cutouts.push(shapeToPolygon(circleShape(hole.x, hole.y, hole.diameter), gap + SAFETY_MM));
+      cutouts.push(shapeToPolygon(hole.shape, gap + SAFETY_MM));
     });
 
     (pcb.keepouts || []).forEach((k) => {

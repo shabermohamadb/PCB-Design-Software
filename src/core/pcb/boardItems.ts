@@ -217,15 +217,23 @@ export interface BoardHole {
   diameter: number;
   plated: boolean;
   kind: 'via' | 'pad' | 'mounting';
+  /** Outline of the hole; an elongated shape for a slot */
+  shape: CopperShape;
   ownerId?: string;
   label: string;
+}
+
+/** World-space outline of a pad's hole */
+export function padHoleShape(fp: Placement, pad: PCBPad): CopperShape {
+  const size = pad.drillSlot || { width: pad.drillDiameter || 0, height: pad.drillDiameter || 0 };
+  return padWorldShape(fp, { ...pad, shape: 'oval', width: size.width, height: size.height });
 }
 
 /** Every drilled hole on the board. Circles on Edge.Cuts are unplated mounting holes. */
 export function boardHoles(pcb: PCBData): BoardHole[] {
   const holes: BoardHole[] = [];
   pcb.vias.forEach((v) =>
-    holes.push({ id: v.id, x: v.x, y: v.y, diameter: v.drillDiameter, plated: true, kind: 'via', ownerId: v.id, label: `via on '${v.netName || 'no net'}'` })
+    holes.push({ id: v.id, x: v.x, y: v.y, diameter: v.drillDiameter, shape: circleShape(v.x, v.y, v.drillDiameter), plated: true, kind: 'via', ownerId: v.id, label: `via on '${v.netName || 'no net'}'` })
   );
   pcb.footprints.forEach((fp) =>
     fp.pads.forEach((pad) => {
@@ -236,6 +244,7 @@ export function boardHoles(pcb: PCBData): BoardHole[] {
         x: p.x,
         y: p.y,
         diameter: pad.drillDiameter,
+        shape: padHoleShape(fp, pad),
         plated: pad.type === 'through_hole',
         kind: 'pad',
         ownerId: fp.id,
@@ -245,7 +254,7 @@ export function boardHoles(pcb: PCBData): BoardHole[] {
   );
   (pcb.graphics || []).forEach((g, i) => {
     if (g.layer === 'Edge.Cuts' && g.type === 'circle' && g.radius) {
-      holes.push({ id: `mounting_${i}`, x: g.x || 0, y: g.y || 0, diameter: g.radius * 2, plated: false, kind: 'mounting', label: 'mounting hole' });
+      holes.push({ id: `mounting_${i}`, x: g.x || 0, y: g.y || 0, diameter: g.radius * 2, shape: circleShape(g.x || 0, g.y || 0, g.radius * 2), plated: false, kind: 'mounting', label: 'mounting hole' });
     }
   });
   return holes;

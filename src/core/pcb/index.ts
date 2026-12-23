@@ -11,3 +11,5 @@ export * from './cadDrawingTools';
 export * from './trackAttachmentHelper';
 export * from './autoPlacer';
 export * from './footprintSynthesizer';
+export * from './pinMapping';
+export * from './boardSync';

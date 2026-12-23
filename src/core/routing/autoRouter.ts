@@ -17,7 +17,7 @@ import {
   requiredClearance,
   resolveNetClass,
 } from '../pcb/boardItems';
-import { CopperCluster, CopperConnectivity } from '../pcb/copperConnectivity';
+import { CopperCluster, CopperConnectivity, filledIslands } from '../pcb/copperConnectivity';
 import { RatsnestGenerator } from '../pcb/ratsnest';
 import { ZoneEngine } from '../pcb/zoneEngine';
 import {
@@ -26,7 +26,9 @@ import {
   pointInPolygon,
   pointToSegmentDistance,
   pointToShapeDistance,
+  segmentShape,
   shapeBounds,
+  shapeDistance,
 } from '../geometry/shapes';
 import { InteractiveRouter } from './router';
 
@@ -51,19 +53,43 @@ export interface AutoRouteProgress {
 export interface AutoRouteOptions {
   /** Search grid in mm. Raised automatically on boards too large for it. */
   gridMm?: number;
-  /** Attempts with a different net order when something is left unrouted */
+  /** Further rounds over the nets that are left unrouted */
   maxAttempts?: number;
   timeBudgetMs?: number;
 }
 
 const MAX_CELLS = 3_000_000;
+/** Divides the 0.5 mm placement step evenly, so pads of 0.5 mm pitch packages lie on the grid */
+const DEFAULT_GRID_MM = 0.125;
 const VIA_COST_MM = 4;
+/** Narrow tracks are widened again in steps of this length */
+const WIDEN_STEP_MM = 1;
 const BEND_COST = 0.4;
 /** Track length that crosses the preferred direction of its layer is slightly dearer */
 const CROSS_COST = 1.15;
 
 const DX = [1, 1, 0, -1, -1, -1, 0, 1];
 const DY = [0, 1, 1, 1, 0, -1, -1, -1];
+
+/** Copper laid by this run. Only this may be taken up again to make room for another net. */
+interface OwnCopper {
+  ids: Set<string>;
+  /** How often each net has been displaced; the more often, the dearer the next time */
+  ripped: Map<string, number>;
+}
+
+const MAX_RIPS_PER_NET = 8;
+/** Cost, in grid steps, of every step across copper that would have to be moved */
+const RIP_COST = 6;
+
+interface ObstacleMaps {
+  /** Cells where a track centre, or a via centre, is not allowed */
+  track: Uint8Array;
+  via: Uint8Array;
+  /** Extra cost of cells that are only taken by copper this run may move */
+  softTrack: Float32Array | null;
+  softVia: Float32Array | null;
+}
 
 interface RouteResult {
   tracks: PCBTrackSegment[];
@@ -72,7 +98,7 @@ interface RouteResult {
 
 export class AutoRouter {
   /** Routes every missing connection and returns the updated project */
-  public static routeProject(project: ApexProject, options: AutoRouteOptions = { maxAttempts: 2 }): ApexProject {
+  public static routeProject(project: ApexProject, options: AutoRouteOptions = { maxAttempts: 2, timeBudgetMs: 20_000 }): ApexProject {
     return this.route(project, options).project;
   }
 
@@ -122,41 +148,45 @@ export class AutoRouter {
       lengths.set(r.netName, (lengths.get(r.netName) || 0) + Math.hypot(r.x2 - r.x1, r.y2 - r.y1))
     );
     const poured = new Set(base.zones.filter((z) => z.isFilled).map((z) => normalizeNet(z.netName)));
-    let order = [...missing.keys()].sort(
-      (a, b) => Number(poured.has(a)) - Number(poured.has(b)) || lengths.get(a)! - lengths.get(b)!
-    );
+    const order = [...missing.keys()].sort((a, b) => lengths.get(a)! - lengths.get(b)!);
+    const signals = order.filter((n) => !poured.has(n));
 
-    for (let attempt = 1; attempt <= maxAttempts && requested > 0; attempt++) {
+    if (requested > 0) {
+      const grid = new RoutingGrid(base, project, options.gridMm ?? DEFAULT_GRID_MM);
+      const own: OwnCopper = { ids: new Set(), ripped: new Map() };
+      const outOfTime = () => Date.now() - started > budget;
+      let queue = [...signals];
       let pcb = base;
-      const failed = new Set<string>();
-      const grid = new RoutingGrid(pcb, project, options.gridMm ?? 0.1);
-      let done = 0;
-      for (const netName of order) {
-        yield { attempt, netName, done: done++, total: order.length };
-        // Poured nets are joined to the copper left over after the signals are in place
-        if (poured.has(netName)) pcb = refill(pcb);
-        const res = grid.routeNet(pcb, netName);
-        pcb = { ...pcb, tracks: [...pcb.tracks, ...res.tracks], vias: [...pcb.vias, ...res.vias] };
-        if (Date.now() - started > budget) break;
-      }
-      pcb = refill(pcb);
-      // A pour can be cut into pieces by the new tracks, so join what is left once more
-      for (const netName of countByNet(pcb).keys()) {
-        if (Date.now() - started > budget) break;
-        yield { attempt, netName, done: order.length, total: order.length };
-        const res = grid.routeNet(pcb, netName);
-        if (res.tracks.length + res.vias.length > 0) {
-          pcb = refill({ ...pcb, tracks: [...pcb.tracks, ...res.tracks], vias: [...pcb.vias, ...res.vias] });
+      let work = 0;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const limit = work + order.length * 6;
+        while (queue.length > 0 && work < limit && !outOfTime()) {
+          const netName = queue.shift()!;
+          yield { attempt, netName, done: Math.max(0, order.length - queue.length - 1), total: order.length };
+          const res = grid.connectNet(pcb, netName, own);
+          pcb = res.pcb;
+          res.displaced.forEach((n) => !queue.includes(n) && queue.push(n));
+          work++;
         }
+        // Poured nets are joined to the copper left over after the signals are in place. A pour can
+        // be cut into pieces by new tracks, so it is refilled every time.
+        pcb = refill(pcb);
+        for (let pass = 0; pass < 3; pass++) {
+          const open = [...countByNet(pcb).keys()].filter((n) => poured.has(n));
+          if (open.length === 0 || outOfTime()) break;
+          for (const netName of open) {
+            yield { attempt, netName, done: order.length, total: order.length };
+            const res = grid.connectNet(pcb, netName, own);
+            pcb = refill(res.pcb);
+            res.displaced.forEach((n) => !queue.includes(n) && queue.push(n));
+          }
+        }
+        const left = countByNet(pcb);
+        if (sum(left) < sum(best.left)) best = { pcb, left };
+        if (left.size === 0 || outOfTime()) break;
+        queue = [...left.keys()].filter((n) => !poured.has(n));
+        if (queue.length === 0) break;
       }
-      const left = countByNet(pcb);
-      left.forEach((_, net) => failed.add(net));
-      if (sum(left) < sum(best.left) || (sum(left) === sum(best.left) && best.pcb === base)) best = { pcb, left };
-      if (left.size === 0 || Date.now() - started > budget) break;
-      // Give the nets that failed the first choice of space next time
-      const next = [...order.filter((n) => failed.has(n)), ...order.filter((n) => !failed.has(n))];
-      if (next.join('\n') === order.join('\n')) break;
-      order = next;
     }
 
     const unrouted = [...best.left].map(([netName, count]) => ({ netName, count }));
@@ -218,10 +248,10 @@ class RoutingGrid {
       (acc, p) => ({ x0: Math.min(acc.x0, p.x), y0: Math.min(acc.y0, p.y), x1: Math.max(acc.x1, p.x), y1: Math.max(acc.y1, p.y) }),
       { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
     );
-    this.x0 = b.x0 - margin;
-    this.y0 = b.y0 - margin;
-    const w = b.x1 - b.x0 + 2 * margin;
-    const h = b.y1 - b.y0 + 2 * margin;
+    this.x0 = Math.floor(2 * (b.x0 - margin)) / 2;
+    this.y0 = Math.floor(2 * (b.y0 - margin)) / 2;
+    const w = b.x1 + margin - this.x0;
+    const h = b.y1 + margin - this.y0;
     this.pitch = Math.max(gridMm, Math.sqrt((w * h * this.layers.length) / MAX_CELLS));
     this.nx = Math.floor(w / this.pitch) + 1;
     this.ny = Math.floor(h / this.pitch) + 1;
@@ -248,7 +278,7 @@ class RoutingGrid {
     boardHoles(pcb).forEach((hole) => {
       if (hole.plated) return;
       const gap = hole.kind === 'mounting' ? edge : project.designRules.defaultNetClass.clearance;
-      this.eachCell(circleShape(hole.x, hole.y, hole.diameter), gap + 3, (i, d) => {
+      this.eachCell(hole.shape, gap + 3, (i, d) => {
         this.edgeRoom[i] = Math.min(this.edgeRoom[i], d - gap);
       });
     });
@@ -273,55 +303,96 @@ class RoutingGrid {
     }
   }
 
-  /** Joins all clusters of a net, as far as the rules allow */
-  public routeNet(pcb: PCBData, netName: string): RouteResult {
+  /**
+   * Joins all clusters of a net, as far as the rules allow. When there is no way through, copper
+   * this run laid for other nets is taken up; those nets are returned to be connected again.
+   */
+  public connectNet(pcb: PCBData, netName: string, own: OwnCopper): { pcb: PCBData; displaced: Set<string> } {
     const { designRules: rules, netGraph } = this.project;
     const cls = resolveNetClass(netName, rules, netGraph);
-    const result: RouteResult = { tracks: [], vias: [] };
     const widths = [...new Set([cls.trackWidth, Math.min(cls.trackWidth, rules.defaultNetClass.trackWidth), rules.minTrackWidth])]
       .filter((w) => w >= rules.minTrackWidth - 1e-9)
       .sort((a, b) => b - a);
 
-    let current = pcb;
-    let widthIdx = 0;
-    let maps = this.obstacles(current, netName, widths[0], cls);
+    const displaced = new Set<string>();
     const givenUp = new Set<string>();
+    let current = pcb;
+    let maps: ObstacleMaps[] = [];
+    const commit = (added: RouteResult) => {
+      [...added.tracks, ...added.vias].forEach((c) => own.ids.add(c.id));
+      current = { ...current, tracks: [...current.tracks, ...added.tracks], vias: [...current.vias, ...added.vias] };
+      maps = [];
+    };
 
     for (;;) {
       const clusters = (CopperConnectivity.clustersByNet(current).get(netName) || []).filter((c) => c.items.some((i) => i.kind === 'pad'));
       if (clusters.length < 2) break;
       clusters.sort((a, b) => a.items.length + a.islands.length * 1000 - (b.items.length + b.islands.length * 1000));
       const start = clusters.find((c) => !givenUp.has(clusterKey(c)));
-      if (!start) {
-        if (widthIdx + 1 >= widths.length) break;
-        // Necking down can get a connection through a gap the class width does not fit
-        widthIdx++;
-        maps = this.obstacles(current, netName, widths[widthIdx], cls);
-        givenUp.clear();
+      if (!start) break;
+      const others = clusters.filter((c) => c !== start);
+
+      let added: RouteResult | null = null;
+      // Necking down can get a connection through a gap the class width does not fit
+      for (let k = 0; k < widths.length && !added; k++) {
+        maps[k] = maps[k] || this.obstacles(current, netName, widths[k], cls);
+        const path = this.search(start, others, maps[k], widths[k]);
+        added = path && this.toCopper(path, netName, widths[k], cls, current, start, clusters);
+      }
+      if (added) {
+        commit(added);
         continue;
       }
-      const path = this.search(start, clusters.filter((c) => c !== start), maps, widths[widthIdx]);
-      const added = path && this.toCopper(path, netName, widths[widthIdx], cls, current, start, clusters);
-      if (!added) {
+
+      const width = Math.min(cls.trackWidth, rules.defaultNetClass.trackWidth);
+      const path = this.search(start, others, this.obstacles(current, netName, width, cls, own), width);
+      const cleared = path && this.takeUp(path, netName, width, cls, current, own);
+      const replacement = cleared && this.toCopper(path, netName, width, cls, cleared.pcb, start, clusters);
+      if (cleared && replacement) {
+        current = cleared.pcb;
+        cleared.nets.forEach((n) => {
+          displaced.add(n);
+          own.ripped.set(n, (own.ripped.get(n) || 0) + 1);
+        });
+        commit(replacement);
+      } else {
         givenUp.add(clusterKey(start));
-        continue;
-      }
-      result.tracks.push(...added.tracks);
-      result.vias.push(...added.vias);
-      current = { ...current, tracks: [...current.tracks, ...added.tracks], vias: [...current.vias, ...added.vias] };
-      givenUp.clear();
-      if (widthIdx > 0) {
-        widthIdx = 0;
-        maps = this.obstacles(current, netName, widths[0], cls);
       }
     }
-    return result;
+    return { pcb: current, displaced };
   }
 
-  private obstacles(pcb: PCBData, netName: string, width: number, cls: NetClass) {
+  /** Removes this run's copper of other nets that a new path would touch, with the stubs that remain */
+  private takeUp(path: number[], netName: string, width: number, cls: NetClass, pcb: PCBData, own: OwnCopper): { pcb: PCBData; nets: Set<string> } | null {
+    const { designRules: rules, netGraph } = this.project;
+    const { tracks, vias } = this.pathCopper(path, netName, width, cls);
+    const copper = boardCopperLayers(pcb);
+    const shapes = [
+      ...tracks.map((t) => ({ layers: [t.layer], shape: segmentShape(t.x1, t.y1, t.x2, t.y2, t.width) })),
+      ...vias.map((v) => ({ layers: copper, shape: circleShape(v.x, v.y, v.diameter) })),
+    ];
+    const removed = new Set<string>();
+    const nets = new Set<string>();
+    collectCopperItems(pcb).forEach((item) => {
+      if (item.netName === netName || !own.ids.has(item.objectId)) return;
+      const gap = requiredClearance(netName, item.netName, rules, netGraph);
+      if (shapes.some((s) => s.layers.some((l) => item.layers.includes(l)) && shapeDistance(s.shape, item.shape) < gap)) {
+        removed.add(item.objectId);
+        nets.add(item.netName);
+      }
+    });
+    if (removed.size === 0) return null;
+    let next: PCBData = { ...pcb, tracks: pcb.tracks.filter((t) => !removed.has(t.id)), vias: pcb.vias.filter((v) => !removed.has(v.id)) };
+    nets.forEach((net) => (next = pruneStubs(next, net, own.ids)));
+    return { pcb: next, nets };
+  }
+
+  private obstacles(pcb: PCBData, netName: string, width: number, cls: NetClass, own?: OwnCopper): ObstacleMaps {
     const { designRules: rules, netGraph } = this.project;
     const track = new Uint8Array(this.plane * this.layers.length);
     const via = new Uint8Array(this.plane);
+    const softTrack = own ? new Float32Array(track.length) : null;
+    const softVia = own ? new Float32Array(this.plane) : null;
     // Cell centres are exact, but a diagonal step can dip closer to a corner in between
     const slack = this.pitch * 0.08;
     const half = width / 2 + slack;
@@ -339,14 +410,23 @@ class RoutingGrid {
       }
       const gap = requiredClearance(netName, item.netName, rules, netGraph);
       const layerIdx = item.layers.map((l) => this.layers.indexOf(l)).filter((l) => l >= 0);
+      const rips = own?.ripped.get(item.netName) || 0;
+      if (own?.ids.has(item.objectId) && rips < MAX_RIPS_PER_NET) {
+        const price = RIP_COST * (1 + rips);
+        this.eachCell(item.shape, gap + Math.max(half, viaHalf), (i, d) => {
+          if (d < gap + half) layerIdx.forEach((l) => (softTrack![l * this.plane + i] = Math.max(softTrack![l * this.plane + i], price)));
+          if (d < gap + viaHalf) softVia![i] = Math.max(softVia![i], price * 4);
+        });
+        return;
+      }
       this.eachCell(item.shape, gap + Math.max(half, viaHalf), (i, d) => {
         if (d < gap + half) layerIdx.forEach((l) => (track[l * this.plane + i] = 1));
         if (d < gap + viaHalf) via[i] = 1;
       });
     });
     const holeGap = rules.minClearance || 0.25;
-    boardHoles(pcb).forEach((h) =>
-      this.eachCell(circleShape(h.x, h.y, h.diameter), holeGap + cls.viaDrill / 2 + slack, (i) => (via[i] = 1))
+    boardHoles(pcb).filter((h) => !(own && h.kind === 'via' && own.ids.has(h.ownerId!) && softVia)).forEach((h) =>
+      this.eachCell(h.shape, holeGap + cls.viaDrill / 2 + slack, (i) => (via[i] = 1))
     );
     (pcb.keepouts || []).forEach((k) => {
       if (k.points.length < 3 || !(k.noTracks || k.noVias)) return;
@@ -365,7 +445,7 @@ class RoutingGrid {
         }
       }
     });
-    return { track, via };
+    return { track, via, softTrack, softVia };
   }
 
   /** Grid nodes that lie on the copper of a cluster and may carry a track */
@@ -412,7 +492,7 @@ class RoutingGrid {
   private search(
     start: CopperCluster,
     others: CopperCluster[],
-    maps: { track: Uint8Array; via: Uint8Array },
+    maps: ObstacleMaps,
     width: number
   ): number[] | null {
     const sources = this.clusterCells(start, maps.track, width);
@@ -485,12 +565,13 @@ class RoutingGrid {
         let c = straight ? 1 : 1.4142;
         if (straight && this.layers.length > 1 && (l % 2 === 0 ? DX[d] === 0 : DY[d] === 0)) c *= CROSS_COST;
         if (step !== 0 && step !== delta) c += BEND_COST;
+        if (maps.softTrack) c += maps.softTrack[next];
         this.relax(next, node, g + c, gen, heap, h(jx, jy));
       }
       if (!maps.via[i]) {
         for (let m = 0; m < this.layers.length; m++) {
           const next = m * this.plane + i;
-          if (m !== l && !maps.track[next]) this.relax(next, node, g + viaCost, gen, heap, h(ix, iy));
+          if (m !== l && !maps.track[next]) this.relax(next, node, g + viaCost + (maps.softVia ? maps.softVia[i] + maps.softTrack![next] : 0), gen, heap, h(ix, iy));
         }
       }
     }
@@ -505,16 +586,9 @@ class RoutingGrid {
     heap.push(next, cost + h);
   }
 
-  private toCopper(
-    path: number[],
-    netName: string,
-    width: number,
-    cls: NetClass,
-    pcb: PCBData,
-    start: CopperCluster,
-    clusters: CopperCluster[]
-  ): RouteResult | null {
-    const { designRules: rules, netGraph } = this.project;
+  /** Tracks and vias along a grid path */
+  private pathCopper(path: number[], netName: string, width: number, cls: NetClass): RouteResult & { ends: [GridNode, GridNode] } {
+    const { netGraph } = this.project;
     const netId = netGraph?.nets?.[netName]?.id || `net_${netName.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`;
     const nodes = path.map((node) => {
       const i = node % this.plane;
@@ -554,12 +628,25 @@ class RoutingGrid {
       }
     }
     addTrack(at(nodes[runStart]), at(nodes[nodes.length - 1]), nodes[nodes.length - 1].l);
+    return { tracks, vias, ends: [nodes[0], nodes[nodes.length - 1]] };
+  }
 
+  private toCopper(
+    path: number[],
+    netName: string,
+    width: number,
+    cls: NetClass,
+    pcb: PCBData,
+    start: CopperCluster,
+    clusters: CopperCluster[]
+  ): RouteResult | null {
+    const { designRules: rules, netGraph } = this.project;
+    const { tracks, vias, ends } = this.pathCopper(path, netName, width, cls);
     const items = collectCopperItems(pcb);
     const clear = (t: PCBTrackSegment) => InteractiveRouter.checkCollisions([t], netName, t.layer, t.width, pcb, rules, netGraph, items).length === 0;
     // End the track on the pad centre when there is room, so it follows the pad when parts move
-    const stub = (node: { l: number; ix: number; iy: number }, group: CopperCluster[]) => {
-      const p = at(node);
+    const stub = (node: GridNode, group: CopperCluster[]) => {
+      const p = this.point(node.ix, node.iy);
       const layer = this.layers[node.l];
       let pad: CopperItem | undefined;
       group.forEach((c) =>
@@ -567,17 +654,71 @@ class RoutingGrid {
           if (item.kind === 'pad' && item.layers.includes(layer) && pointToShapeDistance(p, item.shape) <= 0) pad = item;
         })
       );
-      if (!pad) return;
-      const before = tracks.length;
-      addTrack(p, { x: round(pad.anchor.x), y: round(pad.anchor.y) }, node.l);
-      if (tracks.length > before && !clear(tracks[before])) tracks.length = before;
+      if (!pad || Math.hypot(pad.anchor.x - p.x, pad.anchor.y - p.y) < 1e-4) return;
+      const track: PCBTrackSegment = {
+        id: newId('trk'), netId: tracks[0]?.netId || pad.pad?.netId || '', netName, layer, x1: p.x, y1: p.y,
+        x2: Math.round(pad.anchor.x * 1e4) / 1e4, y2: Math.round(pad.anchor.y * 1e4) / 1e4, width,
+      };
+      if (clear(track)) tracks.push(track);
     };
     const legal =
       tracks.every(clear) && vias.every((v) => InteractiveRouter.checkViaCollisions(v, netName, pcb, rules, netGraph, items).length === 0);
     if (!legal || tracks.length + vias.length === 0) return null;
-    stub(nodes[0], [start]);
-    stub(nodes[nodes.length - 1], clusters.filter((c) => c !== start));
+    if (width < cls.trackWidth) {
+      const widened = tracks.flatMap((t) => this.widen(t, cls, clear));
+      tracks.splice(0, tracks.length, ...widened);
+    }
+    stub(ends[0], [start]);
+    stub(ends[1], clusters.filter((c) => c !== start));
     return { tracks, vias };
+  }
+
+  /** Gives a necked-down track its class width back wherever there is room for it */
+  private widen(track: PCBTrackSegment, cls: NetClass, clear: (t: PCBTrackSegment) => boolean): PCBTrackSegment[] {
+    const wider = [cls.trackWidth, Math.min(cls.trackWidth, this.project.designRules.defaultNetClass.trackWidth)].filter((w) => w > track.width);
+    const steps = Math.max(1, Math.round(Math.hypot(track.x2 - track.x1, track.y2 - track.y1) / WIDEN_STEP_MM));
+    const at = (k: number) => ({
+      x: Math.round((track.x1 + ((track.x2 - track.x1) * k) / steps) * 1e4) / 1e4,
+      y: Math.round((track.y1 + ((track.y2 - track.y1) * k) / steps) * 1e4) / 1e4,
+    });
+    const out: PCBTrackSegment[] = [];
+    for (let k = 0; k < steps; k++) {
+      const a = at(k);
+      const b = at(k + 1);
+      const piece = { ...track, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+      const width = wider.find((w) => clear({ ...piece, width: w })) ?? track.width;
+      const last = out[out.length - 1];
+      if (last && last.width === width) Object.assign(last, { x2: b.x, y2: b.y });
+      else out.push({ ...piece, id: out.length === 0 ? track.id : newId('trk'), width });
+    }
+    return out;
+  }
+}
+
+interface GridNode {
+  l: number;
+  ix: number;
+  iy: number;
+}
+
+/** Removes tracks and vias of a net, out of `ids`, that no longer lead anywhere */
+function pruneStubs(pcb: PCBData, netName: string, ids: Set<string>): PCBData {
+  let current = pcb;
+  for (;;) {
+    const items = collectCopperItems(current).filter((i) => i.netName === netName);
+    const islands = filledIslands(current).filter((z) => z.netName === netName);
+    const touches = (item: CopperItem, layers: PCBLayerId[], p: Point2D, reach: number) =>
+      items.some((o) => o !== item && o.layers.some((l) => layers.includes(l)) && pointToShapeDistance(p, o.shape) <= reach) ||
+      islands.some((z) => layers.includes(z.zone.layer) && pointInPolygon(p, z.polygon));
+    const dead = new Set<string>();
+    items.forEach((item) => {
+      if (!ids.has(item.objectId)) return;
+      const t = item.track;
+      if (t && !(touches(item, item.layers, { x: t.x1, y: t.y1 }, 1e-3) && touches(item, item.layers, { x: t.x2, y: t.y2 }, 1e-3))) dead.add(t.id);
+      if (item.via && item.layers.filter((l) => touches(item, [l], item.anchor, 1e-3)).length < 2) dead.add(item.via.id);
+    });
+    if (dead.size === 0) return current;
+    current = { ...current, tracks: current.tracks.filter((t) => !dead.has(t.id)), vias: current.vias.filter((v) => !dead.has(v.id)) };
   }
 }
 

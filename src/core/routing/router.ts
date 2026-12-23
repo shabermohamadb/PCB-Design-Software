@@ -250,7 +250,7 @@ export class InteractiveRouter {
     const out = this.checkCopper([circleShape(via.x, via.y, via.diameter)], normalizeNet(netName), layers, pcb, rules, netGraph, items, 'via');
     const minHole = rules.minClearance || 0.25;
     boardHoles(pcb).forEach((h) => {
-      const gap = Math.hypot(h.x - via.x, h.y - via.y) - (h.diameter + via.drillDiameter) / 2;
+      const gap = shapeDistance(h.shape, circleShape(via.x, via.y, via.drillDiameter));
       if (gap < minHole - 1e-6) {
         out.push({ x: h.x, y: h.y, obstacleType: 'hole', obstacleNet: h.label, distance: gap, requiredClearance: minHole });
       }
@@ -292,7 +292,7 @@ export class InteractiveRouter {
     boardHoles(pcb).forEach((h) => {
       if (h.plated) return;
       const required = h.kind === 'mounting' ? edge : requiredClearance(net, '', rules, netGraph);
-      const dist = nearest((s) => shapeDistance(s, circleShape(h.x, h.y, h.diameter)));
+      const dist = nearest((s) => shapeDistance(s, h.shape));
       if (dist < required - 1e-6) {
         violations.push({ x: h.x, y: h.y, obstacleType: 'hole', obstacleNet: h.label, distance: dist, requiredClearance: required });
       }

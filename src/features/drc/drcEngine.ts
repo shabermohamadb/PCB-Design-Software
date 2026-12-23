@@ -49,6 +49,8 @@ export const DEFAULT_DRC_CONFIG: DRCConfiguration = {
   checkKeepouts: true,
 };
 
+/** How far from a narrow pad a track may stay below its class width */
+const NECK_LENGTH_MM = 4;
 const EPS = 1e-3;
 const mm = (v: number) => `${v < 0.9995 ? v.toFixed(3).replace(/(\.\d\d)0$/, '$1') : v.toFixed(2)}mm`;
 const netLabel = (n: string) => n || 'no net';
@@ -90,12 +92,15 @@ export class DRCEngine {
         }
         const cls = resolveNetClass(net, rules, netGraph);
         if (width < cls.trackWidth - EPS) {
-          // Necking down to enter a pad narrower than the class width is normal practice
+          // Narrowing down near a pad that is itself narrower than the class width is normal practice
           const neck = items.some(
-            (p) =>
-              p.pad && p.netName === item.netName && Math.min(p.pad.width, p.pad.height) < cls.trackWidth &&
-              p.layers.includes(item.track!.layer) && boundsOverlap(p.bounds, item.bounds) &&
-              shapeDistance(p.shape, item.shape) <= TOUCH_TOLERANCE
+            (o) =>
+              o.pad &&
+              o.netName === item.netName &&
+              Math.min(o.pad.width, o.pad.height) < cls.trackWidth - EPS &&
+              o.layers.includes(item.layers[0]) &&
+              boundsOverlap(o.bounds, item.bounds, NECK_LENGTH_MM) &&
+              shapeDistance(o.shape, item.shape) <= NECK_LENGTH_MM
           );
           if (!neck) {
             add('DRC001', 'warning', `width_class_${item.objectId}`, `Track Width Below Net Class on '${netLabel(net)}'`,
@@ -140,10 +145,10 @@ export class DRCEngine {
       const minHole = rules.minClearance || 0.25;
       const holeGrid = new SpatialGrid<number>(3);
       holes.forEach((h, i) => {
-        const bounds = shapeBounds(circleShape(h.x, h.y, h.diameter));
+        const bounds = shapeBounds(h.shape);
         holeGrid.query(bounds, minHole).forEach((j) => {
           const o = holes[j];
-          const gap = Math.hypot(h.x - o.x, h.y - o.y) - (h.diameter + o.diameter) / 2;
+          const gap = shapeDistance(h.shape, o.shape);
           if (gap < minHole - EPS) {
             add('DRC008', 'error', `hole_clr_${o.id}_${h.id}`, 'Hole-to-Hole Drill Clearance Violation',
               `Distance between ${o.label} and ${h.label} is ${mm(gap)}, minimum is ${mm(minHole)}.`,
@@ -168,7 +173,7 @@ export class DRCEngine {
       this.checkZoneClearances(project, items, maxClassClearance, add);
 
       holes.filter((h) => !h.plated && h.kind === 'pad').forEach((h) => {
-        const shape = circleShape(h.x, h.y, h.diameter);
+        const shape = h.shape;
         items.forEach((item) => {
           const required = requiredClearance(item.netName, '', rules, netGraph);
           if (!boundsOverlap(shapeBounds(shape), item.bounds, required)) return;
@@ -233,7 +238,7 @@ export class DRCEngine {
           if (!inside || gap < -EPS) report(item, gap, true, 'Board Edge');
           else if (gap < margin - EPS) report(item, gap, false, 'Board Edge');
           mounts.forEach((h) => {
-            const hole = circleShape(h.x, h.y, h.diameter);
+            const hole = h.shape;
             const d = shapeDistance(item.shape, hole);
             if (d < margin - EPS) report(item, d, d <= 0, 'Mounting Hole');
           });
