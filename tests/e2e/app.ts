@@ -19,6 +19,8 @@ export const test = base.extend<{ page: Page; expectErrors: RegExp[] }>({
       delete (window as any).showOpenFilePicker;
       delete (window as any).showSaveFilePicker;
     });
+    // Playwright only catches file windows while someone listens, and starting to listen takes a moment
+    page.on('filechooser', () => undefined);
     await use(page);
     expect(problems.filter((p) => !expectErrors.some((e) => e.test(p)))).toEqual([]);
   },

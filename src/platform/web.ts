@@ -74,8 +74,15 @@ export class WebPlatform implements PlatformAPI {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = PROJECT_FILE_EXTENSIONS.map((e) => `.${e}`).join(',');
-      input.addEventListener('change', () => resolve(input.files?.[0] ?? null));
-      input.addEventListener('cancel', () => resolve(null));
+      const finish = (file: File | null) => {
+        input.remove();
+        resolve(file);
+      };
+      input.addEventListener('change', () => finish(input.files?.[0] ?? null));
+      input.addEventListener('cancel', () => finish(null));
+      // The browser may clear away an input that is not on the page, together with its open file window
+      input.hidden = true;
+      document.body.append(input);
       input.click();
     });
     return file ? this.readFile(file) : null;

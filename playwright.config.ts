@@ -31,7 +31,8 @@ export default defineConfig({
         },
       },
     },
-    { name: 'desktop', testMatch: '*.desktop.spec.ts' },
+    // One after the other: a window that is covered by another one stops drawing
+    { name: 'desktop', testMatch: '*.desktop.spec.ts', fullyParallel: false },
   ],
   webServer: process.argv.includes('desktop') || process.argv.includes('--project=desktop') ? undefined : {
     command: `npx vite preview --port ${PORT} --strictPort`,

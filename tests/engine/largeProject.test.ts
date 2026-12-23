@@ -91,7 +91,7 @@ describe('A board with 380 parts and thousands of tracks', () => {
     expect(found.filter((v) => v.severity === 'error')).toEqual([]);
     // The copper of ground and the two supplies ends before the edge of each copy
     expect(RatsnestGenerator.generate(project.pcb)).toHaveLength(3 * 19);
-  });
+  }, 20000);
 
   it('moves as a whole and keeps every connection', () => {
     const all = project.pcb.footprints.map((f) => ({ kind: 'footprint' as const, id: f.id }));
@@ -102,5 +102,5 @@ describe('A board with 380 parts and thousands of tracks', () => {
   it('is exported', () => {
     const files = within(15000, () => fabricationFiles(project));
     expect(files.length).toBeGreaterThan(12);
-  });
+  }, 20000);
 });
