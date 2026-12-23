@@ -40,6 +40,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
     },
     show: false,
   });
@@ -194,6 +195,8 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     // The program needs none of the browser's device permissions
     session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
+    // It would download dictionaries from the internet
+    session.defaultSession.setSpellCheckerEnabled(false);
     registerIPCHandlers();
     Menu.setApplicationMenu(buildApplicationMenu());
     createWindow();

@@ -68,21 +68,7 @@
     }
     </script>
 
-    <script>
-      (function() {
-        try {
-          var saved = localStorage.getItem('floz-eda-theme') || 'dark';
-          document.documentElement.setAttribute('data-theme', saved);
-          if (saved === 'light') {
-            document.documentElement.classList.remove('dark');
-            document.documentElement.classList.add('light');
-          } else {
-            document.documentElement.classList.remove('light');
-            document.documentElement.classList.add('dark');
-          }
-        } catch(e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="bg-cad-bg text-cad-text font-sans antialiased overflow-hidden select-none m-0 p-0 h-screen w-screen">
     <div id="root" class="h-full w-full"></div>

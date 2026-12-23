@@ -33,7 +33,7 @@ export default defineConfig({
     },
     { name: 'desktop', testMatch: '*.desktop.spec.ts' },
   ],
-  webServer: {
+  webServer: process.argv.includes('desktop') || process.argv.includes('--project=desktop') ? undefined : {
     command: `npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
