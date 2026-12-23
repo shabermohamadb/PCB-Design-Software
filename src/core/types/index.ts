@@ -308,6 +308,8 @@ export interface FootprintGraphicShape {
   startAngle?: number;
   endAngle?: number;
   strokeWidth?: number;
+  /** For polygons. Where it is not given, they are filled except on the fabrication and courtyard layers. */
+  filled?: boolean;
   text?: string;
   fontSize?: number;
 }

@@ -15,7 +15,7 @@ import { childSheetOf, powerPortName, sheetPinPosition } from '@core/schematic/c
 import { pointToSegmentDistance } from '@core/geometry/shapes';
 import { boardCopperLayers } from '@core/pcb/boardItems';
 import { isBoardPart } from '@core/pcb/boardSync';
-import { MASK_EXPANSION_MM, canonicalLayer } from '@core/pcb/layerPlot';
+import { canonicalLayer, isFilledPolygon, MASK_EXPANSION_MM } from '@core/pcb/layerPlot';
 import { shapeStrokes, strokeSegments } from '@core/pcb/graphics';
 import { uprightAngle } from '@core/pcb/strokeText';
 import { stableUuid } from '@core/util/uuid';
@@ -416,7 +416,7 @@ export class KiCadExporter {
       return [`  (${kind}_circle (center ${n(x)} ${n(y)}) (end ${n(x + (g.radius || 0))} ${n(y)}) ${style} (fill none) ${layer} (tstamp ${id('0')}))`];
     }
     if (g.type === 'polygon' && g.points && g.points.length >= 3 && g.layer !== 'Edge.Cuts') {
-      return [`  (${kind}_poly (pts ${g.points.map((p) => `(xy ${xy(p)})`).join(' ')}) ${style} (fill solid) ${layer} (tstamp ${id('0')}))`];
+      return [`  (${kind}_poly (pts ${g.points.map((p) => `(xy ${xy(p)})`).join(' ')}) ${style} (fill ${isFilledPolygon(g) ? 'solid' : 'none'}) ${layer} (tstamp ${id('0')}))`];
     }
     return shapeStrokes(g).flatMap(strokeSegments).map(([a, b], i) => `  (${kind}_line (start ${xy(a)}) (end ${xy(b)}) ${style} ${layer} (tstamp ${id(String(i))}))`);
   }

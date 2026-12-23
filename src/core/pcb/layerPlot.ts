@@ -44,6 +44,10 @@ export function padOpensLayer(pad: PCBPad, layer: PCBLayerId): boolean {
   return names.includes(layer) || names.includes(`*${layer.slice(1)}`);
 }
 
+/** True when a polygon is an area and not just an outline */
+export const isFilledPolygon = (shape: Pick<FootprintGraphicShape, 'type' | 'layer' | 'filled'>): boolean =>
+  shape.type === 'polygon' && shape.layer !== 'Edge.Cuts' && (shape.filled ?? !/\.(Fab|Courtyard|CrtYd)$/.test(shape.layer));
+
 /** Graphics of a footprint on one layer, in board coordinates */
 export function footprintGraphics(fp: PCBFootprintInstance, layer: PCBLayerId): Pick<LayerPlot, 'strokes' | 'regions'> {
   const out: Pick<LayerPlot, 'strokes' | 'regions'> = { strokes: [], regions: [] };
@@ -61,7 +65,7 @@ export function footprintGraphics(fp: PCBFootprintInstance, layer: PCBLayerId): 
     shapeStrokes(shape).forEach((s) => {
       const points = s.points.map((p) => localToWorld(fp, p));
       out.strokes.push({ ...s, points });
-      if (shape.type === 'polygon') out.regions.push(points);
+      if (isFilledPolygon(shape)) out.regions.push(points);
     });
   });
   return out;
@@ -80,7 +84,7 @@ export function boardGraphics(pcb: PCBData, layer: PCBLayerId): Pick<LayerPlot, 
     }
     const strokes = shapeStrokes(g);
     out.strokes.push(...strokes);
-    if (g.type === 'polygon' && layer !== 'Edge.Cuts') strokes.forEach((s) => out.regions.push(s.points));
+    if (isFilledPolygon(g)) strokes.forEach((s) => out.regions.push(s.points));
   });
   (pcb.texts || []).forEach((t) => {
     if (canonicalLayer(t.layer) !== layer) return;

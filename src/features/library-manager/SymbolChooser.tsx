@@ -20,10 +20,7 @@ interface Props {
 export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [selectedSymbol, setSelectedSymbol] = useState<ApexSymbolDef | undefined>(() => {
-    const all = libraryRegistry.getAllSymbols();
-    return all[0];
-  });
+  const [chosen, setSelectedSymbol] = useState<ApexSymbolDef | undefined>();
   const [selectedUnitIndex, setSelectedUnitIndex] = useState<number | 'all'>(0);
   const [displayLimit, setDisplayLimit] = useState<number>(60);
 
@@ -38,9 +35,16 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
     return libraryRegistry.searchSymbols(searchQuery, selectedCategory);
   }, [searchQuery, selectedCategory]);
 
+  // What a search does not find cannot be the part that is placed
+  const selectedSymbol = chosen && filteredSymbols.includes(chosen) ? chosen : filteredSymbols[0];
+
   const visibleSymbols = useMemo(() => {
     return filteredSymbols.slice(0, displayLimit);
   }, [filteredSymbols, displayLimit]);
+
+  const placeSelected = () => {
+    if (selectedSymbol) onSelectSymbol(selectedSymbol, selectedSymbol.units && selectedSymbol.units.length > 1 ? selectedUnitIndex : undefined);
+  };
 
   if (!isOpen) return null;
 
@@ -73,9 +77,14 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-cad-textMuted" />
             <input
               type="text"
+              autoFocus
+              onKeyDown={(e) => e.key === 'Enter' && placeSelected()}
               placeholder="Search symbols by name (e.g. 4010, NE555, STM32, OpAmp, Resistor)..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSelectedUnitIndex(0);
+              }}
               className="w-full bg-cad-inputBg border border-cad-inputBorder rounded-xs pl-7 pr-3 py-0.5 text-xs text-cad-inputText font-mono focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -280,13 +289,9 @@ export const SymbolChooser: React.FC<Props> = ({ isOpen, onClose, onSelectSymbol
             Cancel
           </button>
           <button
-            onClick={() => {
-              if (selectedSymbol) {
-                onSelectSymbol(selectedSymbol, selectedSymbol.units && selectedSymbol.units.length > 1 ? selectedUnitIndex : undefined);
-                onClose();
-              }
-            }}
-            className="px-3.5 py-1 bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white rounded-xs shadow-xs transition-colors duration-fast focus-visible:outline-none"
+            onClick={placeSelected}
+            disabled={!selectedSymbol}
+            className="px-3.5 py-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white rounded-xs shadow-xs transition-colors duration-fast focus-visible:outline-none"
           >
             {selectedSymbol?.units && selectedSymbol.units.length > 1 && typeof selectedUnitIndex === 'number'
               ? `Place Unit ${selectedSymbol.units[selectedUnitIndex]?.name || selectedUnitIndex + 1}`

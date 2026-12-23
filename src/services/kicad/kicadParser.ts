@@ -937,7 +937,11 @@ export class KiCadFootprintParser {
         }
         case 'poly': {
           const points = shapePoints(item);
-          if (points.length >= 3) shapes.push({ type: 'polygon', layer, points, strokeWidth });
+          if (points.length >= 3) {
+            const fill = getSubList(item, 'fill')?.[1];
+            const type = Array.isArray(fill) ? fill[1] : fill;
+            shapes.push({ type: 'polygon', layer, points, strokeWidth, ...(type === undefined ? {} : { filled: type === 'yes' || type === 'solid' }) });
+          }
           break;
         }
         default:
