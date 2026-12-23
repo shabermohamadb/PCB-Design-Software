@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Official KiCad Footprint Library Index
+ * FLOZ ECA - Official KiCad Footprint Library Index
  * High-performance indexed metadata for instant sub-millisecond search across
  * official KiCad footprint libraries without disk I/O bottlenecks.
  */

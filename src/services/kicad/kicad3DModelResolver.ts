@@ -1,18 +1,18 @@
 /**
- * FloZ EDA — Official KiCad 3D Model Resolver & Cache
+ * FLOZ ECA — Official KiCad 3D Model Resolver & Cache
  * Maps official KiCad footprint model definitions (${KICAD8_3DMODEL_DIR}/... etc.)
  * to verified official 3D package models, applying exact offset, scale, and rotation transforms.
  *
  * Strict EDA Quality Policy: Zero fake/approximate geometry when an official model is unavailable.
  */
 
-import * as THREE from 'three';
 import {
   Model3DReference,
   PCBFootprintInstance,
   SchematicSymbolInstance,
   SymbolDefinition,
 } from '../../core/types';
+import modelIndex from './generated/modelIndex.json';
 import { kicad3DSourceIndex, KiCad3DSourceEntry } from './kicad3DSourceIndex';
 import {
   kicad3DModelCache,
@@ -38,17 +38,11 @@ export interface ModelTransform {
   rotation: { x: number; y: number; z: number }; // In radians
 }
 
-export interface MaterialDict {
-  icMat: THREE.Material;
-  metalMat: THREE.Material;
-  tinMat: THREE.Material;
-  goldMat: THREE.Material;
-  silkMat: THREE.Material;
-  ceramicMat?: THREE.Material;
-}
-
 export type Resolved3DStatus =
+  /** An official model file is available */
   | 'resolved'
+  /** No official model exists; the known outline and height of the body are shown instead */
+  | 'simplified'
   | 'source_available'
   | 'unresolved'
   | 'validation_error';
@@ -66,7 +60,10 @@ export interface Resolved3DModel {
   packageType?: string;
   dimensions?: { length: number; width: number; height: number };
   transform: ModelTransform;
-  buildGeometry?: (mats: MaterialDict) => THREE.Group;
+  /** Path of the packed official model, relative to the models folder of the application */
+  modelFile?: string;
+  /** Height of the body above the board in mm, for a part without a model file */
+  bodyHeight?: number;
   unresolvedReason?: string;
   sourceEntry?: KiCad3DSourceEntry;
   validationErrors?: string[];
@@ -443,6 +440,17 @@ export const OFFICIAL_KICAD_3D_CATALOG: Record<string, Official3DModelMeta> = {
   },
 };
 
+/** Official model of each footprint, written by scripts/build/bundle-models.mjs */
+const MODEL_FILES: Record<string, string> = modelIndex.models;
+const FILES_BY_NAME = new Map(Object.entries(MODEL_FILES).map(([key, file]) => [key.slice(key.indexOf('/') + 1), file]));
+
+/** Body heights from the data sheets of parts that KiCad has no model for */
+const BODY_HEIGHTS: Record<string, number> = {
+  'usb_c_receptacle_hro_type-c-31-m-12': 3.2,
+  'sensirion_dfn-8-1ep_2.5x2.5mm_p0.5mm_ep1.1x1.7mm': 0.9,
+  l_12x12mm_h8mm: 8,
+};
+
 export class KiCad3DModelResolver {
   private static instance: KiCad3DModelResolver | null = null;
   private catalog = OFFICIAL_KICAD_3D_CATALOG;
@@ -497,6 +505,18 @@ export class KiCad3DModelResolver {
     const finalKey = colonIdx >= 0 ? baseName.slice(colonIdx + 1) : baseName;
 
     return finalKey.trim().toLowerCase();
+  }
+
+  /** Packed model for a KiCad model path or footprint id. Only exact names match. */
+  public findModelFile(...paths: Array<string | undefined>): string | undefined {
+    for (const path of paths) {
+      if (!path) continue;
+      const library = this.normalizeModelPath(path).replace(/\\/g, '/').split('/').slice(-2, -1)[0]?.toLowerCase();
+      const name = this.extractCatalogKey(path);
+      const file = (library && MODEL_FILES[`${library}/${name}`]) || FILES_BY_NAME.get(name);
+      if (file) return file;
+    }
+    return undefined;
   }
 
   /**
@@ -611,7 +631,7 @@ export class KiCad3DModelResolver {
   /**
    * Resolves official KiCad 3D model metadata and geometry generator.
    * Multi-tier resolution:
-   * 1. Rendered model exists in kicad-packages3D -> 'resolved'
+   * 1. Official model packed with the application -> 'resolved'; only the size known -> 'simplified'
    * 2. Mechanical CAD source exists in kicad-packages3D-source -> 'source_available' (no fake geometry)
    * 3. Neither exists -> 'unresolved' (no fake geometry)
    * Pre-render validation failure -> 'validation_error'
@@ -633,7 +653,7 @@ export class KiCad3DModelResolver {
           validationErrors: valResult.errors,
           unresolvedReason: `Pre-render validation failed: ${valResult.errors.join('; ')}`,
           transform: {
-            offset: { x: modelRef?.offsetX ?? 0, y: modelRef?.offsetY ?? 0, z: modelRef?.offsetZ ?? 0.04 },
+            offset: { x: modelRef?.offsetX ?? 0, y: modelRef?.offsetY ?? 0, z: modelRef?.offsetZ ?? 0 },
             scale: { x: 1, y: 1, z: 1 },
             rotation: { x: 0, y: 0, z: 0 },
           },
@@ -652,7 +672,7 @@ export class KiCad3DModelResolver {
       offset: {
         x: isCustomOverride && override?.customOffset?.x !== undefined ? override.customOffset.x : (modelRef?.offsetX ?? 0),
         y: isCustomOverride && override?.customOffset?.y !== undefined ? override.customOffset.y : (modelRef?.offsetY ?? 0),
-        z: isCustomOverride && override?.customOffset?.z !== undefined ? override.customOffset.z : (modelRef?.offsetZ ?? 0.04),
+        z: isCustomOverride && override?.customOffset?.z !== undefined ? override.customOffset.z : (modelRef?.offsetZ ?? 0),
       },
       scale: {
         x: isCustomOverride && override?.customScale?.x !== undefined ? override.customScale.x : (modelRef?.scaleX && modelRef.scaleX > 0 ? modelRef.scaleX : 1),
@@ -683,16 +703,8 @@ export class KiCad3DModelResolver {
       }
     }
 
-    if (!matchMeta) {
-      const allKeys = Object.keys(this.catalog);
-      for (const cand of candidateKeys) {
-        const found = allKeys.find((k) => k.includes(cand) || (cand.length >= 4 && cand.includes(k)));
-        if (found) {
-          matchMeta = this.catalog[found];
-          break;
-        }
-      }
-    }
+    const modelFile = this.findModelFile(isCustomOverride ? override?.customModelPath : undefined, modelRef?.modelPath, footprintDefId);
+    const bodyKey = candidateKeys.find((key) => BODY_HEIGHTS[key] !== undefined);
 
     // 5. Tier 2: Check 3D Model Source Catalog (kicad-packages3D-source)
     let sourceEntry: KiCad3DSourceEntry | undefined;
@@ -707,17 +719,26 @@ export class KiCad3DModelResolver {
     const primaryKey = candidateKeys[0] || footprintDefId || reference || 'Unknown';
     const cacheKey = footprintDefId || reference || primaryKey;
 
-    // Condition A: Rendered Model Exists
-    if (matchMeta) {
-      const meta = matchMeta;
+    // Condition A: an official model, or at least the measured body of the part
+    if (modelFile || bodyKey) {
+      const [library, name] = (modelFile ?? `${matchMeta?.library ?? ''}/${matchMeta?.filename ?? bodyKey}`).replace(/\.(flm|step)$/, '').split('/');
+      const meta = matchMeta ?? {
+        library: library.endsWith('.3dshapes') ? library : `${library}.3dshapes`,
+        filename: `${name}.step`,
+        format: 'step' as const,
+        packageType: name,
+        dimensions: undefined,
+      };
       const result: Resolved3DModel = {
-        status: 'resolved',
+        status: modelFile ? 'resolved' : 'simplified',
         officialModelPath: `${meta.library}/${meta.filename}`,
         format: meta.format,
         packageType: meta.packageType,
         dimensions: meta.dimensions,
         transform,
-        buildGeometry: (mats: MaterialDict) => this.generateOfficialGeometry(meta, mats, reference),
+        modelFile,
+        bodyHeight: modelFile ? undefined : BODY_HEIGHTS[bodyKey!],
+        unresolvedReason: modelFile ? undefined : 'KiCad has no model of this part. Its outline and height are shown instead.',
         sourceEntry,
         isCustomOverride,
       };
@@ -807,371 +828,6 @@ export class KiCad3DModelResolver {
     });
 
     return result;
-  }
-
-  /**
-   * Generates 1:1 millimeter accurate Three.js procedural geometry directly mapped
-   * from the official KiCad package specifications and dimensions.
-   */
-  private generateOfficialGeometry(
-    meta: Official3DModelMeta,
-    mats: MaterialDict,
-    refDesignator?: string
-  ): THREE.Group {
-    const group = new THREE.Group();
-    const pkg = meta.packageType.toUpperCase();
-    const dims = meta.dimensions;
-
-    // Material fallbacks
-    const ceramicMat = mats.ceramicMat || new THREE.MeshStandardMaterial({
-      color: 0xb45309,
-      roughness: 0.35,
-      metalness: 0.05,
-    });
-
-    // 1. SMD Chip Passives (0805, 0603, 0402, 1206, 1210)
-    if (meta.category === 'Resistor_SMD' || meta.category === 'Capacitor_SMD') {
-      const isCap = meta.category === 'Capacitor_SMD';
-      const bodyMat = isCap ? ceramicMat : mats.icMat;
-
-      // Central dielectric / resistive body
-      const bodyGeo = new THREE.BoxGeometry(dims.length, dims.width, dims.height);
-      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-      bodyMesh.position.set(0, 0, dims.height / 2);
-      group.add(bodyMesh);
-
-      // Silver / Tin Solder End Caps
-      const capWidth = dims.length * 0.25;
-      const capGeo = new THREE.BoxGeometry(capWidth, dims.width + 0.03, dims.height + 0.03);
-
-      const cap1 = new THREE.Mesh(capGeo, mats.tinMat);
-      cap1.position.set(-dims.length / 2 + capWidth / 2, 0, dims.height / 2);
-      group.add(cap1);
-
-      const cap2 = new THREE.Mesh(capGeo, mats.tinMat);
-      cap2.position.set(dims.length / 2 - capWidth / 2, 0, dims.height / 2);
-      group.add(cap2);
-
-      return group;
-    }
-
-    // 2. SMD LEDs (0805 LED)
-    if (meta.category === 'LED_SMD') {
-      const domeMat = new THREE.MeshStandardMaterial({
-        color: 0x22c55e,
-        roughness: 0.1,
-        metalness: 0.1,
-        emissive: 0x22c55e,
-        emissiveIntensity: 0.5,
-        transparent: true,
-        opacity: 0.88,
-      });
-
-      const chipGeo = new THREE.BoxGeometry(dims.length, dims.width, dims.height);
-      const chipMesh = new THREE.Mesh(chipGeo, domeMat);
-      chipMesh.position.set(0, 0, dims.height / 2);
-      group.add(chipMesh);
-
-      // Cathode indicator bar
-      const catGeo = new THREE.BoxGeometry(0.3, dims.width, 0.02);
-      const catMat = new THREE.MeshBasicMaterial({ color: 0x15803d });
-      const catMesh = new THREE.Mesh(catGeo, catMat);
-      catMesh.position.set(dims.length / 2 - 0.2, 0, dims.height + 0.005);
-      group.add(catMesh);
-
-      // Solder end caps
-      const capWidth = 0.45;
-      const capGeo = new THREE.BoxGeometry(capWidth, dims.width + 0.02, dims.height + 0.02);
-      const c1 = new THREE.Mesh(capGeo, mats.tinMat);
-      c1.position.set(-dims.length / 2 + capWidth / 2, 0, dims.height / 2);
-      group.add(c1);
-
-      const c2 = new THREE.Mesh(capGeo, mats.tinMat);
-      c2.position.set(dims.length / 2 - capWidth / 2, 0, dims.height / 2);
-      group.add(c2);
-
-      return group;
-    }
-
-    // 3. THT Axial Resistors / Diodes (DIN0207, DO-41)
-    if (meta.category === 'Resistor_THT' || meta.category === 'Diode_THT') {
-      const isDiode = meta.category === 'Diode_THT';
-      const bodyMat = isDiode ? mats.icMat : new THREE.MeshStandardMaterial({ color: 0xd4b886, roughness: 0.4 });
-      const radius = dims.width / 2;
-
-      // Cylinder Body
-      const bodyGeo = new THREE.CylinderGeometry(radius, radius, dims.length, 16);
-      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-      bodyMesh.rotation.y = Math.PI / 2;
-      bodyMesh.position.set(0, 0, radius + 0.15);
-      group.add(bodyMesh);
-
-      if (isDiode) {
-        // Silver Cathode Band
-        const ringGeo = new THREE.CylinderGeometry(radius + 0.02, radius + 0.02, 0.8, 16);
-        const ringMesh = new THREE.Mesh(ringGeo, mats.tinMat);
-        ringMesh.rotation.y = Math.PI / 2;
-        ringMesh.position.set(dims.length / 2 - 1.0, 0, radius + 0.15);
-        group.add(ringMesh);
-      }
-
-      // Bent Wire Leads
-      const wireRadius = 0.25;
-      const wireMat = mats.tinMat;
-
-      const lwH = new THREE.Mesh(new THREE.CylinderGeometry(wireRadius, wireRadius, 2.2, 8), wireMat);
-      lwH.rotation.z = Math.PI / 2;
-      lwH.position.set(-dims.length / 2 - 1.1, 0, radius + 0.15);
-      group.add(lwH);
-
-      const lwV = new THREE.Mesh(new THREE.CylinderGeometry(wireRadius, wireRadius, radius + 0.6, 8), wireMat);
-      lwV.rotation.x = Math.PI / 2;
-      lwV.position.set(-dims.length / 2 - 2.2, 0, (radius + 0.15) / 2);
-      group.add(lwV);
-
-      const rwH = new THREE.Mesh(new THREE.CylinderGeometry(wireRadius, wireRadius, 2.2, 8), wireMat);
-      rwH.rotation.z = Math.PI / 2;
-      rwH.position.set(dims.length / 2 + 1.1, 0, radius + 0.15);
-      group.add(rwH);
-
-      const rwV = new THREE.Mesh(new THREE.CylinderGeometry(wireRadius, wireRadius, radius + 0.6, 8), wireMat);
-      rwV.rotation.x = Math.PI / 2;
-      rwV.position.set(dims.length / 2 + 2.2, 0, (radius + 0.15) / 2);
-      group.add(rwV);
-
-      return group;
-    }
-
-    // 4. SOIC & Small Outline ICs (SOIC-8, SOIC-14, SOIC-16, TSSOP)
-    if (meta.category === 'Package_SO') {
-      const pinCount = pkg.includes('16') ? 16 : pkg.includes('14') ? 14 : 8;
-      const halfPins = pinCount / 2;
-      const pitch = pkg.includes('TSSOP') ? 0.65 : 1.27;
-
-      // Epoxy Molding Compound IC Body
-      const icGeo = new THREE.BoxGeometry(dims.width, dims.length, dims.height);
-      const icMesh = new THREE.Mesh(icGeo, mats.icMat);
-      icMesh.position.set(0, 0, dims.height / 2);
-      group.add(icMesh);
-
-      // Pin 1 Index Chamfer Notch
-      const notchGeo = new THREE.CircleGeometry(0.3, 16);
-      const notch = new THREE.Mesh(notchGeo, mats.silkMat);
-      notch.position.set(-dims.width / 2 + 0.6, dims.length / 2 - 0.6, dims.height + 0.005);
-      group.add(notch);
-
-      // Gull-wing Pins
-      for (let i = 0; i < halfPins; i++) {
-        const py = (i - (halfPins - 1) / 2) * pitch;
-
-        const pl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.38, 0.15), mats.tinMat);
-        pl.position.set(-dims.width / 2 - 0.5, py, 0.12);
-        group.add(pl);
-
-        const pr = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.38, 0.15), mats.tinMat);
-        pr.position.set(dims.width / 2 + 0.5, py, 0.12);
-        group.add(pr);
-      }
-
-      return group;
-    }
-
-    // 5. DIP Packages (Through-Hole Dual In-line)
-    if (meta.category === 'Package_DIP') {
-      const pinCount = pkg.includes('16') ? 16 : pkg.includes('14') ? 14 : 8;
-      const halfPins = pinCount / 2;
-      const pitch = 2.54;
-
-      const dipGeo = new THREE.BoxGeometry(dims.width, dims.length, dims.height);
-      const dipMesh = new THREE.Mesh(dipGeo, mats.icMat);
-      dipMesh.position.set(0, 0, dims.height / 2 + 0.8);
-      group.add(dipMesh);
-
-      // Pin 1 Index Notch
-      const notchGeo = new THREE.CircleGeometry(0.5, 16);
-      const notchMesh = new THREE.Mesh(notchGeo, mats.silkMat);
-      notchMesh.position.set(-dims.width / 2 + 1.0, dims.length / 2 - 1.0, dims.height + 0.805);
-      group.add(notchMesh);
-
-      // Through-hole legs
-      for (let i = 0; i < halfPins; i++) {
-        const py = (i - (halfPins - 1) / 2) * pitch;
-        const legGeo = new THREE.BoxGeometry(0.5, 0.3, 1.2);
-
-        const legL = new THREE.Mesh(legGeo, mats.tinMat);
-        legL.position.set(-dims.width / 2 - 0.25, py, 0.6);
-        group.add(legL);
-
-        const legR = new THREE.Mesh(legGeo, mats.tinMat);
-        legR.position.set(dims.width / 2 + 0.25, py, 0.6);
-        group.add(legR);
-      }
-
-      return group;
-    }
-
-    // 6. QFP / LQFP Packages (LQFP-48)
-    if (meta.category === 'Package_QFP') {
-      const bodySize = dims.width;
-      const icGeo = new THREE.BoxGeometry(bodySize, bodySize, dims.height);
-      const icMesh = new THREE.Mesh(icGeo, mats.icMat);
-      icMesh.position.set(0, 0, dims.height / 2);
-      group.add(icMesh);
-
-      // Pin 1 Index Marker
-      const dotGeo = new THREE.CircleGeometry(0.35, 16);
-      const dotMesh = new THREE.Mesh(dotGeo, mats.silkMat);
-      dotMesh.position.set(-bodySize / 2 + 0.9, bodySize / 2 - 0.9, dims.height + 0.005);
-      group.add(dotMesh);
-
-      // 4-Sided Gull-Wing Leads (12 pins per side for LQFP-48)
-      const pinsPerSide = 12;
-      const pitch = bodySize / (pinsPerSide + 1);
-      const pinLen = 1.2;
-      const pinW = 0.24;
-
-      for (let i = 0; i < pinsPerSide; i++) {
-        const offset = (i - (pinsPerSide - 1) / 2) * pitch;
-
-        const pl = new THREE.Mesh(new THREE.BoxGeometry(pinLen, pinW, 0.15), mats.tinMat);
-        pl.position.set(-bodySize / 2 - pinLen / 2 + 0.2, offset, 0.15);
-        group.add(pl);
-
-        const pr = new THREE.Mesh(new THREE.BoxGeometry(pinLen, pinW, 0.15), mats.tinMat);
-        pr.position.set(bodySize / 2 + pinLen / 2 - 0.2, offset, 0.15);
-        group.add(pr);
-
-        const pt = new THREE.Mesh(new THREE.BoxGeometry(pinW, pinLen, 0.15), mats.tinMat);
-        pt.position.set(offset, bodySize / 2 + pinLen / 2 - 0.2, 0.15);
-        group.add(pt);
-
-        const pb = new THREE.Mesh(new THREE.BoxGeometry(pinW, pinLen, 0.15), mats.tinMat);
-        pb.position.set(offset, -bodySize / 2 - pinLen / 2 + 0.2, 0.15);
-        group.add(pb);
-      }
-
-      return group;
-    }
-
-    // 7. SOT Transistors & Regulators (SOT-23, SOT-223)
-    if (meta.category === 'Package_TO_SOT_SMD') {
-      const isSot223 = pkg.includes('223');
-      const sotGeo = new THREE.BoxGeometry(dims.length, dims.width, dims.height);
-      const sotMesh = new THREE.Mesh(sotGeo, mats.icMat);
-      sotMesh.position.set(0, 0, dims.height / 2);
-      group.add(sotMesh);
-
-      // Gull-wing pins
-      const pinW = isSot223 ? 0.7 : 0.4;
-      const pinL = isSot223 ? 1.0 : 0.6;
-
-      const p1 = new THREE.Mesh(new THREE.BoxGeometry(pinW, pinL, 0.15), mats.tinMat);
-      p1.position.set(-0.95, -dims.width / 2 - pinL / 2, 0.12);
-      group.add(p1);
-
-      const p2 = new THREE.Mesh(new THREE.BoxGeometry(pinW, pinL, 0.15), mats.tinMat);
-      p2.position.set(0.95, -dims.width / 2 - pinL / 2, 0.12);
-      group.add(p2);
-
-      const p3 = new THREE.Mesh(new THREE.BoxGeometry(isSot223 ? 3.0 : pinW, pinL, 0.15), mats.tinMat);
-      p3.position.set(0, dims.width / 2 + pinL / 2, 0.12);
-      group.add(p3);
-
-      return group;
-    }
-
-    // 8. USB-C Receptacle (HRO TYPE-C-31-M-12)
-    if (meta.category === 'Connector_USB') {
-      // Metallic outer shield shell
-      const shellGeo = new THREE.BoxGeometry(dims.width, dims.length, dims.height);
-      const shellMesh = new THREE.Mesh(shellGeo, mats.metalMat);
-      shellMesh.position.set(0, 0, dims.height / 2);
-      group.add(shellMesh);
-
-      // Opening cavity
-      const mouthGeo = new THREE.BoxGeometry(dims.width - 0.8, 1.2, dims.height - 0.8);
-      const mouthMesh = new THREE.Mesh(mouthGeo, mats.icMat);
-      mouthMesh.position.set(0, -dims.length / 2 + 0.6, dims.height / 2);
-      group.add(mouthMesh);
-
-      // Central tongue
-      const tongueGeo = new THREE.BoxGeometry(dims.width - 2.2, 3.5, 0.65);
-      const tongueMesh = new THREE.Mesh(tongueGeo, mats.icMat);
-      tongueMesh.position.set(0, -0.5, dims.height / 2);
-      group.add(tongueMesh);
-
-      return group;
-    }
-
-    // 9. ESP32 RF Wireless Module (ESP32-WROOM-32)
-    if (meta.category === 'RF_Module') {
-      // Stainless Steel Shield Can
-      const canGeo = new THREE.BoxGeometry(18.0, 18.0, 2.8);
-      const canMesh = new THREE.Mesh(canGeo, mats.metalMat);
-      canMesh.position.set(0, 2.0, 1.4);
-      group.add(canMesh);
-
-      // Sub-PCB Antenna Section
-      const antSubGeo = new THREE.BoxGeometry(18.0, 6.5, 0.8);
-      const antSubMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.5 });
-      const antSubMesh = new THREE.Mesh(antSubGeo, antSubMat);
-      antSubMesh.position.set(0, -10.0, 0.4);
-      group.add(antSubMesh);
-
-      // Copper MIFA Antenna Trace
-      const mifaGeo = new THREE.BoxGeometry(14.0, 4.0, 0.04);
-      const mifaMesh = new THREE.Mesh(mifaGeo, mats.goldMat);
-      mifaMesh.position.set(0, -10.0, 0.82);
-      group.add(mifaMesh);
-
-      return group;
-    }
-
-    // 10. Tactile Push Button Switch (6x6mm)
-    if (meta.category === 'Button_Switch_THT' || meta.category === 'Button_Switch_SMD') {
-      const baseGeo = new THREE.BoxGeometry(dims.length, dims.width, 3.5);
-      const baseMesh = new THREE.Mesh(baseGeo, mats.icMat);
-      baseMesh.position.set(0, 0, 1.75);
-      group.add(baseMesh);
-
-      const topGeo = new THREE.BoxGeometry(dims.length - 0.2, dims.width - 0.2, 0.4);
-      const topMesh = new THREE.Mesh(topGeo, mats.metalMat);
-      topMesh.position.set(0, 0, 3.5);
-      group.add(topMesh);
-
-      const actGeo = new THREE.CylinderGeometry(1.6, 1.6, 1.8, 16);
-      const actMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 });
-      const actMesh = new THREE.Mesh(actGeo, actMat);
-      actMesh.rotation.x = Math.PI / 2;
-      actMesh.position.set(0, 0, 4.4);
-      group.add(actMesh);
-
-      return group;
-    }
-
-    // 11. Pin Headers (2.54mm pitch)
-    if (meta.category === 'Connector_PinHeader_2.54mm') {
-      const pinCount = pkg.includes('06') ? 6 : pkg.includes('04') ? 4 : 2;
-      const pitch = 2.54;
-      const baseL = pinCount * pitch;
-
-      const baseGeo = new THREE.BoxGeometry(2.5, baseL, 2.5);
-      const baseMesh = new THREE.Mesh(baseGeo, mats.icMat);
-      baseMesh.position.set(0, 0, 1.25);
-      group.add(baseMesh);
-
-      for (let i = 0; i < pinCount; i++) {
-        const py = (i - (pinCount - 1) / 2) * pitch;
-        const pinGeo = new THREE.BoxGeometry(0.64, 0.64, 6.0);
-        const pinMesh = new THREE.Mesh(pinGeo, mats.goldMat);
-        pinMesh.position.set(0, py, 3.0);
-        group.add(pinMesh);
-      }
-
-      return group;
-    }
-
-    return group;
   }
 }
 

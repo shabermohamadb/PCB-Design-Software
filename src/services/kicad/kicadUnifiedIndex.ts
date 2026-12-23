@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Central Unified KiCad Library Index
+ * FLOZ ECA — Central Unified KiCad Library Index
  * Conforms to Requirement 4 & Requirement 11:
  * - Single indexed database/cache containing metadata for all asset types:
  *     Symbols, Footprints, 3D Models, 3D Sources, Project Templates, Worksheet Templates

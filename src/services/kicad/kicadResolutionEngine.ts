@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Hierarchical 4-Tier KiCad Resolution Engine
+ * FLOZ ECA — Hierarchical 4-Tier KiCad Resolution Engine
  * Conforms to Requirements 3, 5, 6, and 7:
  * - Strict source-of-truth priority:
  *     Official KiCad Library > Project-Specific Library > User Custom Library > Generated Fallback

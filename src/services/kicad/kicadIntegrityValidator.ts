@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — KiCad Pre-PCB Comprehensive Integrity Validator
+ * FLOZ ECA — KiCad Pre-PCB Comprehensive Integrity Validator
  * Conforms to Requirement 12:
  * Before allowing any component into PCB layout, validates the complete chain:
  *   Symbol pins -> Footprint pads -> Pin numbering -> Pad positions ->

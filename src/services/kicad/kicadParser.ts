@@ -1,5 +1,5 @@
 /**
- * FloZ ECA - KiCad S-Expression Library Parser
+ * FLOZ ECA - KiCad S-Expression Library Parser
  * Recursive S-expression tokenizer and AST parser for KiCad v6+ (.kicad_sym & .kicad_mod) files.
  */
 
@@ -392,7 +392,7 @@ export class KiCadSymbolParser {
               const pinNum = numNode && typeof numNode[1] === 'string' ? numNode[1] : `${currentStorage.pins.length + 1}`;
               const isHidden = !!hideNode || item.some((tok) => tok === 'hide' || tok === '(hide yes)');
 
-              // Convert KiCad pin (outer tip with inward orientation) to FloZ convention (base with outward orientation)
+              // Convert KiCad pin (outer tip with inward orientation) to FLOZ convention (base with outward orientation)
               const kicadRad = (kicadRot * Math.PI) / 180;
               const baseX = px + Math.cos(kicadRad) * pinLen;
               const baseY = py - Math.sin(kicadRad) * pinLen;

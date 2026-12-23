@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Official KiCad 3D Model Source Index
+ * FLOZ ECA — Official KiCad 3D Model Source Index
  * Repository: https://gitlab.com/kicad/libraries/kicad-packages3D-source.git
  *
  * Catalogs mechanical CAD source files (FreeCAD .FCStd, OpenSCAD .scad, CadQuery/StepUp Python scripts)

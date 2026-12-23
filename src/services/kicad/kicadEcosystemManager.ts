@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Official KiCad Libraries Ecosystem Manager
+ * FLOZ ECA — Official KiCad Libraries Ecosystem Manager
  * Primary GitLab Group: https://gitlab.com/kicad/libraries
  *
  * Discovers, registers, and manages official KiCad repositories:

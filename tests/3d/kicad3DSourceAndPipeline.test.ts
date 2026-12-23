@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — Official KiCad 3D Model Source & Pipeline Architecture Test Suite
+ * FLOZ ECA — Official KiCad 3D Model Source & Pipeline Architecture Test Suite
  * Conforms to Official KiCad 3D Architecture Specifications:
  * - kicad-packages3D-source cataloging (.FCStd, .scad, CadQuery/StepUp .py)
  * - Strict multi-tier resolution:
@@ -85,7 +85,7 @@ describe('Multi-Tier 3D Resolution & Strict No-Fake-Geometry Policy', () => {
     expect(res.dimensions).toBeDefined();
     expect(res.dimensions?.length).toBe(2.0);
     expect(res.dimensions?.width).toBe(1.25);
-    expect(res.buildGeometry).toBeDefined();
+    expect(res.modelFile).toBe('Resistor_SMD/R_0805_2012Metric.flm');
   });
 
   it('Tier 2: marks "source_available" when source exists but rendered model is missing', () => {
@@ -103,7 +103,8 @@ describe('Multi-Tier 3D Resolution & Strict No-Fake-Geometry Policy', () => {
     expect(resWson.unresolvedReason).toContain('Official mechanical CAD source available');
 
     // STRICT EDA REQUIREMENT: Zero fake boxes or approximate meshes!
-    expect(resWson.buildGeometry).toBeUndefined();
+    expect(resWson.modelFile).toBeUndefined();
+    expect(resWson.bodyHeight).toBeUndefined();
 
     // 2. Sensor_Optical:AS7262 has a FreeCAD .FCStd source file
     const resAs = kicad3DModelResolver.resolve3DModel(
@@ -115,7 +116,8 @@ describe('Multi-Tier 3D Resolution & Strict No-Fake-Geometry Policy', () => {
     expect(resAs.status).toBe('source_available');
     expect(resAs.sourceEntry?.sourceFormat).toBe('FCStd');
     expect(resAs.sourceEntry?.generatorTool).toBe('FreeCAD');
-    expect(resAs.buildGeometry).toBeUndefined();
+    expect(resAs.modelFile).toBeUndefined();
+    expect(resAs.bodyHeight).toBeUndefined();
   });
 
   it('Tier 3: marks "unresolved" when neither rendered model nor source exists', () => {
@@ -130,7 +132,8 @@ describe('Multi-Tier 3D Resolution & Strict No-Fake-Geometry Policy', () => {
     expect(res.unresolvedReason).toContain('unavailable');
 
     // STRICT EDA REQUIREMENT: Zero fake boxes!
-    expect(res.buildGeometry).toBeUndefined();
+    expect(res.modelFile).toBeUndefined();
+    expect(res.bodyHeight).toBeUndefined();
   });
 });
 
@@ -262,7 +265,8 @@ describe('Pre-Render Validation Pipeline (Requirement 13)', () => {
     expect(res.status).toBe('validation_error');
     expect(res.validationErrors).toBeDefined();
     expect(res.validationErrors?.length).toBeGreaterThan(0);
-    expect(res.buildGeometry).toBeUndefined();
+    expect(res.modelFile).toBeUndefined();
+    expect(res.bodyHeight).toBeUndefined();
   });
 });
 

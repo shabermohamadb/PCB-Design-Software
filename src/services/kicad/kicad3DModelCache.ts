@@ -1,5 +1,5 @@
 /**
- * FloZ EDA — KiCad 3D Model Cache & Project Overrides Engine
+ * FLOZ ECA — KiCad 3D Model Cache & Project Overrides Engine
  * Conforms to Official KiCad 3D Architecture Requirement 6:
  * - Local model index & caching
  * - Tracking footprint name, model name, model path, source path, formats, generator info,

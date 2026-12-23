@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Official KiCad Footprint Library Manager
+ * FLOZ ECA - Official KiCad Footprint Library Manager
  * High-performance library manager providing lazy loading, LRU/Map caching,
  * instant indexed search, and seamless interoperability between official KiCad .kicad_mod files
  * and client-side PCB layout workflows.
