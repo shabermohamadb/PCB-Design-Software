@@ -1,5 +1,5 @@
 /**
- * FloZ EDA - Rules & Diagnostics Auto-Fix Engine
+ * FLOZ ECA - Rules & Diagnostics Auto-Fix Engine
  * Intelligently repairs safe ERC and DRC errors with single-transaction rollback.
  */
 
@@ -8,6 +8,8 @@ import { ERCEngine } from '../erc/ercEngine';
 import { DRCEngine } from '../drc/drcEngine';
 import { AutoRouter } from '../pcb/autoRouter';
 import { AutoPlacer } from '../pcb/autoPlacer';
+import { RatsnestGenerator } from '../pcb/ratsnest';
+import { ZoneEngine } from '../pcb/zoneEngine';
 import { AssetResolver } from '../library/assetResolver';
 import { footprintLibrary } from '../library/footprintLibrary';
 
@@ -71,23 +73,27 @@ export class AutoFixEngine {
       appliedFixes.push('Synchronized and placed updated footprints on PCB');
     }
 
-    // 2. Check DRC Unconnected Nets & Board Edge Violations
-    const drcViolations = DRCEngine.run(currentPrj);
-    const unconnectedViolations = drcViolations.filter((v) => v.code === 'DRC_UNCONNECTED_NET');
-    const boardEdgeViolations = drcViolations.filter((v) => v.code === 'DRC_BOARD_EDGE');
-
-    if (unconnectedViolations.length > 0) {
-      currentPrj = AutoRouter.routeProject(currentPrj);
-      appliedFixes.push(`Auto-routed ${unconnectedViolations.length} unconnected nets`);
-      fixedCount += unconnectedViolations.length;
+    // 2. Route missing connections. Only connections that really disappeared count as fixed.
+    const missing = RatsnestGenerator.generate(currentPrj.pcb).length;
+    if (missing > 0) {
+      const { project: routed, report } = AutoRouter.route(currentPrj);
+      if (report.routed > 0) {
+        currentPrj = routed;
+        appliedFixes.push(`Auto-routed ${report.routed} of ${report.requested} missing connections`);
+        fixedCount += report.routed;
+      }
     }
 
-    if (boardEdgeViolations.length > 0) {
-      // Re-run placement with wider margin
-      currentPrj = AutoPlacer.placeComponents(currentPrj, { boardMarginMm: 8.0 });
-      currentPrj = AutoRouter.routeProject(currentPrj);
-      appliedFixes.push(`Adjusted board outline margin to clear ${boardEdgeViolations.length} edge collisions`);
-      fixedCount += boardEdgeViolations.length;
+    // 3. Refill zones, which clears clearance errors left by moved parts
+    if (currentPrj.pcb.zones.length > 0) {
+      const errorsBefore = countErrors(currentPrj);
+      const refilled = { ...currentPrj, pcb: ZoneEngine.refillAllZones(currentPrj.pcb, currentPrj.designRules, currentPrj.netGraph) };
+      const cleared = errorsBefore - countErrors(refilled);
+      if (cleared > 0) {
+        currentPrj = refilled;
+        appliedFixes.push(`Refilled copper zones, clearing ${cleared} violations`);
+        fixedCount += cleared;
+      }
     }
 
     const remainingDrc = DRCEngine.run(currentPrj);
@@ -100,4 +106,8 @@ export class AutoFixEngine {
       updatedProject: currentPrj,
     };
   }
+}
+
+function countErrors(project: ApexProject): number {
+  return DRCEngine.run(project).filter((v) => v.severity === 'error').length;
 }

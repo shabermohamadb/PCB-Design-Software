@@ -1,7 +1,7 @@
 /**
- * Apex EDA - Interactive 45-Degree Octilinear PCB Router
- * Computes 45° multi-segment track paths, pad hit testing, same-net validation,
- * collision detection, and clearance halos.
+ * FLOZ ECA - Interactive 45-Degree Octilinear PCB Router
+ * Computes 45° multi-segment track paths, pad hit testing, same-net validation and exact
+ * clearance checks for tracks and vias while routing.
  */
 
 import {
@@ -12,7 +12,33 @@ import {
   Point2D,
   PCBLayerId,
   DesignRules,
+  NetGraph,
+  PCBVia,
 } from '@core/types';
+import {
+  CopperItem,
+  boardCopperLayers,
+  boardHoles,
+  collectCopperItems,
+  normalizeNet,
+  padCopperLayers,
+  padWorldPosition,
+  padWorldShape,
+  requiredClearance,
+  viaCopperLayers,
+} from '../pcb/boardItems';
+import {
+  boundsOverlap,
+  circleShape,
+  pointInPolygon,
+  pointToShapeDistance,
+  segmentShape,
+  shapeBounds,
+  shapeDistance,
+  shapeToOutlineDistance,
+  shapeToPolygonDistance,
+  CopperShape,
+} from '../geometry/shapes';
 
 export interface RouteSegment {
   x1: number;
@@ -24,9 +50,11 @@ export interface RouteSegment {
 export interface CollisionViolation {
   x: number;
   y: number;
-  obstacleType: 'pad' | 'track' | 'via';
+  obstacleType: 'pad' | 'track' | 'via' | 'hole' | 'edge' | 'keepout';
   obstacleNet: string;
+  /** Edge-to-edge distance in mm. Zero or less means the copper touches. */
   distance: number;
+  /** Edge-to-edge distance the design rules ask for */
   requiredClearance: number;
 }
 
@@ -142,7 +170,8 @@ export class InteractiveRouter {
   }
 
   /**
-   * Hits tests all footprint pads on the board against a world-space point.
+   * Finds the pad under a point. A pad that contains the point always wins; otherwise the nearest
+   * pad edge within half of `hitRadius` is used, so dense packages pick the pad that was meant.
    */
   public static findPadAtPosition(
     pcb: PCBData,
@@ -150,35 +179,23 @@ export class InteractiveRouter {
     layer?: PCBLayerId,
     hitRadius = 1.5
   ): PadHitInfo | null {
+    const copper = boardCopperLayers(pcb);
+    let best: PadHitInfo | null = null;
+    let bestScore = Infinity;
     for (const fp of pcb.footprints) {
-      const rad = (fp.rotation * Math.PI) / 180;
-      const cosR = Math.cos(rad);
-      const sinR = Math.sin(rad);
-
       for (const pad of fp.pads) {
-        if (layer && !pad.layers.includes(layer) && pad.type !== 'through_hole') {
-          continue;
-        }
-
-        const rx = pad.x * cosR - pad.y * sinR;
-        const ry = pad.x * sinR + pad.y * cosR;
-        const padAbs: Point2D = { x: fp.x + rx, y: fp.y + ry };
-
-        const padEffectiveRadius = Math.max(pad.width, pad.height, hitRadius) / 2 + 0.5;
-        const dist = Math.hypot(point.x - padAbs.x, point.y - padAbs.y);
-
-        if (dist <= padEffectiveRadius) {
-          return {
-            footprint: fp,
-            pad,
-            worldPos: padAbs,
-            netName: pad.netName || 'Default',
-          };
+        if (layer && pad.type !== 'npth' && !padCopperLayers(pad, copper).includes(layer)) continue;
+        const dist = pointToShapeDistance(point, padWorldShape(fp, pad));
+        if (dist > hitRadius / 2) continue;
+        const worldPos = padWorldPosition(fp, pad);
+        const score = Math.max(dist, 0) * 1000 + Math.hypot(point.x - worldPos.x, point.y - worldPos.y);
+        if (score < bestScore) {
+          bestScore = score;
+          best = { footprint: fp, pad, worldPos, netName: pad.netName || 'Default' };
         }
       }
     }
-
-    return null;
+    return best;
   }
 
   /**
@@ -191,6 +208,7 @@ export class InteractiveRouter {
     const cleanSource = (sourceNet || 'Default').trim();
     const cleanTarget = (targetNet || 'Default').trim();
 
+    // 'Default' marks copper that has not been given a net yet
     if (cleanSource === cleanTarget || cleanSource === 'Default' || cleanTarget === 'Default') {
       return { valid: true };
     }
@@ -202,7 +220,8 @@ export class InteractiveRouter {
   }
 
   /**
-   * Checks collisions of active route against other nets in PCB
+   * Checks a proposed route against everything it must keep clear of: pads, tracks, vias, unplated
+   * holes, the board edge and keepout areas.
    */
   public static checkCollisions(
     segments: RouteSegment[],
@@ -210,73 +229,92 @@ export class InteractiveRouter {
     layer: PCBLayerId,
     trackWidth: number,
     pcb: PCBData,
-    rules: DesignRules
+    rules: DesignRules,
+    netGraph?: NetGraph,
+    items: CopperItem[] = collectCopperItems(pcb)
   ): CollisionViolation[] {
-    const clearance = rules.defaultNetClass.clearance;
+    const shapes = segments.map((s) => segmentShape(s.x1, s.y1, s.x2, s.y2, trackWidth));
+    return this.checkCopper(shapes, normalizeNet(netName), [layer], pcb, rules, netGraph, items, 'track');
+  }
+
+  /** Checks a proposed via the same way, plus the drill spacing to every other hole */
+  public static checkViaCollisions(
+    via: Pick<PCBVia, 'x' | 'y' | 'diameter' | 'drillDiameter' | 'startLayer' | 'endLayer' | 'type'>,
+    netName: string,
+    pcb: PCBData,
+    rules: DesignRules,
+    netGraph?: NetGraph,
+    items: CopperItem[] = collectCopperItems(pcb)
+  ): CollisionViolation[] {
+    const layers = viaCopperLayers(via as PCBVia, boardCopperLayers(pcb));
+    const out = this.checkCopper([circleShape(via.x, via.y, via.diameter)], normalizeNet(netName), layers, pcb, rules, netGraph, items, 'via');
+    const minHole = rules.minClearance || 0.25;
+    boardHoles(pcb).forEach((h) => {
+      const gap = Math.hypot(h.x - via.x, h.y - via.y) - (h.diameter + via.drillDiameter) / 2;
+      if (gap < minHole - 1e-6) {
+        out.push({ x: h.x, y: h.y, obstacleType: 'hole', obstacleNet: h.label, distance: gap, requiredClearance: minHole });
+      }
+    });
+    return out;
+  }
+
+  private static checkCopper(
+    shapes: CopperShape[],
+    net: string,
+    layers: PCBLayerId[],
+    pcb: PCBData,
+    rules: DesignRules,
+    netGraph: NetGraph | undefined,
+    items: CopperItem[],
+    kind: 'track' | 'via'
+  ): CollisionViolation[] {
     const violations: CollisionViolation[] = [];
+    const bounds = shapes.map((s) => shapeBounds(s));
+    const nearest = (test: (s: CopperShape, i: number) => number) => shapes.reduce((d, s, i) => Math.min(d, test(s, i)), Infinity);
 
-    // Helper distance point to line segment
-    const distPointToSegment = (p: Point2D, s: RouteSegment): number => {
-      const l2 = (s.x2 - s.x1) ** 2 + (s.y2 - s.y1) ** 2;
-      if (l2 === 0) return Math.hypot(p.x - s.x1, p.y - s.y1);
-      let t = ((p.x - s.x1) * (s.x2 - s.x1) + (p.y - s.y1) * (s.y2 - s.y1)) / l2;
-      t = Math.max(0, Math.min(1, t));
-      const projX = s.x1 + t * (s.x2 - s.x1);
-      const projY = s.y1 + t * (s.y2 - s.y1);
-      return Math.hypot(p.x - projX, p.y - projY);
-    };
-
-    // 1. Check against foreign pads
-    pcb.footprints.forEach((fp) => {
-      const rad = (fp.rotation * Math.PI) / 180;
-      const cosR = Math.cos(rad);
-      const sinR = Math.sin(rad);
-
-      fp.pads.forEach((pad) => {
-        if (pad.netName === netName || !pad.layers.includes(layer)) return;
-
-        const rx = pad.x * cosR - pad.y * sinR;
-        const ry = pad.x * sinR + pad.y * cosR;
-        const padAbs: Point2D = { x: fp.x + rx, y: fp.y + ry };
-        const padRadius = Math.max(pad.width, pad.height) / 2;
-
-        segments.forEach((seg) => {
-          const dist = distPointToSegment(padAbs, seg);
-          const reqClearance = clearance + trackWidth / 2 + padRadius;
-          if (dist < reqClearance) {
-            violations.push({
-              x: padAbs.x,
-              y: padAbs.y,
-              obstacleType: 'pad',
-              obstacleNet: pad.netName || 'None',
-              distance: dist,
-              requiredClearance: reqClearance,
-            });
-          }
+    items.forEach((item) => {
+      if (item.netName === net || !item.layers.some((l) => layers.includes(l))) return;
+      const required = requiredClearance(net, item.netName, rules, netGraph);
+      const dist = nearest((s, i) => (boundsOverlap(bounds[i], item.bounds, required) ? shapeDistance(s, item.shape) : Infinity));
+      if (dist < required - 1e-6) {
+        violations.push({
+          x: item.anchor.x,
+          y: item.anchor.y,
+          obstacleType: item.kind,
+          obstacleNet: item.netName || 'None',
+          distance: dist,
+          requiredClearance: required,
         });
-      });
+      }
     });
 
-    // 2. Check against foreign tracks
-    pcb.tracks.forEach((track) => {
-      if (track.netName === netName || track.layer !== layer) return;
+    const edge = rules.boardEdgeClearance || 0;
+    boardHoles(pcb).forEach((h) => {
+      if (h.plated) return;
+      const required = h.kind === 'mounting' ? edge : requiredClearance(net, '', rules, netGraph);
+      const dist = nearest((s) => shapeDistance(s, circleShape(h.x, h.y, h.diameter)));
+      if (dist < required - 1e-6) {
+        violations.push({ x: h.x, y: h.y, obstacleType: 'hole', obstacleNet: h.label, distance: dist, requiredClearance: required });
+      }
+    });
 
-      segments.forEach((seg) => {
-        // Midpoint check for trace proximity
-        const mid: Point2D = { x: (track.x1 + track.x2) / 2, y: (track.y1 + track.y2) / 2 };
-        const dist = distPointToSegment(mid, seg);
-        const reqClearance = clearance + (trackWidth + track.width) / 2;
-        if (dist < reqClearance) {
-          violations.push({
-            x: mid.x,
-            y: mid.y,
-            obstacleType: 'track',
-            obstacleNet: track.netName,
-            distance: dist,
-            requiredClearance: reqClearance,
-          });
+    if ((pcb.boardOutline || []).length >= 3) {
+      shapes.forEach((s) => {
+        const inside = s.core.every((p) => pointInPolygon(p, pcb.boardOutline));
+        const gap = shapeToOutlineDistance(s, pcb.boardOutline);
+        if (!inside || gap < edge - 1e-6) {
+          violations.push({ x: s.core[0].x, y: s.core[0].y, obstacleType: 'edge', obstacleNet: 'Board edge', distance: inside ? gap : -1, requiredClearance: edge });
         }
       });
+    }
+
+    (pcb.keepouts || []).forEach((k) => {
+      if (!(kind === 'track' ? k.noTracks : k.noVias) || k.points.length < 3) return;
+      if (k.layer !== 'All' && !layers.includes(k.layer)) return;
+      const dist = nearest((s) => shapeToPolygonDistance(s, k.points));
+      if (dist < -1e-6) {
+        violations.push({ x: k.points[0].x, y: k.points[0].y, obstacleType: 'keepout', obstacleNet: 'Keepout', distance: dist, requiredClearance: 0 });
+      }
     });
 
     return violations;

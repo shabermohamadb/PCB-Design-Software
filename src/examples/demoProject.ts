@@ -735,7 +735,8 @@ export function createDemoProject(): ApexProject {
         Power: {
           name: 'Power',
           description: 'High Current Power Traces',
-          clearance: 0.3,
+          // 0.2 mm keeps power pins of 0.5 mm pitch packages routable
+          clearance: 0.2,
           trackWidth: 0.5,
           viaDiameter: 0.9,
           viaDrill: 0.45,
@@ -853,6 +854,7 @@ export function createBlankProject(name = 'Untitled Board'): ApexProject {
       zones: [],
       keepouts: [],
       graphics: [],
+      texts: [],
       dimensions: [],
     },
     netGraph: {

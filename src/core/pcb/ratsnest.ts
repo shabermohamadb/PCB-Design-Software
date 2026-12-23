@@ -1,9 +1,11 @@
 /**
- * Apex EDA - Dynamic Ratsnest Minimum Spanning Tree (MST) Generator
- * Computes shortest unrouted airwires between connected net pads.
+ * FLOZ ECA - Ratsnest generator
+ * Shortest set of airwires still needed to join every pad of each net, given the copper that is
+ * really on the board (tracks, vias, layers and filled zones).
  */
 
-import { PCBData, Point2D } from '@core/types';
+import { PCBData, Point2D } from '../types';
+import { CopperCluster, CopperConnectivity } from './copperConnectivity';
 
 export interface RatsnestLine {
   id: string;
@@ -14,99 +16,51 @@ export interface RatsnestLine {
   y2: number;
 }
 
+/** Points of a cluster an airwire may start from */
+function anchors(cluster: CopperCluster): Point2D[] {
+  const pts: Point2D[] = [];
+  cluster.items.forEach((item) => {
+    if (item.track) pts.push({ x: item.track.x1, y: item.track.y1 }, { x: item.track.x2, y: item.track.y2 });
+    else pts.push(item.anchor);
+  });
+  return pts;
+}
+
 export class RatsnestGenerator {
   public static generate(pcb: PCBData): RatsnestLine[] {
     const lines: RatsnestLine[] = [];
 
-    // Group pad positions by Net Name
-    const padsByNet: Map<string, Array<{ x: number; y: number; padId: string; fpRef: string }>> = new Map();
+    CopperConnectivity.clustersByNet(pcb).forEach((all, netName) => {
+      // Copper without a pad does not need connecting; DRC reports it separately as dangling
+      const clusters = all.filter((c) => c.items.some((i) => i.kind === 'pad'));
+      if (clusters.length < 2) return;
 
-    pcb.footprints.forEach((fp) => {
-      const rad = (fp.rotation * Math.PI) / 180;
-      const cosR = Math.cos(rad);
-      const sinR = Math.sin(rad);
+      const points = clusters.map(anchors);
+      const n = clusters.length;
+      const best = Array.from({ length: n }, () => ({ dist: Infinity, from: 0, a: points[0][0], b: points[0][0] }));
+      const inTree = new Array<boolean>(n).fill(false);
 
-      fp.pads.forEach((pad) => {
-        if (!pad.netName || pad.netName.trim() === '') return;
-
-        // Calculate absolute pad coordinate on PCB
-        const rx = pad.x * cosR - pad.y * sinR;
-        const ry = pad.x * sinR + pad.y * cosR;
-        const absX = fp.x + rx;
-        const absY = fp.y + ry;
-
-        if (!padsByNet.has(pad.netName)) {
-          padsByNet.set(pad.netName, []);
-        }
-
-        padsByNet.get(pad.netName)!.push({
-          x: absX,
-          y: absY,
-          padId: pad.id,
-          fpRef: fp.reference,
-        });
-      });
-    });
-
-    // For each net with >= 2 pads, compute Minimum Spanning Tree (MST)
-    padsByNet.forEach((pads, netName) => {
-      if (pads.length < 2) return;
-
-      // Check which pads are already connected by existing copper tracks
-      const isPadConnected = (p1: Point2D, p2: Point2D): boolean => {
-        // Direct track connection check (within tolerance)
-        return pcb.tracks.some((t) => {
-          if (t.netName !== netName) return false;
-          const d1 = Math.hypot(t.x1 - p1.x, t.y1 - p1.y);
-          const d2 = Math.hypot(t.x2 - p2.x, t.y2 - p2.y);
-          const d3 = Math.hypot(t.x1 - p2.x, t.y1 - p2.y);
-          const d4 = Math.hypot(t.x2 - p1.x, t.y2 - p1.y);
-          return (d1 < 0.8 && d2 < 0.8) || (d3 < 0.8 && d4 < 0.8);
-        });
-      };
-
-      // Prim's MST Algorithm for remaining unrouted connections
-      const inTree = new Array(pads.length).fill(false);
-      inTree[0] = true;
-      let connectedCount = 1;
-
-      while (connectedCount < pads.length) {
-        let minDist = Infinity;
-        let bestU = -1;
-        let bestV = -1;
-
-        for (let u = 0; u < pads.length; u++) {
-          if (!inTree[u]) continue;
-          for (let v = 0; v < pads.length; v++) {
-            if (inTree[v]) continue;
-
-            const dist = Math.hypot(pads[u].x - pads[v].x, pads[u].y - pads[v].y);
-            if (dist < minDist) {
-              minDist = dist;
-              bestU = u;
-              bestV = v;
+      const relax = (u: number) => {
+        for (let v = 0; v < n; v++) {
+          if (inTree[v]) continue;
+          for (const a of points[u]) {
+            for (const b of points[v]) {
+              const dist = Math.hypot(a.x - b.x, a.y - b.y);
+              if (dist < best[v].dist) best[v] = { dist, from: u, a, b };
             }
           }
         }
+      };
 
-        if (bestV !== -1 && bestU !== -1) {
-          inTree[bestV] = true;
-          connectedCount++;
-
-          // If not already routed with tracks, emit ratsnest line
-          if (!isPadConnected(pads[bestU], pads[bestV])) {
-            lines.push({
-              id: `rat_${netName}_${bestU}_${bestV}`,
-              netName,
-              x1: pads[bestU].x,
-              y1: pads[bestU].y,
-              x2: pads[bestV].x,
-              y2: pads[bestV].y,
-            });
-          }
-        } else {
-          break;
-        }
+      inTree[0] = true;
+      relax(0);
+      for (let k = 1; k < n; k++) {
+        let v = -1;
+        for (let i = 0; i < n; i++) if (!inTree[i] && (v < 0 || best[i].dist < best[v].dist)) v = i;
+        const { a, b, from } = best[v];
+        lines.push({ id: `rat_${netName}_${from}_${v}`, netName, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+        inTree[v] = true;
+        relax(v);
       }
     });
 

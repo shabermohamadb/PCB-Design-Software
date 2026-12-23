@@ -1,4 +1,7 @@
 export * from './layers';
+export * from './boardItems';
+export * from './graphics';
+export * from './copperConnectivity';
 export * from './ratsnest';
 export * from './pcbViewportHelper';
 export * from './zoneEngine';
