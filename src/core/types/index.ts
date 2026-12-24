@@ -673,7 +673,7 @@ export interface ProjectMetadata {
 }
 
 export interface ProjectSettings {
-  gridSpacingSchematic: number; // default 2.54mm / 100mil
+  gridSpacingSchematic: number; // default 1.27mm / 50mil
   gridSpacingPCB: number; // default 0.5mm / 20mil
   snapToGrid: boolean;
   snapToObjects: boolean;

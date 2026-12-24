@@ -36,7 +36,7 @@ test('schematic editing: move with its wire, rotate, copy, delete, value', async
   await page.keyboard.press('Escape');
   await dragTo(page, 'schematic-canvas', { x: 80, y: 60 }, { x: 80, y: 80 });
   let p = await synced(page);
-  expect(sheetOf(p).symbols.find((s) => s.reference === 'R1')).toMatchObject({ x: 80, y: 80 });
+  expect(sheetOf(p).symbols.find((s) => s.reference === 'R1')).toMatchObject({ x: 80.01, y: 80.01 });
   expect(netOf(p, 'R1', '2')).toBeDefined();
   expect(netOf(p, 'R1', '2')).toEqual(netOf(p, 'D1', 'A'));
   await openTab(page, 'Schematic Capture');

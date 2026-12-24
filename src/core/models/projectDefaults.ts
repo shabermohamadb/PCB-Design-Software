@@ -102,7 +102,8 @@ export function projectDefaults(): Pick<ApexProject, 'designRules' | 'ercConfig'
       revision: '1.0',
     },
     settings: {
-      gridSpacingSchematic: 1,
+      // 50 mil, the spacing of the pins of every symbol
+      gridSpacingSchematic: 1.27,
       gridSpacingPCB: 0.5,
       snapToGrid: true,
       snapToObjects: true,

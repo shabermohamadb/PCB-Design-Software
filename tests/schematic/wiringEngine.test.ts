@@ -413,8 +413,10 @@ describe('Projects', () => {
     ];
     const old = JSON.parse(ProjectSerializer.serialize(project({ ...base, wires })));
     old.metadata.schemaVersion = '2.0';
+    old.settings.gridSpacingSchematic = 1;
     const read = ProjectSerializer.deserialize(JSON.stringify(old)).schematic.sheets[0];
     expect(nets(read)).toEqual(['C1.1 R1.2 R2.1']);
+    expect(ProjectSerializer.deserialize(JSON.stringify(old)).settings.gridSpacingSchematic).toBe(1.27);
     expect(read.junctions).toHaveLength(1);
     expect(read.wires.every((w) => w.x1 === w.x2 || w.y1 === w.y2)).toBe(true);
   });

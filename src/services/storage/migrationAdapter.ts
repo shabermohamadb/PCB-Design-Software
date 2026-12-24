@@ -228,6 +228,10 @@ export class ProjectMigrationAdapter {
       footprints: list(own.footprints, 'library footprints', (i) => named(i) && Array.isArray(i.pads) && i.pads.every(isPoint) && Array.isArray(i.shapes) && i.shapes.every(shape) && bounds(i.courtyard)),
     };
 
+    const settings = withDefaults(defaults.settings, source.settings);
+    // The former default, on which no pin of the library lies
+    if (schema < 2.1 && settings.gridSpacingSchematic === 1) settings.gridSpacingSchematic = defaults.settings.gridSpacingSchematic;
+
     const project = {
       ...source,
       library: library.symbols.length + library.footprints.length > 0 ? library : undefined,
@@ -240,7 +244,7 @@ export class ProjectMigrationAdapter {
       drcConfig: withDefaults(defaults.drcConfig, source.drcConfig),
       simConfig: withDefaults(defaults.simConfig, source.simConfig),
       mfgConfig: withDefaults(defaults.mfgConfig, source.mfgConfig),
-      settings: withDefaults(defaults.settings, source.settings),
+      settings,
     } as ApexProject;
     return { project, warnings: Array.from(new Set(warnings)) };
   }
