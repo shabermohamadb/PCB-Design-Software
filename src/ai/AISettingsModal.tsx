@@ -1,14 +1,9 @@
 import React, { useState } from 'react';
 import { AISettings, ContextLevel } from './types';
-import { AIProviderFactory } from './providers/aiProvider';
 import {
   Sparkles,
   Key,
   Layers,
-  ShieldCheck,
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
   Eye,
   EyeOff,
   X,
@@ -30,22 +25,8 @@ export const AISettingsModal: React.FC<Props> = ({
 }) => {
   const [localSettings, setLocalSettings] = useState<AISettings>({ ...settings });
   const [showApiKey, setShowApiKey] = useState(false);
-  const [testStatus, setTestStatus] = useState<{ testing: boolean; result?: { ok: boolean; message: string } }>({
-    testing: false,
-  });
 
   if (!isOpen) return null;
-
-  const handleTestConnection = async () => {
-    setTestStatus({ testing: true });
-    try {
-      const provider = AIProviderFactory.createProvider(localSettings);
-      const res = await provider.testConnection();
-      setTestStatus({ testing: false, result: res });
-    } catch (err: any) {
-      setTestStatus({ testing: false, result: { ok: false, message: err.message } });
-    }
-  };
 
   const handleSave = () => {
     onSaveSettings(localSettings);
@@ -217,44 +198,10 @@ export const AISettingsModal: React.FC<Props> = ({
               ))}
             </div>
           </div>
-
-          {/* Connection Status Check */}
-          <div className="pt-2 border-t border-cad-border flex items-center justify-between">
-            <button
-              type="button"
-              onClick={handleTestConnection}
-              disabled={testStatus.testing}
-              className="px-2 py-0.5 bg-cad-subpanel hover:bg-cad-surfaceHover text-cad-text border border-cad-border rounded-xs text-[11px] flex items-center gap-1.5 font-medium transition-colors duration-fast"
-            >
-              {testStatus.testing ? <RefreshCw size={11} className="animate-spin" /> : <ShieldCheck size={11} className="text-emerald-500" />}
-              <span>Test Neural Link</span>
-            </button>
-
-            {testStatus.result && (
-              <div
-                className={`text-[11px] font-mono flex items-center gap-1 ${
-                  testStatus.result.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
-                }`}
-              >
-                {testStatus.result.ok ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                <span className="truncate max-w-[200px]">{testStatus.result.message}</span>
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Footer */}
-        <div className="h-9 bg-cad-header border-t border-cad-border px-3.5 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={handleTestConnection}
-            disabled={testStatus.testing}
-            className="px-2 py-0.5 bg-cad-subpanel hover:bg-cad-surfaceHover text-cad-text rounded-xs text-xs font-mono font-medium flex items-center gap-1.5 border border-cad-border transition-colors duration-fast"
-          >
-            <RefreshCw size={11} className={testStatus.testing ? 'animate-spin text-blue-500' : 'text-cad-textMuted'} />
-            <span>{testStatus.testing ? 'Testing...' : 'Test Connection'}</span>
-          </button>
-
+        <div className="h-9 bg-cad-header border-t border-cad-border px-3.5 flex items-center justify-end">
           <div className="flex items-center space-x-1.5">
             <button
               onClick={onClose}

@@ -24,10 +24,6 @@ export class LocalEngineeringEngine implements IAIProvider {
     };
   }
 
-  public async testConnection(): Promise<{ ok: boolean; message: string }> {
-    return { ok: true, message: 'FLOZ Local Offline Engineering Engine is operational and ready.' };
-  }
-
   public async listModels(): Promise<string[]> {
     return ['floz-local-eda-v3'];
   }
