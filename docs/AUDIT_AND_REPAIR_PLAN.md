@@ -39,6 +39,19 @@ Priorities: **P0** gives a wrong board or loses work, **P1** breaks a main workf
 | Tests that expected the wrong results | Corrected, with the reason in the commit |
 | Documents call everything verified | Moved to `docs/history` |
 
+## Schematic wiring
+
+| Found | Repair |
+| --- | --- |
+| Anything within 0.15 mm counted as connected | Exact contact (0.01 mm for rounding). Gaps in old projects are closed once when they are opened |
+| Tidying overlapping wires removed the end that made a connection | Branches are found first, then wires are merged and cut there |
+| Moving a part could lay a wire corner on another net | The new route is checked against every pin and wire of other nets |
+| Dots and connections could disagree | Dots follow from the wires. Removing a dot from a crossing separates the nets |
+| Library pins were off the 1.27 mm grid, and the default grid was 1 mm | Pins and default grid are both on 1.27 mm. Project format 2.1 |
+| Snapping took a pin one grid step away | The nearest connection wins only when it is closer than the grid point |
+
+The rules are in `src/core/schematic/wiring.ts`. `npm run check:kicad` compares the netlists with KiCad's.
+
 ## Not repaired
 
 See "Known limits" in the [README](../README.md).

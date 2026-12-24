@@ -6,7 +6,7 @@ FLOZ ECA (Electronic Circuit Architect) is a program for designing circuit board
 
 ## What it does
 
-- **Schematic:** parts with several units, wires, buses, labels, power symbols, several and nested sheets. Wires stay attached when parts move.
+- **Schematic:** parts with several units, wires, buses, labels, power symbols, several and nested sheets. Wires snap to pins, wires and the grid, and stay attached when parts move, turn or are mirrored. The netlist is calculated from exact contact, not from closeness.
 - **Board:** up to eight copper layers, interactive routing with 45°, 90° and free angles, differential pairs, vias, copper zones with thermal spokes, and an automatic router.
 - **Checks:** electrical rules (ERC) and design rules (DRC): shorts, clearances, track widths, vias, holes, board edge, missing connections, courtyards, keepouts and silkscreen. All distances are calculated on the exact copper shapes.
 - **3D view:** the real copper, mask and holes, with 220 KiCad models.
@@ -37,6 +37,7 @@ Open `http://localhost:5173`. Node.js 22 or later is needed. More in [Setup](doc
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm test` | Engine and integration tests |
 | `npm run test:e2e`, `npm run test:desktop` | Tests of the running program |
+| `npm run check:kicad` | Compares netlists with KiCad 7 (needs `kicad-cli`) |
 
 ## Known limits
 
@@ -46,6 +47,18 @@ Open `http://localhost:5173`. Node.js 22 or later is needed. More in [Setup](doc
 - The automatic router works for boards of moderate size. It says which connections are still open.
 - Accounts and cloud storage need your own Supabase project and were not tested against a real one.
 - `src-tauri` is unfinished and not supported.
+
+## Wiring a schematic
+
+| To do this | Do this |
+| --- | --- |
+| Draw a wire | Click a free pin or wire end, or press W. Click for each corner. Click a pin or wire to finish, double-click to finish in free space |
+| Join two crossing wires | Press J and click the crossing. Without a dot, crossing wires are not connected |
+| Move, turn or mirror a part | Drag it. R turns it, X or M mirrors it left to right, and Y mirrors it top to bottom, also during the drag |
+| Move the end of a wire | Select the wire and drag its end |
+| Stop drawing | Escape |
+
+Diamonds mark pins that are not connected and squares mark loose wire ends. A wire end on a wire, and a pin on a wire, always connect and get a dot.
 
 ## Structure
 
