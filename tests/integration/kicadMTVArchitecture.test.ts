@@ -165,7 +165,7 @@ describe('KiCad MTV Architecture Suite', () => {
       };
 
       const migrated = ProjectMigrationAdapter.migrate(legacyPayload);
-      expect(migrated.metadata.schemaVersion).toBe('2.0');
+      expect(migrated.metadata.schemaVersion).toBe('2.1');
       expect(migrated.pcb.stackup).toBeDefined();
       expect(migrated.pcb.stackup.length).toBeGreaterThanOrEqual(3);
     });
@@ -176,11 +176,11 @@ describe('KiCad MTV Architecture Suite', () => {
       });
 
       const parsed = ProjectSerializer.deserialize(legacyJson);
-      expect(parsed.metadata.schemaVersion).toBe('2.0');
+      expect(parsed.metadata.schemaVersion).toBe('2.1');
 
       const serialized = ProjectSerializer.serialize(parsed);
       const reparsed = ProjectSerializer.deserialize(serialized);
-      expect(reparsed.metadata.schemaVersion).toBe('2.0');
+      expect(reparsed.metadata.schemaVersion).toBe('2.1');
     });
   });
 });

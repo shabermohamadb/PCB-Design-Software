@@ -6,7 +6,6 @@
 import { ApexProject, Point2D, SchematicPin, SchematicSheet, SchematicSymbolInstance, SymbolDefinition, SymbolGraphicShape } from '@core/types';
 import { APP_NAME } from '@core/appInfo';
 import { SelectedItem } from '@core/selection';
-import { NetConnectivitySolver } from '@core/schematic/connectivity';
 import { SchematicHelper } from '@core/schematic/helper';
 import { busEntryEnd, itemBounds } from '@core/schematic/sheetEdit';
 import { sheetPinPosition } from '@core/schematic/connectivity';
@@ -309,9 +308,12 @@ export interface SheetDrawing {
   size: { width: number; height: number };
   /** Net of every wire, given only while a net is highlighted */
   highlight: { net: string; wireNets: Record<string, string> } | null;
+  /** Pins with nothing on them, and wire ends that reach nothing */
+  openPins: Point2D[];
+  looseEnds: Point2D[];
 }
 
-export function drawSheet(ctx: CanvasRenderingContext2D, { project, sheet, selection, colors, view, size, highlight }: SheetDrawing): void {
+export function drawSheet(ctx: CanvasRenderingContext2D, { project, sheet, selection, colors, view, size, highlight, openPins, looseEnds }: SheetDrawing): void {
   const { zoom } = view;
   const visible = { minX: -view.panX / zoom, minY: -view.panY / zoom, maxX: (size.width - view.panX) / zoom, maxY: (size.height - view.panY) / zoom };
   const selected = new Set(selection.map((i) => `${i.kind}:${i.id}`));
@@ -377,28 +379,22 @@ export function drawSheet(ctx: CanvasRenderingContext2D, { project, sheet, selec
     ctx.fill();
   });
 
-  // Pins with nothing on them get a small ring
-  const occupied = new Set<string>();
-  const occupy = (x: number, y: number) => occupied.add(NetConnectivitySolver.ptKey(x, y));
-  sheet.wires.forEach((w) => {
-    occupy(w.x1, w.y1);
-    occupy(w.x2, w.y2);
-  });
-  [...sheet.labels, ...sheet.powerSymbols, ...sheet.junctions, ...(sheet.noConnects ?? [])].forEach((p) => occupy(p.x, p.y));
-
   sheet.symbols.forEach((sym) => {
     const b = SchematicHelper.getSymbolBoundingBox(sym);
     if (b.maxX + 40 < visible.minX || b.minX - 40 > visible.maxX || b.maxY + 5 < visible.minY || b.minY - 5 > visible.maxY) return;
     drawSymbol(ctx, sym, colors, zoom, { selected: isSelected('symbol', sym.id) });
-    sym.pins.forEach((pin) => {
-      const p = SchematicHelper.getSymbolPinWorldPosition(sym, pin);
-      if (pin.electricalType === 'not_connected' || occupied.has(NetConnectivitySolver.ptKey(p.x, p.y))) return;
-      ctx.strokeStyle = colors.isLight ? '#b45309' : '#fbbf24';
-      ctx.lineWidth = Math.max(1 / zoom, 0.15);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(2 / zoom, 0.45), 0, Math.PI * 2);
-      ctx.stroke();
-    });
+  });
+  // Pins with nothing on them get a small ring, loose wire ends a small square
+  ctx.strokeStyle = colors.isLight ? '#b45309' : '#fbbf24';
+  ctx.lineWidth = Math.max(1 / zoom, 0.15);
+  openPins.forEach((p) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(2 / zoom, 0.45), 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  looseEnds.forEach((p) => {
+    const r = Math.max(2.5 / zoom, 0.5);
+    ctx.strokeRect(p.x - r, p.y - r, 2 * r, 2 * r);
   });
 
   (sheet.noConnects ?? []).forEach((n) => {

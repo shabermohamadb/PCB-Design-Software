@@ -40,6 +40,7 @@ import { NetConnectivitySolver } from '@core/schematic/connectivity';
 import { emptySheet } from '@core/models/projectDefaults';
 import { newId } from '@core/util/uuid';
 import {
+  addJunction,
   addWirePath,
   allItems,
   copyItems,
@@ -47,17 +48,21 @@ import {
   createSymbol,
   deleteItems,
   elbowPath,
+  flipItems,
   hitTest,
-  isConnectionPoint,
   itemsInBox,
   mirrorItems,
   moveItems,
-  nearestConnection,
+  moveWireEnd,
+  nearestCrossing,
   pasteItems,
+  pasteTouches,
   rotateItems,
   SelectionFilter,
   SheetClip,
   sheetBounds,
+  snapToConnection,
+  tidyWires,
 } from '@core/schematic/sheetEdit';
 import { libraryRegistry } from '@services/libraries/libraryRegistry';
 import { platform } from '../../platform';
@@ -98,7 +103,10 @@ interface Props {
 type Gesture =
   | { kind: 'pan'; clientX: number; clientY: number; panX: number; panY: number; button: number }
   | { kind: 'box'; from: Point2D; add: boolean }
-  | { kind: 'move'; from: Point2D; sheet: SchematicSheet; items: SelectedItem[]; moved: boolean; dx: number; dy: number };
+  /** Pressed on a pin: a click goes on drawing, a drag draws until the button is released */
+  | { kind: 'wire'; clientX: number; clientY: number }
+  | { kind: 'end'; wire: string; which: 'start' | 'end'; sheet: SchematicSheet; to: Point2D | null }
+  | { kind: 'move'; from: Point2D; sheet: SchematicSheet; items: SelectedItem[]; moved: boolean; turned?: boolean; dx: number; dy: number };
 
 interface TextEntry {
   tool: 'label' | 'power' | 'text';
@@ -160,6 +168,8 @@ export const SchematicEditor: React.FC<Props> = ({
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [cursor, setCursor] = useState<Point2D>({ x: 0, y: 0 });
   const [path, setPath] = useState<Point2D[]>([]);
+  /** The wire was started from a pin with the select tool, which comes back when it is finished */
+  const [quickWire, setQuickWire] = useState(false);
   const [elbow, setElbow] = useState<'auto' | 'flipped'>('auto');
   const [turn, setTurn] = useState<{ rotation: 0 | 90 | 180 | 270; mirrorX: boolean }>({ rotation: 0, mirrorX: false });
   const [entry, setEntry] = useState<TextEntry | null>(null);
@@ -188,12 +198,16 @@ export const SchematicEditor: React.FC<Props> = ({
     (next: EditorTool) => {
       setToolState(next);
       setPath([]);
+      setQuickWire(false);
       setEntry(null);
       setOpenViolation(null);
       onPlaceSymbol(null);
     },
     [onPlaceSymbol]
   );
+
+  // Loose pins and wire ends, taken from the same rules as the netlist
+  const analysis = useMemo(() => NetConnectivitySolver.solveSheet(sheet), [sheet]);
 
   // ----- Net highlighting -----
   const connectivity = useMemo(
@@ -253,7 +267,7 @@ export const SchematicEditor: React.FC<Props> = ({
       ctx.fillStyle = colors.canvasBg;
       ctx.fillRect(0, 0, size.width, size.height);
       drawGrid(ctx, view, size.width, size.height, grid, colors.gridColor);
-      drawSheet(ctx, { project, sheet, selection, colors, view, size, highlight });
+      drawSheet(ctx, { project, sheet, selection, colors, view, size, highlight, openPins: analysis.openPins, looseEnds: analysis.danglingWires.map((d) => d.point) });
       here.forEach((v) => {
         const x = v.x * view.zoom + view.panX;
         const y = v.y * view.zoom + view.panY;
@@ -272,12 +286,37 @@ export const SchematicEditor: React.FC<Props> = ({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [project, sheet, selection, colors, view, size, highlight, here, grid]);
+  }, [project, sheet, selection, colors, view, size, highlight, here, grid, analysis]);
 
   const drawing = activeTool === 'wire' || activeTool === 'bus';
   const connecting = activeTool === 'wire' || activeTool === 'no_connect' || activeTool === 'label' || activeTool === 'power' || activeTool === 'junction';
-  const pull = project.settings.snapToObjects ? nearestConnection(sheet, cursor, Math.min(2, 14 / view.zoom)) : null;
-  const target = connecting && pull ? pull : snap(cursor);
+  /** Where a tool that makes connections acts for a cursor position */
+  const aim = (world: Point2D): { point: Point2D; connected: boolean } => {
+    const point = snap(world);
+    if (!connecting && gesture?.kind !== 'end') return { point, connected: false };
+    const reach = project.settings.snapToObjects ? Math.min(2, 14 / view.zoom) : 0;
+    const crossing = activeTool === 'junction' ? nearestCrossing(sheet, world, Math.max(reach, grid / 2)) : null;
+    if (crossing) return { point: crossing, connected: true };
+    // The wire in hand must not attract its own end
+    const others = gesture?.kind === 'end' ? { ...gesture.sheet, wires: gesture.sheet.wires.filter((w) => w.id !== gesture.wire) } : sheet;
+    return snapToConnection(others, world, point, grid, reach);
+  };
+  const { point: target, connected: pull } = aim(cursor);
+
+  // A click on a loose pin or wire end starts a wire, also with the select tool
+  const looseEndAt = (world: Point2D): Point2D | null => {
+    if (activeTool !== 'select' || filter.wire === false) return null;
+    const close = (p: Point2D) => Math.hypot(p.x - world.x, p.y - world.y) * view.zoom < 6;
+    return analysis.openPins.find(close) ?? analysis.danglingWires.find((d) => close(d.point))?.point ?? null;
+  };
+  /** The end of the one selected wire under the cursor, which can be taken elsewhere */
+  const wireEndAt = (world: Point2D): { wire: string; which: 'start' | 'end' } | null => {
+    if (activeTool !== 'select' || selection.length !== 1 || selection[0].kind !== 'wire') return null;
+    const w = sheet.wires.find((x) => x.id === selection[0].id);
+    if (!w) return null;
+    const close = (x: number, y: number) => Math.hypot(x - world.x, y - world.y) * view.zoom < 6;
+    return close(w.x1, w.y1) ? { wire: w.id, which: 'start' } : close(w.x2, w.y2) ? { wire: w.id, which: 'end' } : null;
+  };
 
   /** The path drawn so far, continued to the cursor */
   const nextPath = (to: Point2D): Point2D[] => {
@@ -304,10 +343,29 @@ export const SchematicEditor: React.FC<Props> = ({
       ctx.strokeStyle = activeTool === 'wire' ? colors.wireHighlightColor : colors.busColor;
       ctx.lineWidth = activeTool === 'wire' ? Math.max(1.6 / view.zoom, 0.35) : Math.max(3 / view.zoom, 0.9);
       ctx.beginPath();
-      nextPath(target).forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      const points = nextPath(target);
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+      if (activeTool === 'wire') {
+        // The dots this wire would make show what it is going to be connected to
+        const present = new Set(sheet.junctions.map((j) => j.id));
+        ctx.fillStyle = colors.wireHighlightColor;
+        addWirePath(sheet, points).junctions.filter((j) => !present.has(j.id)).forEach((j) => {
+          ctx.beginPath();
+          ctx.arc(j.x, j.y, Math.max(2.2 / view.zoom, 0.6), 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    }
+    const hover = gesture ? null : looseEndAt(cursor) ?? (wireEndAt(cursor) && cursor);
+    if (hover) {
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2 / view.zoom;
+      ctx.beginPath();
+      ctx.arc(hover.x, hover.y, 6 / view.zoom, 0, Math.PI * 2);
       ctx.stroke();
     }
-    if (connecting) {
+    if (connecting || gesture?.kind === 'end') {
       ctx.strokeStyle = pull ? '#22c55e' : colors.textMutedColor;
       ctx.lineWidth = (pull ? 2 : 1) / view.zoom;
       ctx.beginPath();
@@ -342,13 +400,25 @@ export const SchematicEditor: React.FC<Props> = ({
     onSelect([]);
     setHighlightedNet(null);
   };
+  /** Turns what is selected. While it is being moved, the turn becomes part of the move. */
+  const turnSelection = (change: typeof rotateItems, name: string) => {
+    if (gesture?.kind === 'move') {
+      const turned = change(gesture.sheet, gesture.items, grid);
+      setGesture({ ...gesture, sheet: turned, moved: true, turned: true });
+      edit(() => moveItems(turned, gesture.items, gesture.dx, gesture.dy, grid));
+    } else if (has && !gesture) edit((s) => change(s, selection, grid), name);
+  };
   const rotate = () => {
     if (placing) setTurn((t) => ({ ...t, rotation: ((t.rotation + 90) % 360) as typeof t.rotation }));
-    else if (has) edit((s) => rotateItems(s, selection, grid), 'Rotate');
+    else turnSelection(rotateItems, 'Rotate');
   };
   const mirror = () => {
     if (placing) setTurn((t) => ({ ...t, mirrorX: !t.mirrorX }));
-    else if (has) edit((s) => mirrorItems(s, selection, grid), 'Mirror');
+    else turnSelection(mirrorItems, 'Mirror');
+  };
+  const flip = () => {
+    if (placing) setTurn((t) => ({ rotation: ((540 - t.rotation) % 360) as typeof t.rotation, mirrorX: !t.mirrorX }));
+    else turnSelection(flipItems, 'Mirror');
   };
   const copy = (): boolean => {
     const clip = copyItems(sheet, selection);
@@ -365,7 +435,7 @@ export const SchematicEditor: React.FC<Props> = ({
     edit(() => result.sheet, action);
     onSelect(result.items);
   };
-  const nudge = (dx: number, dy: number) => has && edit((s) => moveItems(s, selection, dx * grid, dy * grid), 'Move');
+  const nudge = (dx: number, dy: number) => has && edit((s) => moveItems(s, selection, dx * grid, dy * grid, grid), 'Move');
 
   const annotate = () => {
     const next = SchematicAnnotator.annotateProject(project.schematic);
@@ -391,6 +461,7 @@ export const SchematicEditor: React.FC<Props> = ({
     }
     setPath([]);
     setElbow('auto');
+    if (quickWire) setTool('select');
   };
 
   const commitEntry = () => {
@@ -408,14 +479,14 @@ export const SchematicEditor: React.FC<Props> = ({
       return;
     }
     if (entry.tool === 'label') edit((s) => ({ ...s, labels: [...s.labels, createLabel(value, at, entry.labelType)] }), `Place label ${value}`);
-    else if (entry.tool === 'power') edit((s) => ({ ...s, powerSymbols: [...s.powerSymbols, { id: newId('pwr'), netName: value, x: at.x, y: at.y, orientation: 0 }] }), `Place ${value}`);
+    else if (entry.tool === 'power') edit((s) => tidyWires({ ...s, powerSymbols: [...s.powerSymbols, { id: newId('pwr'), netName: value, x: at.x, y: at.y, orientation: 0 }] }), `Place ${value}`);
     else edit((s) => ({ ...s, texts: [...s.texts, { id: newId('txt'), text: value, x: at.x, y: at.y, fontSize: 2.5 }] }), 'Place text');
   };
 
   // ----- Pointer -----
   const place = (at: Point2D, symbol: SymbolDefinition, unit?: number, keep = false) => {
     const created = createSymbol(symbol, at, allSymbols(project), { ...turn, unit });
-    edit((s) => ({ ...s, symbols: [...s.symbols, created] }), `Place ${created.reference}`);
+    edit((s) => tidyWires({ ...s, symbols: [...s.symbols, created] }), `Place ${created.reference}`);
     onSelect([{ kind: 'symbol', id: created.id }]);
     const placed = new Set([created, ...allSymbols(project)].filter((s) => s.reference === created.reference).map((s) => s.unit));
     const unitsLeft = placing?.allUnits && (symbol.units ?? []).some((u) => u.unit > 0 && !placed.has(u.unit));
@@ -438,8 +509,7 @@ export const SchematicEditor: React.FC<Props> = ({
       return;
     }
     if (e.button !== 0) return;
-    const near = project.settings.snapToObjects ? nearestConnection(sheet, world, Math.min(2, 14 / view.zoom)) : null;
-    const at = connecting && near ? near : snap(world);
+    const { point: at, connected } = aim(world);
     setOpenViolation(null);
 
     switch (activeTool) {
@@ -454,7 +524,7 @@ export const SchematicEditor: React.FC<Props> = ({
         }
         const next = nextPath(at);
         // A wire ends where it meets something; elsewhere the click adds a corner
-        if (activeTool === 'wire' && isConnectionPoint(sheet, at)) finishPath(next);
+        if (activeTool === 'wire' && connected) finishPath(next);
         else setPath(next);
         setElbow('auto');
         return;
@@ -470,7 +540,8 @@ export const SchematicEditor: React.FC<Props> = ({
         return;
       }
       case 'junction':
-        if (!sheet.junctions.some((j) => Math.hypot(j.x - at.x, j.y - at.y) < 0.3)) edit((s) => ({ ...s, junctions: [...s.junctions, { id: newId('junc'), x: at.x, y: at.y }] }), 'Place junction');
+        if (addJunction(sheet, at) !== sheet) edit((s) => addJunction(s, at), 'Place junction');
+        else if (!sheet.junctions.some((j) => Math.hypot(j.x - at.x, j.y - at.y) < 0.3)) notify('A junction joins wires that cross. No wires cross here.');
         return;
       case 'label':
       case 'power':
@@ -480,6 +551,24 @@ export const SchematicEditor: React.FC<Props> = ({
         return;
       default:
         break;
+    }
+
+    const modifier = e.shiftKey || e.ctrlKey || e.metaKey;
+    const wireEnd = modifier ? null : wireEndAt(world);
+    if (wireEnd) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setGesture({ kind: 'end', ...wireEnd, sheet, to: null });
+      return;
+    }
+    const loose = modifier ? null : looseEndAt(world);
+    if (loose) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setTool('wire');
+      setQuickWire(true);
+      setPath([loose]);
+      onSelect([]);
+      setGesture({ kind: 'wire', clientX: e.clientX, clientY: e.clientY });
+      return;
     }
 
     // Select and move
@@ -520,16 +609,27 @@ export const SchematicEditor: React.FC<Props> = ({
       const dy = Math.round((world.y - gesture.from.y) / step) * step;
       if (dx === gesture.dx && dy === gesture.dy) return;
       // Always from the sheet as it was, so nothing adds up along the way
-      edit(() => moveItems(gesture.sheet, gesture.items, dx, dy));
+      edit(() => moveItems(gesture.sheet, gesture.items, dx, dy, grid));
       setGesture({ ...gesture, dx, dy, moved: true });
+    } else if (gesture?.kind === 'end') {
+      const to = aim(world).point;
+      if (gesture.to && gesture.to.x === to.x && gesture.to.y === to.y) return;
+      edit(() => moveWireEnd(gesture.sheet, gesture.wire, gesture.which, to));
+      setGesture({ ...gesture, to });
     }
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!gesture) return;
     if (gesture.kind === 'move' && gesture.moved) {
-      if (gesture.dx === 0 && gesture.dy === 0) onCancelUpdate();
+      if (gesture.dx === 0 && gesture.dy === 0 && !gesture.turned) onCancelUpdate();
       else edit((s) => ({ ...s }), gesture.items.length === 1 ? 'Move' : `Move ${gesture.items.length} items`);
+    }
+    if (gesture.kind === 'end' && gesture.to) edit((s) => ({ ...s }), 'Move wire end');
+    if (gesture.kind === 'wire' && Math.hypot(e.clientX - gesture.clientX, e.clientY - gesture.clientY) > 8) {
+      const { point, connected } = aim(toWorld(e));
+      if (connected) finishPath(nextPath(point));
+      else setPath(nextPath(point));
     }
     if (gesture.kind === 'box') {
       const to = toWorld(e);
@@ -545,7 +645,7 @@ export const SchematicEditor: React.FC<Props> = ({
   };
 
   const cancelGesture = () => {
-    if (gesture?.kind === 'move' && gesture.moved) onCancelUpdate();
+    if ((gesture?.kind === 'move' && gesture.moved) || (gesture?.kind === 'end' && gesture.to)) onCancelUpdate();
     setGesture(null);
   };
 
@@ -590,7 +690,13 @@ export const SchematicEditor: React.FC<Props> = ({
       else if (key === 'a') onSelect(allItems(sheet));
       else if (key === 'd') {
         const kept = clipboard;
-        if (copy()) paste({ x: clipboard!.origin.x + 2 * grid, y: clipboard!.origin.y + 2 * grid }, 'Duplicate');
+        if (copy()) {
+          const { clip, origin } = clipboard!;
+          // Beside the original, where the copy does not connect to it
+          let step = 2;
+          while (step < 60 && pasteTouches(sheet, clip, { x: step * grid, y: step * grid })) step++;
+          paste({ x: origin.x + step * grid, y: origin.y + step * grid }, 'Duplicate');
+        }
         clipboard = kept;
       } else return;
       e.preventDefault();
@@ -600,8 +706,11 @@ export const SchematicEditor: React.FC<Props> = ({
     const tools: Record<string, EditorTool> = { w: 'wire', b: 'bus', e: 'bus_entry', q: 'no_connect', j: 'junction', l: 'label', p: 'power', t: 'text', h: 'pan', v: 'select', s: 'select' };
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (key === 'Escape') {
-      if (gesture) cancelGesture();
-      else if (path.length > 0) setPath([]);
+      if (gesture?.kind === 'wire') {
+        setGesture(null);
+        finishPath([]);
+      } else if (gesture) cancelGesture();
+      else if (path.length > 0) finishPath([]);
       else if (activeTool !== 'select') setTool('select');
       else {
         onSelect([]);
@@ -614,6 +723,7 @@ export const SchematicEditor: React.FC<Props> = ({
     else if (key === 'Delete' || key === 'Backspace') remove();
     else if (key === 'r') rotate();
     else if (key === 'm' || key === 'x') mirror();
+    else if (key === 'y') flip();
     else if (key === 'a') onOpenSymbolChooser();
     else if (key === 'Home' || key === 'f') fitAll();
     else if (key === '+' || key === '=') zoomBy(1.25);
@@ -683,7 +793,7 @@ export const SchematicEditor: React.FC<Props> = ({
           <div className="flex flex-wrap items-center gap-1 min-w-0">
             {toolButton('select', 'Select', 'Select and move (V, Esc)', Move)}
             {toolButton('pan', 'Pan (H)', 'Move the view (H, or drag with the middle or right button)', Hand)}
-            {toolButton('wire', 'Wire (W)', 'Draw wires (W). / flips the corner, Enter or double click ends the wire', Zap, 'text-emerald-600 dark:text-emerald-400')}
+            {toolButton('wire', 'Wire (W)', 'Draw wires (W), or click a loose pin. / flips the corner, Backspace takes back a corner, Enter or double click ends the wire', Zap, 'text-emerald-600 dark:text-emerald-400')}
             {toolButton('bus', 'Bus (B)', 'Draw a bus (B)', Binary, 'text-indigo-600 dark:text-indigo-400')}
             {toolButton('bus_entry', 'Entry (E)', 'Place a bus entry (E)', Spline, 'text-indigo-600 dark:text-indigo-400')}
             {toolButton('label', 'Label (L)', 'Name a net (L)', Tag, 'text-sky-600 dark:text-sky-400')}
@@ -716,7 +826,7 @@ export const SchematicEditor: React.FC<Props> = ({
             <button onClick={rotate} disabled={!has && !placing} title="Rotate (R)" aria-label="Rotate" className={plainButton}>
               <RotateCw size={13} />
             </button>
-            <button onClick={mirror} disabled={!has && !placing} title="Mirror (M)" aria-label="Mirror" className={plainButton}>
+            <button onClick={mirror} disabled={!has && !placing} title="Mirror left to right (M or X), top to bottom (Y)" aria-label="Mirror" className={plainButton}>
               <FlipHorizontal size={13} />
             </button>
             <button onClick={remove} disabled={!has} title="Delete the selection (Delete)" aria-label="Delete the selection" className={`${plainButton} enabled:text-red-600 enabled:dark:text-red-400`}>

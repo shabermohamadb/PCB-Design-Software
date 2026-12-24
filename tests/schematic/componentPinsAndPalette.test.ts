@@ -205,8 +205,8 @@ describe('Component Pins & Connectivity Verification', () => {
     // At rotation 0: resistor pins are horizontal (y = 100)
     expect(p1_0.y).toBe(100);
     expect(p2_0.y).toBe(100);
-    expect(p1_0.x).toBe(90);  // 100 - 5 (base) - 5 (len)
-    expect(p2_0.x).toBe(110); // 100 + 5 (base) + 5 (len)
+    expect(p1_0.x).toBe(89.84);  // 8 steps of the 1.27 mm pin grid
+    expect(p2_0.x).toBe(110.16);
 
     // Rotate 90° clockwise
     const sym90 = { ...sym0, rotation: 90 as const };
@@ -216,8 +216,8 @@ describe('Component Pins & Connectivity Verification', () => {
     // At rotation 90: resistor pins are now vertical (x = 100)
     expect(p1_90.x).toBe(100);
     expect(p2_90.x).toBe(100);
-    expect(p1_90.y).toBe(90);  // pointing UP
-    expect(p2_90.y).toBe(110); // pointing DOWN
+    expect(p1_90.y).toBe(89.84);  // pointing UP
+    expect(p2_90.y).toBe(110.16); // pointing DOWN
   });
 
   it('libraryRegistry returns all symbols and categorizes them properly', () => {

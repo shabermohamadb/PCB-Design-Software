@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { NetConnectivitySolver } from '../../src/core/schematic/connectivity';
 import { createDemoProject } from '../../src/examples/demoProject';
 import { ContextBuilder } from '../../src/ai/contextBuilder';
 import { AITools } from '../../src/ai/aiTools';
@@ -72,7 +73,11 @@ describe('FLOZ AI - Engineering Context & Controlled Tools Tests', () => {
 
     const updatedProject = proposal.applyAction(project);
     expect(updatedProject.schematic.sheets[0].symbols.length).toBe(initialSymCount + 2);
-    expect(updatedProject.schematic.sheets[0].wires.length).toBe(initialWireCount + 2);
+    // The tap cuts the wire between the resistors in two, and its dot shows the connection
+    expect(updatedProject.schematic.sheets[0].wires.length).toBe(initialWireCount + 3);
+    const nets = Object.values(NetConnectivitySolver.solveSheet(updatedProject.schematic.sheets[0]).netGraph.nets);
+    const pinsOf = (name: string) => nets.find((n) => n.name === name)?.pins.length;
+    expect([pinsOf('VIN'), pinsOf('VOUT')]).toEqual([1, 2]);
   });
 
   it('should produce structured engineering findings with LocalEngineeringEngine', async () => {

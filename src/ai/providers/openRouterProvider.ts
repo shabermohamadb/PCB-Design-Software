@@ -56,24 +56,6 @@ export class OpenRouterProvider implements IAIProvider {
     return { backendId: 'nvidia/nemotron-3-super-120b-a12b:free', displayName: 'FLOZ Super' };
   }
 
-  public async testConnection(): Promise<{ ok: boolean; message: string }> {
-    const key = this.resolveApiKey();
-    if (!key) {
-      return { ok: false, message: 'No FLOZ AI API key configured.' };
-    }
-    try {
-      const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
-        headers: { Authorization: `Bearer ${key}` },
-      });
-      if (res.ok) {
-        return { ok: true, message: 'FLOZ AI Neural Service connected successfully.' };
-      }
-      return { ok: false, message: `Neural service status code: ${res.status}` };
-    } catch (err: any) {
-      return { ok: false, message: `Neural service connection error: ${err.message}` };
-    }
-  }
-
   public async listModels(): Promise<string[]> {
     return ['floz-super', 'floz-ultra'];
   }

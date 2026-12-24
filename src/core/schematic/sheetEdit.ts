@@ -16,31 +16,21 @@ import {
   SymbolDefinition,
 } from '../types';
 import { newId } from '../util/uuid';
+import { PointIndex, TOUCH, WirePathFinder, clean, closeFormerGaps, elbowPath, end, insideWire, near, onWire, settleWires, start, wire } from './wiring';
 import { SchematicItemKind, SelectedItem } from '../selection';
 import { pointToSegmentDistance, segmentsIntersect } from '../geometry/shapes';
 import { sheetPinPosition } from './connectivity';
 import { SchematicHelper } from './helper';
 
-/** Points closer than this are the same place; the connectivity solver uses the same distance */
-const TOUCH = 0.15;
 const BUS_ENTRY_LENGTH = 2.54;
 const LABEL_SIZE = 2.8;
 
 export type SelectionFilter = Partial<Record<SchematicItemKind, boolean>>;
 type Quarter = 0 | 90 | 180 | 270;
 
-const near = (a: Point2D, b: Point2D) => Math.hypot(a.x - b.x, a.y - b.y) <= TOUCH;
-const clean = (v: number) => Math.round(v * 1000) / 1000 || 0;
-const start = (w: { x1: number; y1: number }): Point2D => ({ x: w.x1, y: w.y1 });
-const end = (w: { x2: number; y2: number }): Point2D => ({ x: w.x2, y: w.y2 });
 const quarter = (deg: number) => ((((Math.round(deg / 90) * 90) % 360) + 360) % 360) as Quarter;
 
-export function wire(a: Point2D, b: Point2D): SchematicWireSegment {
-  return { id: newId('wire'), x1: clean(a.x), y1: clean(a.y), x2: clean(b.x), y2: clean(b.y) };
-}
-
-const onWire = (p: Point2D, w: SchematicWireSegment) => pointToSegmentDistance(p, start(w), end(w)) <= TOUCH;
-const insideWire = (p: Point2D, w: SchematicWireSegment) => onWire(p, w) && !near(p, start(w)) && !near(p, end(w));
+export { elbowPath, wire };
 
 // ---------------------------------------------------------------------------
 // Lookup
@@ -263,102 +253,77 @@ export function isConnectionPoint(sheet: SchematicSheet, p: Point2D): boolean {
 // Wires
 // ---------------------------------------------------------------------------
 
-/** Number of wire arms that leave a point */
-const armsAt = (wires: SchematicWireSegment[], p: Point2D) =>
-  wires.reduce((n, w) => n + (!onWire(p, w) ? 0 : near(p, start(w)) || near(p, end(w)) ? 1 : 2), 0);
+/** Places where a wire counts as arriving at a pin: parts, sheets, supplies and bus entries */
+const terminals = (sheet: SchematicSheet): Point2D[] => [...connectionPoints(sheet), ...sheet.powerSymbols.map(({ x, y }) => ({ x, y })), ...(sheet.busEntries ?? []).flatMap((e) => [{ x: e.x, y: e.y }, busEntryEnd(e)])];
 
-/**
- * Tidies the wires after a change: drops empty and repeated ones, joins pieces that continue each
- * other in a straight line, and puts a dot on every new branch.
- */
-export function tidyWires(sheet: SchematicSheet, before?: SchematicSheet): SchematicSheet {
-  const fixed = [...connectionPoints(sheet), ...markers(sheet)];
-  let wires = sheet.wires.filter((w) => !near(start(w), end(w)));
+/** Brings wires and dots into order after a change. What is connected stays the same. */
+export const tidyWires = (sheet: SchematicSheet): SchematicSheet => settleWires(sheet, terminals(sheet));
 
-  // One wire that runs along another adds nothing
-  wires = wires.filter((w, i) => !wires.some((o, j) => i !== j && onWire(start(w), o) && onWire(end(w), o) && !(j > i && onWire(start(o), w) && onWire(end(o), w))));
-
-  for (let merged = true; merged; ) {
-    merged = false;
-    const ends = new Map<string, Array<{ w: SchematicWireSegment; far: Point2D; p: Point2D }>>();
-    wires.forEach((w) => {
-      [
-        { w, p: start(w), far: end(w) },
-        { w, p: end(w), far: start(w) },
-      ].forEach((e) => {
-        const key = `${Math.round(e.p.x * 5)},${Math.round(e.p.y * 5)}`;
-        ends.set(key, [...(ends.get(key) ?? []), e]);
-      });
-    });
-    const gone = new Set<string>();
-    const added: SchematicWireSegment[] = [];
-    ends.forEach((at) => {
-      if (at.length !== 2 || at[0].w === at[1].w || gone.has(at[0].w.id) || gone.has(at[1].w.id)) return;
-      const [a, b] = at;
-      const cross = (a.far.x - a.p.x) * (b.far.y - b.p.y) - (a.far.y - a.p.y) * (b.far.x - b.p.x);
-      const dot = (a.far.x - a.p.x) * (b.far.x - b.p.x) + (a.far.y - a.p.y) * (b.far.y - b.p.y);
-      if (Math.abs(cross) > 1e-3 || dot >= 0 || fixed.some((f) => near(f, a.p)) || wires.some((w) => insideWire(a.p, w))) return;
-      gone.add(a.w.id).add(b.w.id);
-      added.push({ ...wire(a.far, b.far), id: a.w.id, netName: a.w.netName });
-    });
-    if (added.length > 0) {
-      const replaced = new Map(added.map((w) => [w.id, w]));
-      wires = wires.flatMap((w) => (replaced.has(w.id) ? [replaced.get(w.id)!] : gone.has(w.id) ? [] : [w]));
-      merged = true;
-    }
-  }
-
-  // Dots: one on each branch, none left behind where the wires went away
-  const junctions = sheet.junctions.filter((j) => !before || armsAt(before.wires, j) === 0 || armsAt(wires, j) >= 2);
-  const known = new Set(before?.wires);
-  wires.forEach((w) => {
-    if (known.has(w)) return;
-    const candidates = [start(w), end(w), ...wires.flatMap((o) => (o === w ? [] : [start(o), end(o)].filter((p) => insideWire(p, w))))];
-    candidates.forEach((p) => {
-      if (armsAt(wires, p) >= 3 && !junctions.some((j) => near(j, p))) junctions.push({ id: newId('junc'), x: clean(p.x), y: clean(p.y) });
-    });
-  });
-  return { ...sheet, wires, junctions };
-}
+/** Prepares a sheet from a project of an older format, in which things only had to be close */
+export const upgradeWires = (sheet: SchematicSheet): SchematicSheet => tidyWires(closeFormerGaps(sheet, terminals(sheet)));
 
 /** Adds a wire through a list of points */
 export function addWirePath(sheet: SchematicSheet, points: Point2D[]): SchematicSheet {
   const added = points.slice(1).map((p, i) => wire(points[i], p)).filter((w) => !near(start(w), end(w)));
-  return added.length === 0 ? sheet : tidyWires({ ...sheet, wires: [...sheet.wires, ...added] }, sheet);
+  return added.length === 0 ? sheet : tidyWires({ ...sheet, wires: [...sheet.wires, ...added] });
 }
 
-/** Right-angled path between two points */
-export function elbowPath(a: Point2D, b: Point2D, horizontalFirst: boolean): Point2D[] {
-  if (Math.abs(a.x - b.x) <= TOUCH || Math.abs(a.y - b.y) <= TOUCH) return [a, b];
-  return [a, horizontalFirst ? { x: b.x, y: a.y } : { x: a.x, y: b.y }, b];
+/** Joins the wires that cross at a point. Returns the same sheet when no wires cross there. */
+export function addJunction(sheet: SchematicSheet, p: Point2D): SchematicSheet {
+  if (sheet.junctions.some((j) => near(j, p))) return sheet;
+  const next = tidyWires({ ...sheet, junctions: [...sheet.junctions, { id: newId('junc'), x: clean(p.x), y: clean(p.y) }] });
+  return next.junctions.some((j) => near(j, p)) ? next : sheet;
+}
+
+/** Nearest place where two wires cross without being joined */
+export function nearestCrossing(sheet: SchematicSheet, p: Point2D, reach: number): Point2D | null {
+  const close = sheet.wires.filter((w) => onWire(p, w, reach));
+  let best: Point2D | null = null;
+  close.forEach((v, i) =>
+    close.slice(i + 1).forEach((w) => {
+      const [ax, ay, bx, by] = [v.x2 - v.x1, v.y2 - v.y1, w.x2 - w.x1, w.y2 - w.y1];
+      const det = ax * by - ay * bx;
+      if (Math.abs(det) < 1e-9) return;
+      const t = ((w.x1 - v.x1) * by - (w.y1 - v.y1) * bx) / det;
+      const q = { x: clean(v.x1 + ax * t), y: clean(v.y1 + ay * t) };
+      if (!onWire(q, v) || !onWire(q, w) || !near(p, q, reach)) return;
+      if (!best || Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y)) best = q;
+    })
+  );
+  return best;
 }
 
 /**
- * Right-angled path that touches none of the given points on its way, since touching a foreign pin
- * would connect it. Tries the plain elbows first, then paths with a jog.
+ * Where a wire point goes for a cursor position. A connection attracts it only when it is as close as
+ * the grid point, so that a wire can still be drawn one grid step beside a pin, and a point never ends
+ * up just beside a pin without touching it.
  */
-function clearPath(a: Point2D, b: Point2D, horizontalFirst: boolean, avoid: Point2D[]): Point2D[] {
-  const obstacles = avoid.filter((p) => !near(p, a) && !near(p, b));
-  const contacts = (path: Point2D[]) => obstacles.filter((p) => path.slice(1).some((q, i) => pointToSegmentDistance(p, path[i], q) <= TOUCH)).length;
-  const candidates: Point2D[][] = [elbowPath(a, b, horizontalFirst), elbowPath(a, b, !horizontalFirst)];
-  for (const step of [0, 2.54, -2.54, 5.08, -5.08, 7.62, -7.62]) {
-    const x = clean(step === 0 ? (a.x + b.x) / 2 : step > 0 ? Math.max(a.x, b.x) + step : Math.min(a.x, b.x) + step);
-    const y = clean(step === 0 ? (a.y + b.y) / 2 : step > 0 ? Math.max(a.y, b.y) + step : Math.min(a.y, b.y) + step);
-    const sideways = [a, { x, y: a.y }, { x, y: b.y }, b];
-    const upright = [a, { x: a.x, y }, { x: b.x, y }, b];
-    candidates.push(...(horizontalFirst ? [sideways, upright] : [upright, sideways]));
+export function snapToConnection(sheet: SchematicSheet, cursor: Point2D, gridPoint: Point2D, grid: number, reach: number): { point: Point2D; connected: boolean } {
+  const anchor = nearestConnection(sheet, cursor, Math.min(reach, grid));
+  const distance = (p: Point2D) => Math.hypot(p.x - cursor.x, p.y - cursor.y);
+  if (anchor && (distance(anchor) <= distance(gridPoint) + 1e-6 || near(anchor, gridPoint, grid * 0.6))) return { point: anchor, connected: true };
+  // Beside the ends of a wire: onto the wire, at the grid position along it
+  const beside = sheet.wires
+    .map((w) => ({ w, d: pointToSegmentDistance(cursor, start(w), end(w)) }))
+    .filter(({ d }) => d <= Math.min(reach, grid / 2))
+    .sort((a, b) => a.d - b.d);
+  for (const { w } of beside) {
+    const level = Math.abs(w.y1 - w.y2) <= TOUCH;
+    if (!level && Math.abs(w.x1 - w.x2) > TOUCH) continue;
+    const point = level ? { x: gridPoint.x, y: w.y1 } : { x: w.x1, y: gridPoint.y };
+    if (onWire(point, w)) return { point, connected: true };
   }
-  let best = candidates[0];
-  let fewest = Infinity;
-  for (const path of candidates) {
-    const n = contacts(path);
-    if (n < fewest) {
-      best = path;
-      fewest = n;
-    }
-    if (n === 0) break;
-  }
-  return best.filter((p, i) => i === 0 || !near(p, best[i - 1]));
+  return { point: gridPoint, connected: isConnectionPoint(sheet, gridPoint) };
+}
+
+/** Takes one end of a wire to another place, with a corner if needed. What else met there stays. */
+export function moveWireEnd(sheet: SchematicSheet, id: string, which: 'start' | 'end', to: Point2D): SchematicSheet {
+  const w = sheet.wires.find((x) => x.id === id);
+  if (!w || near(which === 'start' ? start(w) : end(w), to)) return sheet;
+  const fixed = which === 'start' ? end(w) : start(w);
+  const path = elbowPath(fixed, to, Math.abs(w.y1 - w.y2) <= TOUCH);
+  const wires = path.slice(1).map((p, i) => ({ ...wire(path[i], p), ...(i === 0 && { id }) }));
+  return tidyWires({ ...sheet, wires: sheet.wires.flatMap((x) => (x === w ? wires : [x])) });
 }
 
 // ---------------------------------------------------------------------------
@@ -372,109 +337,176 @@ interface Transform {
 }
 
 /** Cuts wires wherever something attaches between their ends, so that each piece can move on its own */
-function splitAtAttachments(wires: SchematicWireSegment[], keepWhole: Set<string>, points: Point2D[]): SchematicWireSegment[] {
-  const attach = [...points, ...wires.flatMap((w) => [start(w), end(w)])];
-  return wires.flatMap((w) => {
-    if (keepWhole.has(w.id)) return [w];
-    const cuts = attach.filter((p) => insideWire(p, w)).sort((a, b) => Math.hypot(a.x - w.x1, a.y - w.y1) - Math.hypot(b.x - w.x1, b.y - w.y1));
-    const path = [start(w), ...cuts.filter((p, i) => i === 0 || !near(p, cuts[i - 1])), end(w)];
-    if (path.length === 2) return [w];
-    return path.slice(1).map((p, i) => ({ ...wire(path[i], p), id: i === 0 ? w.id : newId('wire'), netName: w.netName }));
+function cutAtAttachments(wires: SchematicWireSegment[], points: Point2D[]): Array<{ w: SchematicWireSegment; of: string }> {
+  const index = new PointIndex<true>();
+  [...points, ...wires.flatMap((w) => [start(w), end(w)])].forEach((p) => index.at(p).length === 0 && index.add(p, true));
+  return wires.filter((w) => !near(start(w), end(w))).flatMap((w) => {
+    const from = (p: Point2D) => Math.hypot(p.x - w.x1, p.y - w.y1);
+    const cuts = index.along(start(w), end(w)).map((e) => e.p).filter((p) => insideWire(p, w)).sort((a, b) => from(a) - from(b));
+    const path = [start(w), ...cuts, end(w)];
+    return path.slice(1).map((p, i) => ({ w: path.length === 2 ? w : { ...wire(path[i], p), ...(i === 0 && { id: w.id }) }, of: w.id }));
   });
 }
 
-function relocate(sheet: SchematicSheet, items: SelectedItem[], t: Transform): SchematicSheet {
+/** A place on the sheet where wires end or something connects, before a move */
+interface Node {
+  p: Point2D;
+  id: number;
+  /** Goes along with what is moved */
+  moves: boolean;
+  /** Something stays here: a pin that is not moved, or wires that go on past the moved one */
+  held: boolean;
+  /** Pins, labels and other things here, which a corner may not slide away from */
+  marked: boolean;
+  wires: SchematicWireSegment[];
+}
+
+/**
+ * Moves items and keeps every connection. Wires between moved things move with them, wires to things
+ * that stay are drawn anew: with the same shape where possible, and never across a foreign pin, wire
+ * end or corner, since that would connect it.
+ */
+function relocate(sheet: SchematicSheet, items: SelectedItem[], t: Transform, grid: number): SchematicSheet {
   const chosen = selectedIds(sheet, items);
-  const movedWires = sheet.wires.filter((w) => chosen.wire.has(w.id));
   const movedParts = new Set([...chosen.symbol, ...chosen.sheet]);
   const stayingPins = connectionPoints(sheet, movedParts);
   const movedPins = [
     ...sheet.symbols.filter((s) => chosen.symbol.has(s.id)).flatMap((s) => s.pins.map((pin) => SchematicHelper.getSymbolPinWorldPosition(s, pin))),
     ...sheet.hierarchicalSheets.filter((b) => chosen.sheet.has(b.id)).flatMap((b) => b.pins.map((pin) => sheetPinPosition(b, pin))),
   ];
+  // A selected label moves alone. A supply or a dot takes its wires along.
+  const loose = new Set(sheet.labels.filter((l) => chosen.label.has(l.id)));
+  const marks = [...sheet.labels.filter((l) => !loose.has(l)), ...sheet.powerSymbols, ...sheet.junctions, ...(sheet.busEntries ?? []).flatMap((e) => [{ x: e.x, y: e.y }, busEntryEnd(e)])];
 
-  // Labels, dots and flags travel with the pin or wire they sit on
-  const carried = (p: Point2D) => movedPins.some((q) => near(p, q)) || movedWires.some((w) => onWire(p, w));
-  const moves = (kind: SchematicItemKind, i: { id: string; x: number; y: number }) => chosen[kind].has(i.id) || carried(i);
-  const shift = <T extends { id: string; x: number; y: number }>(kind: SchematicItemKind, list: T[] | undefined, extra?: (i: T) => Partial<T>) =>
-    (list ?? []).map((i) => {
-      if (!moves(kind, i)) return i;
-      const p = t.point(i);
-      return { ...i, x: clean(p.x), y: clean(p.y), ...(chosen[kind].has(i.id) ? extra?.(i) : undefined) };
-    });
-
-  const movedMarkers = [
-    ...sheet.labels.filter((i) => chosen.label.has(i.id)),
-    ...sheet.powerSymbols.filter((i) => chosen.power.has(i.id)),
-    ...sheet.junctions.filter((i) => chosen.junction.has(i.id)),
-  ];
-  // A selected label or dot alone does not pull wires along; a power symbol does, like any part
-  const pulling = [...movedPins, ...movedWires.flatMap((w) => [start(w), end(w)]), ...sheet.powerSymbols.filter((i) => chosen.power.has(i.id))];
-  const isMoved = (p: Point2D) => pulling.some((q) => near(p, q)) || movedWires.some((w) => onWire(p, w));
-
-  // ----- Wires -----
-  const pieces = splitAtAttachments(sheet.wires, chosen.wire, [...stayingPins, ...movedPins, ...markers(sheet)]);
-  const result = new Map<string, SchematicWireSegment>();
-  const extra: SchematicWireSegment[] = [];
-  const place = (w: SchematicWireSegment, a: Point2D, b: Point2D) =>
-    result.set(w.id, { ...w, x1: clean(a.x), y1: clean(a.y), x2: clean(b.x), y2: clean(b.y), startConnection: undefined, endConnection: undefined });
-  const stayingMarkers = markers(sheet).filter((p) => !movedMarkers.some((m) => near(m, p)));
-
-  // Everything a changed wire must not run into
-  const avoid = [
-    ...stayingPins,
-    ...movedPins.map(t.point),
-    ...stayingMarkers,
-    ...pieces.filter((w) => !chosen.wire.has(w.id)).flatMap((w) => [start(w), end(w)]).filter((p) => !isMoved(p)),
-  ];
-  const lay = (w: SchematicWireSegment, a: Point2D, b: Point2D, horizontal: boolean, oldCorner?: Point2D) => {
-    const path = clearPath(a, b, horizontal, oldCorner ? avoid.filter((p) => !near(p, oldCorner)) : avoid);
-    place(w, path[0], path[1] ?? b);
-    path.slice(2).forEach((q, i) => extra.push(wire(path[i + 1], q)));
+  // ----- 1. The drawing as places joined by straight pieces -----
+  const nodes: Node[] = [];
+  const nodeIndex = new PointIndex<Node>();
+  const nodeAt = (p: Point2D): Node => {
+    let node = nodeIndex.at(p)[0];
+    if (!node) {
+      node = { p: { x: p.x, y: p.y }, id: nodes.length, moves: false, held: false, marked: false, wires: [] };
+      nodes.push(node);
+      nodeIndex.add(p, node);
+    }
+    return node;
   };
+  stayingPins.forEach((p) => Object.assign(nodeAt(p), { held: true, marked: true }));
+  movedPins.forEach((p) => Object.assign(nodeAt(p), { moves: true, marked: true }));
+  marks.forEach((p) => (nodeAt(p).marked = true));
+  sheet.powerSymbols.forEach((p) => chosen.power.has(p.id) && (nodeAt(p).moves = true));
 
-  pieces.forEach((w) => {
-    if (chosen.wire.has(w.id)) place(w, t.point(start(w)), t.point(end(w)));
+  const dragged: Array<{ n: Node; w: SchematicWireSegment }> = [];
+  const pieces = cutAtAttachments(sheet.wires, [...stayingPins, ...movedPins, ...marks]);
+  const parent = new Map<Node, Node>();
+  const netOf = (n: Node): Node => {
+    let root = n;
+    while (parent.has(root)) root = parent.get(root)!;
+    return root;
+  };
+  pieces.forEach(({ w, of }) => {
+    const ends = [nodeAt(start(w)), nodeAt(end(w))];
+    ends.forEach((n) => {
+      n.wires.push(w);
+      if (chosen.wire.has(of)) dragged.push({ n, w });
+    });
+    const [a, b] = ends.map(netOf);
+    if (a !== b) parent.set(a, b);
   });
-  pieces.forEach((w) => {
-    if (result.has(w.id)) return;
-    const [aMoves, bMoves] = [isMoved(start(w)), isMoved(end(w))];
-    if (!aMoves && !bMoves) return;
-    const from = aMoves ? start(w) : end(w);
-    const far = aMoves ? end(w) : start(w);
-    const to = t.point(from);
-    if (aMoves && bMoves) {
-      lay(w, to, t.point(far), Math.abs(w.y1 - w.y2) <= TOUCH);
+  sheet.junctions.forEach((j) => {
+    const n = nodeAt(j);
+    if (chosen.junction.has(j.id) && !n.held) n.moves = true;
+  });
+  const level = (w: SchematicWireSegment) => Math.abs(w.y1 - w.y2) <= TOUCH;
+  const upright = (w: SchematicWireSegment) => Math.abs(w.x1 - w.x2) <= TOUCH;
+  // One wire across the end of a moved wire stretches with it. Where a line goes on, it stays, and the
+  // moved wire gets a piece that leads back to it.
+  const inHand = new Set(dragged.map((d) => d.w));
+  const goesOn = dragged.filter(({ n, w }) => {
+    const others = n.wires.filter((o) => !inHand.has(o));
+    return !n.moves && (others.length > 1 || (others.length === 1 && ((level(w) && level(others[0])) || (upright(w) && upright(others[0])))));
+  });
+  goesOn.forEach(({ n }) => (n.held = true));
+  dragged.forEach(({ n }) => (n.moves = true));
+  // Where something stays behind, wires that were not chosen stay with it
+  const follows = (n: Node) => n.moves && !n.held;
+  const target = (n: Node) => t.point(n.p);
+
+  // ----- 2. What moves as it is, what stays, and what has to be drawn anew -----
+  const finder = new WirePathFinder(grid);
+  const wires: SchematicWireSegment[] = [];
+  const lay = (id: string | undefined, path: Point2D[], net: number) =>
+    path.slice(1).forEach((q, i) => {
+      if (near(path[i], q)) return;
+      wires.push({ ...wire(path[i], q), ...(i === 0 && id && { id }) });
+      finder.addWire(path[i], q, net);
+    });
+  interface Link {
+    id?: string;
+    a: Point2D;
+    b: Point2D;
+    net: number;
+    horizontal: boolean;
+  }
+  const links: Link[] = [];
+  const done = new Set<SchematicWireSegment>();
+
+  pieces.forEach(({ w, of }) => {
+    if (!chosen.wire.has(of)) return;
+    const [a, b] = [nodeAt(start(w)), nodeAt(end(w))];
+    lay(w.id, [target(a), target(b)], netOf(a).id);
+    done.add(w);
+  });
+  pieces.forEach(({ w }) => {
+    const [first, second] = [nodeAt(start(w)), nodeAt(end(w))];
+    if (done.has(w) || (!follows(first) && !follows(second))) return;
+    done.add(w);
+    const net = netOf(first).id;
+    const [from, far] = follows(first) ? [first, second] : [second, first];
+    const a = target(from);
+    if (follows(far)) {
+      const b = target(far);
+      links.push({ id: w.id, a, b, net, horizontal: Math.abs(a.x - b.x) >= Math.abs(a.y - b.y) });
       return;
     }
-    const horizontal = Math.abs(w.y1 - w.y2) <= TOUCH;
-    const vertical = Math.abs(w.x1 - w.x2) <= TOUCH;
-    if (!horizontal && !vertical) {
-      place(w, to, far);
+    if (!level(w) && !upright(w)) {
+      lay(w.id, [a, far.p], net);
       return;
     }
     // A plain corner at the far end slides, which keeps the shape of the connection
-    const corner = pieces.filter((o) => o !== w && (near(start(o), far) || near(end(o), far)));
-    const next = corner[0];
-    const nextIsAcross = next && (horizontal ? Math.abs(next.x1 - next.x2) <= TOUCH : Math.abs(next.y1 - next.y2) <= TOUCH);
-    if (corner.length === 1 && nextIsAcross && !result.has(next.id) && ![...stayingPins, ...stayingMarkers].some((p) => near(p, far))) {
-      const nextFar = near(start(next), far) ? end(next) : start(next);
-      const nextTo = isMoved(nextFar) ? t.point(nextFar) : nextFar;
-      result.set(next.id, { ...next, x2: next.x1, y2: next.y1 }); // replaced by the path below
-      lay(w, to, nextTo, horizontal, far);
+    const next = far.wires.length === 2 && !far.marked ? far.wires.find((o) => o !== w) : undefined;
+    if (next && !done.has(next) && (level(w) ? upright(next) : level(next))) {
+      done.add(next);
+      const last = near(start(next), far.p) ? nodeAt(end(next)) : nodeAt(start(next));
+      links.push({ id: w.id, a, b: follows(last) ? target(last) : last.p, net, horizontal: level(w) });
       return;
     }
-    lay(w, to, far, horizontal);
+    links.push({ id: w.id, a, b: far.p, net, horizontal: level(w) });
   });
-
+  pieces.forEach(({ w }) => {
+    if (done.has(w)) return;
+    wires.push(w);
+    finder.addWire(start(w), end(w), netOf(nodeAt(start(w))).id);
+  });
   // A pin that stays where something moved away keeps its connection through a new wire
-  stayingPins.forEach((p) => {
-    const touched = movedPins.some((q) => near(p, q)) || movedWires.some((w) => onWire(p, w));
-    if (!touched) return;
-    const path = clearPath(p, t.point(p), true, avoid);
-    path.slice(1).forEach((q, i) => extra.push(wire(path[i], q)));
-  });
+  nodes.forEach((n) => n.moves && n.held && links.push({ a: n.p, b: target(n), net: netOf(n).id, horizontal: true }));
 
+  // ----- 3. Draw anew, past everything of other nets -----
+  nodes.forEach((n) => {
+    if (!n.marked) return;
+    if (n.held || !n.moves) finder.addPoint(n.p, netOf(n).id);
+    if (n.moves) finder.addPoint(target(n), netOf(n).id);
+  });
+  links.forEach((l) => [l.a, l.b].forEach((p) => finder.addPoint(p, l.net)));
+  links.forEach((l) => lay(l.id, finder.find(l.a, l.b, l.net, l.horizontal), l.net));
+
+  // ----- 4. Everything else -----
+  const carried = (p: Point2D) => nodeIndex.at(p).some((n) => n.moves);
+  const shift = <T extends { id: string; x: number; y: number }>(kind: SchematicItemKind, list: T[] | undefined, extra?: (i: T) => Partial<T>) =>
+    (list ?? []).map((i) => {
+      if (!chosen[kind].has(i.id) && !carried(i)) return i;
+      const p = t.point(i);
+      return { ...i, x: clean(p.x), y: clean(p.y), ...(chosen[kind].has(i.id) ? extra?.(i) : undefined) };
+    });
   const next: SchematicSheet = {
     ...sheet,
     symbols: sheet.symbols.map((s) => {
@@ -482,8 +514,8 @@ function relocate(sheet: SchematicSheet, items: SelectedItem[], t: Transform): S
       const p = t.point(s);
       return { ...s, x: clean(p.x), y: clean(p.y), ...t.symbol(s) };
     }),
-    wires: [...pieces.map((w) => result.get(w.id) ?? w), ...extra],
-    junctions: shift('junction', sheet.junctions),
+    wires,
+    junctions: sheet.junctions.filter((j) => !carried(j) || follows(nodeAt(j))).map((j) => (carried(j) ? { ...j, x: clean(t.point(j).x), y: clean(t.point(j).y) } : j)),
     labels: shift('label', sheet.labels, (l) => ({ orientation: quarter(t.angle(l.orientation)) })),
     powerSymbols: shift('power', sheet.powerSymbols, (p) => ({ orientation: quarter(t.angle(p.orientation)) })),
     noConnects: shift('noConnect', sheet.noConnects),
@@ -500,16 +532,16 @@ function relocate(sheet: SchematicSheet, items: SelectedItem[], t: Transform): S
       return { ...b, x1: clean(a.x), y1: clean(a.y), x2: clean(c.x), y2: clean(c.y) };
     }),
   };
-  return tidyWires(next, sheet);
+  return tidyWires(next);
 }
 
 /** Moves items. Wires that hang on them follow. */
-export function moveItems(sheet: SchematicSheet, items: SelectedItem[], dx: number, dy: number): SchematicSheet {
+export function moveItems(sheet: SchematicSheet, items: SelectedItem[], dx: number, dy: number, grid = 1.27): SchematicSheet {
   if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return sheet;
   // A single wire that is attached at its ends slides sideways instead of tearing its neighbours off
   if (items.length === 1 && items[0].kind === 'wire') {
     const w = sheet.wires.find((x) => x.id === items[0].id);
-    const attached = w && [start(w), end(w)].some((p) => connectionPoints(sheet).some((q) => near(p, q)) || armsAt(sheet.wires, p) > 1);
+    const attached = w && [start(w), end(w)].some((p) => connectionPoints(sheet).some((q) => near(p, q)) || sheet.wires.some((o) => o !== w && onWire(p, o)));
     if (w && attached) {
       if (Math.abs(w.y1 - w.y2) <= TOUCH) dx = 0;
       else if (Math.abs(w.x1 - w.x2) <= TOUCH) dy = 0;
@@ -520,7 +552,7 @@ export function moveItems(sheet: SchematicSheet, items: SelectedItem[], dx: numb
     point: (p) => ({ x: p.x + dx, y: p.y + dy }),
     symbol: (s) => ({ rotation: s.rotation, mirrorX: s.mirrorX }),
     angle: (a) => a,
-  });
+  }, grid);
 }
 
 /** Point about which a selection turns: the origin of a single part, else the middle, on the grid */
@@ -543,7 +575,18 @@ export function rotateItems(sheet: SchematicSheet, items: SelectedItem[], grid =
     point: (p) => ({ x: c.x - (p.y - c.y), y: c.y + (p.x - c.x) }),
     symbol: (s) => ({ rotation: quarter(s.rotation + 90), mirrorX: s.mirrorX }),
     angle: (a) => a + 90,
-  });
+  }, grid);
+}
+
+/** Mirrors items top to bottom */
+export function flipItems(sheet: SchematicSheet, items: SelectedItem[], grid = 1.27): SchematicSheet {
+  const c = pivot(sheet, items, grid);
+  if (!c) return sheet;
+  return relocate(sheet, items, {
+    point: (p) => ({ x: p.x, y: 2 * c.y - p.y }),
+    symbol: (s) => ({ rotation: quarter(180 - s.rotation), mirrorX: !s.mirrorX }),
+    angle: (a) => -a,
+  }, grid);
 }
 
 /** Mirrors items left to right */
@@ -554,12 +597,34 @@ export function mirrorItems(sheet: SchematicSheet, items: SelectedItem[], grid =
     point: (p) => ({ x: 2 * c.x - p.x, y: p.y }),
     symbol: (s) => ({ rotation: quarter(360 - s.rotation), mirrorX: !s.mirrorX }),
     angle: (a) => 180 - a,
-  });
+  }, grid);
 }
 
 // ---------------------------------------------------------------------------
 // Deleting, copying and placing
 // ---------------------------------------------------------------------------
+
+/**
+ * Without its dot, a crossing is no connection: the pieces that continue each other become one wire
+ * again. A branch that ends at the dot stays connected, and gets its dot back.
+ */
+function separateCrossings(wires: SchematicWireSegment[], dots: Point2D[]): SchematicWireSegment[] {
+  let out = wires;
+  dots.forEach((p) => {
+    const ending = out.filter((w) => near(p, start(w)) || near(p, end(w)));
+    const away = (w: SchematicWireSegment) => (near(p, start(w)) ? end(w) : start(w));
+    const used = new Set<SchematicWireSegment>();
+    ending.forEach((v) => {
+      if (used.has(v)) return;
+      const a = away(v);
+      const w = ending.find((o) => o !== v && !used.has(o) && pointToSegmentDistance(p, a, away(o)) <= TOUCH / 2);
+      if (!w) return;
+      used.add(v).add(w);
+      out = [...out.filter((o) => o !== v && o !== w), { ...wire(a, away(w)), id: v.id }];
+    });
+  });
+  return out;
+}
 
 /** Deletes items, together with wires that led only to a deleted part */
 export function deleteItems(sheet: SchematicSheet, items: SelectedItem[]): SchematicSheet {
@@ -573,7 +638,7 @@ export function deleteItems(sheet: SchematicSheet, items: SelectedItem[]): Schem
   const next: SchematicSheet = {
     ...sheet,
     symbols: keep('symbol', sheet.symbols),
-    wires: keep('wire', sheet.wires),
+    wires: separateCrossings(keep('wire', sheet.wires), sheet.junctions.filter((j) => chosen.junction.has(j.id))),
     junctions: keep('junction', sheet.junctions),
     labels: keep('label', sheet.labels),
     powerSymbols: keep('power', sheet.powerSymbols),
@@ -594,7 +659,7 @@ export function deleteItems(sheet: SchematicSheet, items: SelectedItem[]): Schem
       p = near(p, start(w)) ? end(w) : start(w);
     }
   });
-  return tidyWires(next, sheet);
+  return tidyWires(next);
 }
 
 /** Part of a sheet, kept for pasting */
@@ -661,7 +726,14 @@ export function pasteItems(
     busEntries: [...(sheet.busEntries ?? []), ...at('busEntry', 'be', clip.busEntries)],
     texts: [...sheet.texts, ...at('text', 'txt', clip.texts)],
   };
-  return { sheet: next, items };
+  return { sheet: tidyWires(next), items };
+}
+
+/** True when a pasted copy at this offset would connect to what is on the sheet already */
+export function pasteTouches(sheet: SchematicSheet, clip: SheetClip, offset: Point2D): boolean {
+  const { sheet: alone } = pasteItems({ ...sheet, symbols: [], wires: [], junctions: [], labels: [], powerSymbols: [], noConnects: [], buses: [], busEntries: [], texts: [], hierarchicalSheets: [] }, clip, offset, []);
+  const places = (s: SchematicSheet) => [...connectionPoints(s), ...markers(s), ...s.wires.flatMap((w) => [start(w), end(w)])];
+  return places(alone).some((p) => isConnectionPoint(sheet, p)) || places(sheet).some((p) => isConnectionPoint(alone, p));
 }
 
 /**

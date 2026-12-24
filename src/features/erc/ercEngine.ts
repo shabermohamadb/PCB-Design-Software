@@ -6,7 +6,7 @@
  * Codes: ERC001 duplicate reference, ERC002 unconnected pin, ERC003 pin type error, ERC004 pin
  * type warning, ERC005 missing power source, ERC006 no footprint, ERC007 supplies joined,
  * ERC008 dangling wire, ERC009 empty value, ERC010 no-connect flag on a wired pin,
- * ERC011 reference not numbered, ERC012 undriven input.
+ * ERC011 reference not numbered, ERC012 undriven input, ERC013 wire without any pin.
  */
 
 import {
@@ -120,6 +120,12 @@ export class ERCEngine {
         analysis.danglingWires.forEach((d) =>
           add('ERC008', 'warning', `dangling_${d.wireId}_${d.point.x}_${d.point.y}`, 'Dangling Wire End',
             'This end of the wire does not reach a pin, label, junction or another wire.', sheetId, d.point, [d.wireId])
+        );
+        // Those with a loose end are reported above
+        const ends = new Set(analysis.danglingWires.map((d) => d.wireId));
+        analysis.floatingWires.filter((f) => !f.wireIds.some((id) => ends.has(id))).forEach((f) =>
+          add('ERC013', 'warning', `floating_${f.wireId}`, 'Wire Without a Pin',
+            'These wires are joined to each other but reach no pin.', sheetId, f.point, f.wireIds)
         );
       }
     });

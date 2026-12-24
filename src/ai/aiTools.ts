@@ -4,6 +4,7 @@
  * component mutations, library queries, and cross-probing.
  */
 
+import { tidyWires } from '@core/schematic/sheetEdit';
 import { ApexProject, SchematicSymbolInstance, SchematicWireSegment } from '../core/types';
 import { libraryRegistry } from '../library/libraryRegistry';
 import { NetConnectivitySolver } from '../schematic/connectivity';
@@ -348,7 +349,7 @@ export class AITools {
           schematic: {
             ...prevPrj.schematic,
             sheets: prevPrj.schematic.sheets.map((s) =>
-              s.id === sheet.id ? { ...s, wires: [...s.wires, wireSegment] } : s
+              s.id === sheet.id ? tidyWires({ ...s, wires: [...s.wires, wireSegment] }) : s
             ),
           },
         };

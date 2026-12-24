@@ -25,7 +25,6 @@ export interface ProviderCapabilities {
 
 export interface IAIProvider {
   name: string;
-  testConnection(): Promise<{ ok: boolean; message: string }>;
   listModels(): Promise<string[]>;
   getCapabilities(): ProviderCapabilities;
   chatStream(

@@ -5,7 +5,8 @@
  */
 
 import { ApexProject, PCBFootprintInstance, PCBLayerId, PCBPad, SchematicSheet, StackupLayer } from '@core/types';
-import { emptySheet, projectDefaults } from '@core/models/projectDefaults';
+import { PROJECT_FORMAT, emptySheet, projectDefaults } from '@core/models/projectDefaults';
+import { upgradeWires } from '@core/schematic/sheetEdit';
 import { LayerManagerUtils } from '@core/pcb/layers';
 import { repairFlippedFootprint } from '@core/pcb/boardItems';
 
@@ -35,7 +36,7 @@ function withDefaults<T extends object>(defaults: T, value: unknown): T {
 }
 
 export class ProjectMigrationAdapter {
-  public static readonly CURRENT_SCHEMA_VERSION = '2.0';
+  public static readonly CURRENT_SCHEMA_VERSION = PROJECT_FORMAT;
 
   /** Reads project data of this or an older version */
   public static migrate(data: unknown): ApexProject {
@@ -119,7 +120,7 @@ export class ProjectMigrationAdapter {
         fields: isObject(s.fields) ? s.fields : {},
         pins: list(s.pins, 'symbol pins', isPoint).map((p) => ({ ...p, number: String(p.number ?? ''), name: String(p.name ?? '') })),
       }));
-      return {
+      const sheet: SchematicSheet = {
         ...base,
         ...raw,
         title: typeof raw.title === 'string' && raw.title ? raw.title : base.title,
@@ -141,6 +142,7 @@ export class ProjectMigrationAdapter {
           'hs'
         ),
       };
+      return schema < 2.1 ? upgradeWires(sheet) : sheet;
     });
     if (sheets.length === 0) sheets.push(emptySheet('sheet_1', 'Sheet 1', 1));
     const wanted = source.schematic?.activeSheetId;
@@ -226,6 +228,10 @@ export class ProjectMigrationAdapter {
       footprints: list(own.footprints, 'library footprints', (i) => named(i) && Array.isArray(i.pads) && i.pads.every(isPoint) && Array.isArray(i.shapes) && i.shapes.every(shape) && bounds(i.courtyard)),
     };
 
+    const settings = withDefaults(defaults.settings, source.settings);
+    // The former default, on which no pin of the library lies
+    if (schema < 2.1 && settings.gridSpacingSchematic === 1) settings.gridSpacingSchematic = defaults.settings.gridSpacingSchematic;
+
     const project = {
       ...source,
       library: library.symbols.length + library.footprints.length > 0 ? library : undefined,
@@ -238,7 +244,7 @@ export class ProjectMigrationAdapter {
       drcConfig: withDefaults(defaults.drcConfig, source.drcConfig),
       simConfig: withDefaults(defaults.simConfig, source.simConfig),
       mfgConfig: withDefaults(defaults.mfgConfig, source.mfgConfig),
-      settings: withDefaults(defaults.settings, source.settings),
+      settings,
     } as ApexProject;
     return { project, warnings: Array.from(new Set(warnings)) };
   }

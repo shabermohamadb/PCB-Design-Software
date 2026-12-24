@@ -32,20 +32,6 @@ export class OllamaProvider implements IAIProvider {
     };
   }
 
-  public async testConnection(): Promise<{ ok: boolean; message: string }> {
-    try {
-      const res = await fetch(`${this.endpoint}/api/tags`);
-      if (res.ok) {
-        const json = await res.json();
-        const count = json.models?.length || 0;
-        return { ok: true, message: `Ollama is running with ${count} installed model(s).` };
-      }
-      return { ok: false, message: `Ollama endpoint returned status ${res.status}` };
-    } catch {
-      return { ok: false, message: `Cannot connect to Ollama at ${this.endpoint}. Ensure ollama is running.` };
-    }
-  }
-
   public async listModels(): Promise<string[]> {
     const res = await fetch(`${this.endpoint}/api/tags`);
     if (!res.ok) throw new Error(`Ollama endpoint returned status ${res.status}`);
