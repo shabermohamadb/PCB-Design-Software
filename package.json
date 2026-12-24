@@ -24,6 +24,7 @@
     "test:desktop": "npm run desktop:build && playwright test --project desktop",
     "build:footprints": "node scripts/build/bundle-footprints.mjs",
     "build:notices": "node scripts/build/third-party-notices.mjs",
+    "check:kicad": "vite-node scripts/check/kicad-netlists.ts",
     "build:demo": "vite-node scripts/build/generate-demo.ts",
     "desktop:build:electron": "node scripts/buildElectron.js",
     "desktop:build": "tsc --noEmit && vite build --mode desktop && npm run desktop:build:electron",
