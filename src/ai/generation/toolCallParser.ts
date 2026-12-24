@@ -4,6 +4,7 @@
  * clean human-readable summaries and authoritative, transaction-safe ActionProposals.
  */
 
+import { tidyWires } from '@core/schematic/sheetEdit';
 import { ApexProject, SchematicSymbolInstance, SchematicWireSegment, SchematicNetLabel } from '../../core/types';
 import { libraryRegistry } from '../../library/libraryRegistry';
 import { ActionProposal, ToolActivity } from '../types';
@@ -152,12 +153,12 @@ export class ToolCallParser {
                 ...prevPrj.schematic,
                 sheets: prevPrj.schematic.sheets.map((s) =>
                   s.id === sheet.id
-                    ? {
+                    ? tidyWires({
                         ...s,
                         symbols: [...s.symbols, ...addedSymbols],
                         wires: [...s.wires, ...addedWires],
                         labels: [...s.labels, ...addedLabels],
-                      }
+                      })
                     : s
                 ),
               },

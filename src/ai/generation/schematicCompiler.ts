@@ -3,6 +3,7 @@
  * Compiles a structured CircuitDesignPlan into real, authoritative FLOZ ECA schematic objects.
  */
 
+import { tidyWires } from '@core/schematic/sheetEdit';
 import { ApexProject, SchematicSymbolInstance } from '../../core/types';
 import { SchematicHelper } from '../../schematic/helper';
 import { LibraryResolver } from './libraryResolver';
@@ -135,13 +136,13 @@ export class SchematicCompiler {
             ...prevPrj.schematic,
             sheets: prevPrj.schematic.sheets.map((s) =>
               s.id === sheet.id
-                ? {
+                ? tidyWires({
                     ...s,
                     symbols: [...s.symbols, ...instantiatedSymbols],
                     wires: [...s.wires, ...wires],
                     labels: [...s.labels, ...labels],
                     junctions: [...s.junctions, ...junctions],
-                  }
+                  })
                 : s
             ),
           },

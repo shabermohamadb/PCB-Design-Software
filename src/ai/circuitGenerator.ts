@@ -4,6 +4,7 @@
  * RC Filters, I2C Pull-ups, and LED Drivers with dynamic pin introspection and formula verification.
  */
 
+import { tidyWires } from '@core/schematic/sheetEdit';
 import { ApexProject, SchematicSymbolInstance, SchematicWireSegment } from '../core/types';
 import { libraryRegistry } from '../library/libraryRegistry';
 import { SchematicHelper } from '../schematic/helper';
@@ -268,17 +269,17 @@ export class CircuitGenerator {
             ...prevPrj.schematic,
             sheets: prevPrj.schematic.sheets.map((s) =>
               s.id === sheet.id
-                ? {
+                ? tidyWires({
                     ...s,
                     symbols: [...s.symbols, r1, r2],
                     wires: [...s.wires, midWire, tapWire],
                     labels: [
                       ...s.labels,
-                      { id: `lbl_${Date.now()}_vin`, text: vinNet, x: r1p1.x, y: r1p1.y - 2, type: 'global', orientation: 0 },
-                      { id: `lbl_${Date.now()}_vout`, text: voutNet, x: r1p2.x + 13, y: midY, type: 'global', orientation: 0 },
-                      { id: `lbl_${Date.now()}_gnd`, text: 'GND', x: r2p2.x, y: r2p2.y + 3, type: 'global', orientation: 0 },
+                      { id: `lbl_${Date.now()}_vin`, text: vinNet, x: r1p1.x, y: r1p1.y, type: 'global', orientation: 0 },
+                      { id: `lbl_${Date.now()}_vout`, text: voutNet, x: r1p2.x + 12, y: midY, type: 'global', orientation: 0 },
+                      { id: `lbl_${Date.now()}_gnd`, text: 'GND', x: r2p2.x, y: r2p2.y, type: 'global', orientation: 0 },
                     ],
-                  }
+                  })
                 : s
             ),
           },
@@ -380,7 +381,7 @@ export class CircuitGenerator {
             ...prevPrj.schematic,
             sheets: prevPrj.schematic.sheets.map((s) =>
               s.id === sheet.id
-                ? {
+                ? tidyWires({
                     ...s,
                     symbols: [...s.symbols, rInst, cInst],
                     wires: [...s.wires, wire1],
@@ -390,7 +391,7 @@ export class CircuitGenerator {
                       { id: `lbl_${Date.now()}_out`, text: signalOut, x: cp1.x, y: cp1.y, type: 'global', orientation: 0 },
                       { id: `lbl_${Date.now()}_gnd`, text: 'GND', x: cp2.x, y: cp2.y, type: 'global', orientation: 0 },
                     ],
-                  }
+                  })
                 : s
             ),
           },
@@ -597,7 +598,7 @@ export class CircuitGenerator {
             ...prevPrj.schematic,
             sheets: prevPrj.schematic.sheets.map((s) =>
               s.id === sheet.id
-                ? {
+                ? tidyWires({
                     ...s,
                     symbols: [...s.symbols, ledInst, rInst],
                     wires: [...s.wires, wire],
@@ -606,7 +607,7 @@ export class CircuitGenerator {
                       { id: `lbl_${Date.now()}_vcc`, text: vccNet, x: dp1.x, y: dp1.y, type: 'global', orientation: 0 },
                       { id: `lbl_${Date.now()}_gnd`, text: gndNet, x: rp2.x, y: rp2.y, type: 'global', orientation: 0 },
                     ],
-                  }
+                  })
                 : s
             ),
           },
