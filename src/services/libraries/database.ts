@@ -3,10 +3,36 @@
  * Categorized symbols with electrical pin definitions, default footprints, and metadata.
  */
 
-import { SymbolDefinition } from '@core/types';
+import { SchematicPin, SymbolDefinition } from '@core/types';
 import { CONNECTOR_SYMBOLS } from './connectorSymbols';
 
-export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
+/** Spacing on which every pin of a symbol connects, the same as in KiCad's libraries */
+const PIN_GRID = 1.27;
+
+/**
+ * Puts the connection points of a symbol on the pin grid. Leads get a little longer or shorter and
+ * move along the edge of the body; the body stays. Without this, parts placed on the grid have pins
+ * beside it, and straight wires between them are impossible.
+ */
+function onPinGrid(def: SymbolDefinition): SymbolDefinition {
+  const snap = (v: number) => Math.round(v / PIN_GRID) * PIN_GRID;
+  const round = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  const place = (pin: SchematicPin): SchematicPin => {
+    const length = pin.length ?? 2.54;
+    const across = (pin.orientation || 0) % 180 === 0;
+    const sign = pin.orientation === 180 || pin.orientation === 270 ? -1 : 1;
+    const base = across ? pin.x : pin.y;
+    return {
+      ...pin,
+      x: across ? pin.x : round(snap(pin.x)),
+      y: across ? round(snap(pin.y)) : pin.y,
+      length: round(Math.abs(snap(base + sign * length) - base)),
+    };
+  };
+  return { ...def, pins: def.pins.map(place), units: def.units?.map((u) => ({ ...u, pins: u.pins.map(place) })) };
+}
+
+const SYMBOLS: SymbolDefinition[] = [
   // --- PASSIVES ---
   {
     id: 'device_r',
@@ -157,15 +183,15 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'Q',
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23',
     pins: [
-      { id: 'p1', number: '1', name: 'B', electricalType: 'input', x: -2, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '3', name: 'C', electricalType: 'passive', x: 3, y: -4, length: 3, orientation: 270, visible: true },
-      { id: 'p3', number: '2', name: 'E', electricalType: 'passive', x: 3, y: 4, length: 3, orientation: 90, visible: true },
+      { id: 'p1', number: '1', name: 'B', electricalType: 'input', x: -2.46, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '3', name: 'C', electricalType: 'passive', x: 2.54, y: -4, length: 3, orientation: 270, visible: true },
+      { id: 'p3', number: '2', name: 'E', electricalType: 'passive', x: 2.54, y: 4, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
-      { type: 'line', strokeWidth: 0.4, points: [{ x: -2, y: -3.5 }, { x: -2, y: 3.5 }] },
-      { type: 'line', strokeWidth: 0.25, points: [{ x: -2, y: -1.5 }, { x: 3, y: -4 }] },
-      { type: 'line', strokeWidth: 0.25, points: [{ x: -2, y: 1.5 }, { x: 3, y: 4 }] },
-      { type: 'polygon', strokeWidth: 0.2, points: [{ x: 1.5, y: 2.5 }, { x: 2.8, y: 3.8 }, { x: 2.0, y: 2.0 }], filled: true },
+      { type: 'line', strokeWidth: 0.4, points: [{ x: -2.46, y: -3.5 }, { x: -2.46, y: 3.5 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: -2.46, y: -1.5 }, { x: 2.54, y: -4 }] },
+      { type: 'line', strokeWidth: 0.25, points: [{ x: -2.46, y: 1.5 }, { x: 2.54, y: 4 }] },
+      { type: 'polygon', strokeWidth: 0.2, points: [{ x: 1.04, y: 2.5 }, { x: 2.34, y: 3.8 }, { x: 1.54, y: 2.0 }], filled: true },
     ],
   },
   {
@@ -178,15 +204,15 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
     defaultPrefix: 'Q',
     defaultFootprint: 'Package_TO_SOT_SMD:SOT-23',
     pins: [
-      { id: 'p1', number: '1', name: 'G', electricalType: 'input', x: -2, y: 0, length: 4, orientation: 180, visible: true },
-      { id: 'p2', number: '3', name: 'D', electricalType: 'passive', x: -0.5, y: -4, length: 3, orientation: 270, visible: true },
-      { id: 'p3', number: '2', name: 'S', electricalType: 'passive', x: -0.5, y: 4, length: 3, orientation: 90, visible: true },
+      { id: 'p1', number: '1', name: 'G', electricalType: 'input', x: -1.5, y: 0, length: 4, orientation: 180, visible: true },
+      { id: 'p2', number: '3', name: 'D', electricalType: 'passive', x: 0, y: -4, length: 3, orientation: 270, visible: true },
+      { id: 'p3', number: '2', name: 'S', electricalType: 'passive', x: 0, y: 4, length: 3, orientation: 90, visible: true },
     ],
     shapes: [
-      { type: 'line', strokeWidth: 0.35, points: [{ x: -2, y: -4 }, { x: -2, y: 4 }] },
-      { type: 'line', strokeWidth: 0.35, points: [{ x: -0.5, y: -4 }, { x: -0.5, y: -1.5 }] },
-      { type: 'line', strokeWidth: 0.35, points: [{ x: -0.5, y: -0.8 }, { x: -0.5, y: 0.8 }] },
-      { type: 'line', strokeWidth: 0.35, points: [{ x: -0.5, y: 1.5 }, { x: -0.5, y: 4 }] },
+      { type: 'line', strokeWidth: 0.35, points: [{ x: -1.5, y: -4 }, { x: -1.5, y: 4 }] },
+      { type: 'line', strokeWidth: 0.35, points: [{ x: 0, y: -4 }, { x: 0, y: -1.5 }] },
+      { type: 'line', strokeWidth: 0.35, points: [{ x: 0, y: -0.8 }, { x: 0, y: 0.8 }] },
+      { type: 'line', strokeWidth: 0.35, points: [{ x: 0, y: 1.5 }, { x: 0, y: 4 }] },
     ],
   },
 
@@ -861,3 +887,4 @@ export const BUILTIN_SYMBOLS: SymbolDefinition[] = [
   ...CONNECTOR_SYMBOLS,
 ];
 
+export const BUILTIN_SYMBOLS: SymbolDefinition[] = SYMBOLS.map(onPinGrid);

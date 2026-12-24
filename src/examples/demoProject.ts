@@ -3,7 +3,7 @@
  */
 
 import { ApexProject, NetGraph, PCBData } from '../core/types';
-import { projectDefaults, emptySheet } from '../core/models/projectDefaults';
+import { PROJECT_FORMAT, projectDefaults, emptySheet } from '../core/models/projectDefaults';
 import { ZoneEngine } from '../core/pcb/zoneEngine';
 import { createDemoSheet } from './demoSchematic';
 import demoBoard from './demoBoard.json';
@@ -25,6 +25,7 @@ export function createDemoProject(): ApexProject {
         createdAt: '',
         updatedAt: '',
         units: 'mm',
+        schemaVersion: PROJECT_FORMAT,
       },
       schematic: { activeSheetId: 'sheet_main', sheets: [createDemoSheet()] },
       pcb: ZoneEngine.refillAllZones(demoBoard.pcb as PCBData, defaults.designRules, netGraph),
@@ -49,6 +50,7 @@ export function createBlankProject(name = 'Untitled Board'): ApexProject {
       createdAt: now,
       updatedAt: now,
       units: 'mm',
+      schemaVersion: PROJECT_FORMAT,
     },
     schematic: {
       activeSheetId: 'sheet_main',

@@ -49,8 +49,8 @@ export class SchematicHelper {
     const tipOffsetY = Math.sin(pinRad) * pinLen;
 
     return {
-      x: Math.round((sym.x + rx + tipOffsetX) * 1000) / 1000,
-      y: Math.round((sym.y + ry + tipOffsetY) * 1000) / 1000,
+      x: Math.round((sym.x + rx + tipOffsetX) * 1000) / 1000 || 0,
+      y: Math.round((sym.y + ry + tipOffsetY) * 1000) / 1000 || 0,
     };
   }
 

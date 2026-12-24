@@ -7,9 +7,13 @@
 
 import { SchematicJunction, SchematicNetLabel, SchematicNoConnect, SchematicSheet, SchematicSymbolInstance, SchematicWireSegment } from '../core/types';
 import { BUILTIN_SYMBOLS } from '../services/libraries/database';
+import { tidyWires } from '../core/schematic/sheetEdit';
 import { SchematicHelper } from '../core/schematic/helper';
 
 type Xy = [number, number];
+
+/** Positions below are written in round mm and put on the pin grid */
+const snap = ([x, y]: Xy): Xy => [x, y].map((v) => Math.round((Math.round(v / 1.27) * 1.27) * 1000) / 1000) as Xy;
 
 class SheetBuilder {
   public readonly symbols: SchematicSymbolInstance[] = [];
@@ -19,7 +23,8 @@ class SheetBuilder {
   public readonly noConnects: SchematicNoConnect[] = [];
   private grounds = 0;
 
-  public part(defId: string, reference: string, value: string, [x, y]: Xy, options: Partial<SchematicSymbolInstance> = {}): void {
+  public part(defId: string, reference: string, value: string, at: Xy, options: Partial<SchematicSymbolInstance> = {}): void {
+    const [x, y] = snap(at);
     const def = BUILTIN_SYMBOLS.find((s) => s.id === defId);
     if (!def) throw new Error(`Symbol '${defId}' is missing from the library`);
     this.symbols.push({
@@ -48,23 +53,27 @@ class SheetBuilder {
     return [p.x, p.y];
   }
 
-  public wire(...points: Xy[]): void {
+  public wire(...path: Xy[]): void {
+    const points = path.map(snap);
     for (let i = 1; i < points.length; i++) {
       this.wires.push({ id: `w${this.wires.length + 1}`, x1: points[i - 1][0], y1: points[i - 1][1], x2: points[i][0], y2: points[i][1], netName: '' });
     }
   }
 
-  public junction([x, y]: Xy): void {
+  public junction(at: Xy): void {
+    const [x, y] = snap(at);
     this.junctions.push({ id: `junc_${this.junctions.length + 1}`, x, y, netName: '' });
   }
 
-  public label(text: string, [x, y]: Xy, orientation: SchematicNetLabel['orientation'] = 0): void {
+  public label(text: string, at: Xy, orientation: SchematicNetLabel['orientation'] = 0): void {
+    const [x, y] = snap(at);
     this.labels.push({ id: `lbl_${this.labels.length + 1}`, text, type: /^(VBUS|\+)/.test(text) ? 'global' : 'local', x, y, orientation });
   }
 
-  /** Ground symbol hanging from a point; its pin tip is 4 mm above its origin */
-  public ground([x, y]: Xy): void {
-    this.part('pwr_gnd', `#PWR${String(++this.grounds).padStart(2, '0')}`, 'GND', [x, y + 4]);
+  /** Ground symbol hanging from a point; its pin tip is 3 grid steps above its origin */
+  public ground(at: Xy): void {
+    const [x, y] = snap(at);
+    this.part('pwr_gnd', `#PWR${String(++this.grounds).padStart(2, '0')}`, 'GND', [x, y + 3.81]);
   }
 
   public noConnect([x, y]: Xy): void {
@@ -80,6 +89,10 @@ class SheetBuilder {
 }
 
 export function createDemoSheet(): SchematicSheet {
+  return tidyWires(drawDemoSheet());
+}
+
+function drawDemoSheet(): SchematicSheet {
   const s = new SheetBuilder();
   const R0603 = 'Resistor_SMD:R_0603_1608Metric';
   const C0603 = 'Capacitor_SMD:C_0603_1608Metric';
@@ -95,14 +108,14 @@ export function createDemoSheet(): SchematicSheet {
   resistor('R2', '5.1k', [62, 64], 0, 'RC0603FR-075K1L');
   resistor('R3', '5.1k', [62, 74], 0, 'RC0603FR-075K1L');
   s.wire(s.pin('J1', 'A5'), s.pin('R2', '1'));
-  s.wire(s.pin('J1', 'B5'), [48, 68], [48, 74], s.pin('R3', '1'));
+  s.wire(s.pin('J1', 'B5'), [48, 67.3], [48, 74], s.pin('R3', '1'));
   s.wire(s.pin('R2', '2'), s.pin('R3', '2'), [72, 80]);
   s.junction([72, 74]);
   s.ground([72, 80]);
   s.tap('J1', 'A6_B6', 'USB_DP', 6);
   s.tap('J1', 'A7_B7', 'USB_DM', 6);
   s.wire(s.pin('J1', 'A1_A12_B1_B12'), [44, 84]);
-  s.wire(s.pin('J1', 'SH'), [26, 84], [44, 84], [44, 87]);
+  s.wire(s.pin('J1', 'SH'), [26.7, 84], [44, 84], [44, 87]);
   s.junction([44, 84]);
   s.ground([44, 87]);
 
@@ -152,17 +165,17 @@ export function createDemoSheet(): SchematicSheet {
   s.tap('U1', '37', 'SWCLK', 6);
   s.tap('U1', '42', 'I2C_SCL', 6);
   s.tap('U1', '43', 'I2C_SDA', 6);
-  s.wire(s.pin('U1', '44'), [175, 125], [175, 130]);
+  s.wire(s.pin('U1', '44'), [175, 125.7], [175, 130]);
   s.ground([175, 130]);
 
   capacitor('C6', '4.7uF', [126, 141], 'Capacitor_SMD:C_0805_2012Metric', 'CL21A475KAQNNNE');
-  s.wire(s.pin('U1', '22'), [126, 125], s.pin('C6', '1'));
+  s.wire(s.pin('U1', '22'), [126, 125.7], s.pin('C6', '1'));
   s.label('VCAP1', [126, 130]);
   s.ground(s.pin('C6', '2'));
 
   // ----- Reset -----
   resistor('R6', '10k', [98, 110], 0, 'RC0603FR-0710KL');
-  capacitor('C5', '100nF', [112, 116], C0603, 'CL10B104KB8NNNC');
+  capacitor('C5', '100nF', [112, 117], C0603, 'CL10B104KB8NNNC');
   s.wire(s.pin('U1', '7'), s.pin('C5', '1'), s.pin('R6', '2'));
   s.junction(s.pin('C5', '1'));
   s.label('NRST', [116, 110]);
@@ -184,7 +197,7 @@ export function createDemoSheet(): SchematicSheet {
     fields: { Manufacturer: 'Sensirion', MPN: 'SHT31-DIS-B', Description: 'Digital temperature and humidity sensor, I2C' },
   });
   resistor('R4', '2.2k', [195, 121], 90, 'RC0603FR-072K2L');
-  resistor('R5', '2.2k', [186, 129], 90, 'RC0603FR-072K2L');
+  resistor('R5', '2.2k', [186, 128], 90, 'RC0603FR-072K2L');
   capacitor('C7', '100nF', [245, 129], C0603, 'CL10B104KB8NNNC');
   s.wire(s.pin('U3', '1'), s.pin('R4', '2'));
   s.label('I2C_SDA', [196, 131]);

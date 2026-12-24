@@ -27,15 +27,15 @@ describe('Professional Schematic Canvas — Selection Bounds & Circuit Centering
 
     const bb = SchematicHelper.getSymbolBoundingBox(resistor);
 
-    // In device_r: horizontal pins extend to x = -10 and +10 (total 20mm span)
+    // In device_r: horizontal pins extend to x = -10.16 and +10.16 (total 20.32mm span)
     // and vertical body height is -2 to +2 (total 4mm span).
     const width = bb.maxX - bb.minX;
     const height = bb.maxY - bb.minY;
 
     // Tight bounds: exactly 0.5mm clearance on all sides
-    // Width is exactly 20 + 2*0.5 = 21mm, Height is exactly 4 + 2*0.5 = 5mm.
+    // Width is 20.32 + 2*0.5 rounded out to 0.1 = 21.4mm, Height is exactly 4 + 2*0.5 = 5mm.
     // Previously with artificial 5mm margins on all sides, height was >13mm!
-    expect(width).toBeCloseTo(21.0, 1);
+    expect(width).toBeCloseTo(21.4, 1);
     expect(height).toBeCloseTo(5.0, 1);
 
     // Centered around symbol x=100, y=100

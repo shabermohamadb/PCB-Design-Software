@@ -5,7 +5,8 @@
  */
 
 import { ApexProject, PCBFootprintInstance, PCBLayerId, PCBPad, SchematicSheet, StackupLayer } from '@core/types';
-import { emptySheet, projectDefaults } from '@core/models/projectDefaults';
+import { PROJECT_FORMAT, emptySheet, projectDefaults } from '@core/models/projectDefaults';
+import { upgradeWires } from '@core/schematic/sheetEdit';
 import { LayerManagerUtils } from '@core/pcb/layers';
 import { repairFlippedFootprint } from '@core/pcb/boardItems';
 
@@ -35,7 +36,7 @@ function withDefaults<T extends object>(defaults: T, value: unknown): T {
 }
 
 export class ProjectMigrationAdapter {
-  public static readonly CURRENT_SCHEMA_VERSION = '2.0';
+  public static readonly CURRENT_SCHEMA_VERSION = PROJECT_FORMAT;
 
   /** Reads project data of this or an older version */
   public static migrate(data: unknown): ApexProject {
@@ -119,7 +120,7 @@ export class ProjectMigrationAdapter {
         fields: isObject(s.fields) ? s.fields : {},
         pins: list(s.pins, 'symbol pins', isPoint).map((p) => ({ ...p, number: String(p.number ?? ''), name: String(p.name ?? '') })),
       }));
-      return {
+      const sheet: SchematicSheet = {
         ...base,
         ...raw,
         title: typeof raw.title === 'string' && raw.title ? raw.title : base.title,
@@ -141,6 +142,7 @@ export class ProjectMigrationAdapter {
           'hs'
         ),
       };
+      return schema < 2.1 ? upgradeWires(sheet) : sheet;
     });
     if (sheets.length === 0) sheets.push(emptySheet('sheet_1', 'Sheet 1', 1));
     const wanted = source.schematic?.activeSheetId;

@@ -2,7 +2,8 @@
  * FLOZ ECA - Schematic net connectivity solver
  *
  * Works out which pins are electrically joined, from geometry alone:
- *  - wires join where their ends meet, where an end lands on another wire, and at junctions;
+ *  - wires join where their ends meet, where an end lands on another wire, and at junctions
+ *    (the rules and the tolerance are in wiring.ts);
  *  - wires that merely cross are not joined;
  *  - pins, labels, power symbols and sheet pins join whatever they touch;
  *  - equal label names join within a sheet, global labels and power symbols across all sheets, and
@@ -12,12 +13,17 @@
 import { HierarchicalSheet, NetGraph, NetPinRef, PinElectricalType, Point2D, SchematicData, SchematicSheet } from '@core/types';
 import { SchematicHelper } from './helper';
 import { SpatialGrid, pointToSegmentDistance, segmentShape, shapeBounds } from '../geometry/shapes';
+import { TOUCH } from './wiring';
 import { DisjointSet } from '../pcb/copperConnectivity';
 import { libraryRegistry } from '@services/libraries/libraryRegistry';
 
 export interface ConnectivityAnalysisResult {
   netGraph: NetGraph;
   danglingWires: Array<{ wireId: string; point: Point2D }>;
+  /** Groups of joined wires that reach no pin at all, by one wire of each */
+  floatingWires: Array<{ wireId: string; wireIds: string[]; point: Point2D }>;
+  /** Pins with nothing on them, not even a loose wire or a no-connect flag */
+  openPins: Point2D[];
   unconnectedPins: Array<{ symbolId: string; symbolRef: string; pinNumber: string; pinName: string; point: Point2D }>;
   orphanJunctions: Array<{ junctionId: string; point: Point2D }>;
   /** No-connect flags placed on pins that are in fact wired to something */
@@ -41,9 +47,6 @@ export interface ProjectConnectivity {
   /** Nets that carry two or more different power names, which joins separate supplies */
   powerConflicts: Array<{ netName: string; names: string[]; sheetId: string; point: Point2D; objectId: string }>;
 }
-
-/** Two things closer than this are treated as touching, in schematic mm */
-const TOUCH = 0.15;
 
 const POWER_NAME =
   /^(?:[ADP]?GND[A-Z0-9_]*|GND[A-Z0-9_]*|EARTH|0V|VSS[A-Z0-9_]*|VCC[A-Z0-9_]*|VDD[A-Z0-9_]*|VEE[A-Z0-9_]*|VBUS|VBAT|[+-]?\d+(?:\.\d+)?V\d*(?:_[A-Z0-9]+)?|[+-]?\d+V\d+[A-Z]*)$/i;
@@ -325,6 +328,19 @@ export class NetConnectivitySolver {
         })
       );
 
+      const openPins = ownPins
+        .filter((p) => p.electricalType !== 'not_connected' && !flagged(p.point) && pointsAt(p.point).length <= 1 && wiresAt(p.point).length === 0)
+        .map((p) => p.point);
+
+      const loose = new Map<number, ConnectivityAnalysisResult['floatingWires'][number]>();
+      wires.forEach((w) => {
+        if (groupOf(w.node).pins.length > 0 || w.ends.some(onBus)) return;
+        const root = set.find(w.node);
+        const group = loose.get(root);
+        if (group) group.wireIds.push(w.wire.id);
+        else loose.set(root, { wireId: w.wire.id, wireIds: [w.wire.id], point: { x: (w.ends[0].x + w.ends[1].x) / 2, y: (w.ends[0].y + w.ends[1].y) / 2 } });
+      });
+
       const orphanJunctions: ConnectivityAnalysisResult['orphanJunctions'] = [];
       (sheet.junctions || []).forEach((j) => {
         const p = { x: j.x, y: j.y };
@@ -347,7 +363,7 @@ export class NetConnectivitySolver {
         if (net) local.nets[name] = multiSheet ? { ...net, pins: net.pins.filter((p) => ids.has(p.symbolId)) } : net;
       });
 
-      sheets.set(sheet.id, { netGraph: local, danglingWires, unconnectedPins, orphanJunctions, connectedNoConnects, wireNets });
+      sheets.set(sheet.id, { netGraph: local, danglingWires, floatingWires: [...loose.values()], openPins, unconnectedPins, orphanJunctions, connectedNoConnects, wireNets });
     });
 
     return {

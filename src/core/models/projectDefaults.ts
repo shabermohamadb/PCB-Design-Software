@@ -4,6 +4,9 @@
 
 import { ApexProject, SchematicSheet } from '../types';
 
+/** Version of the project format. 2.1: wires connect only where they touch exactly. */
+export const PROJECT_FORMAT = '2.1';
+
 export function emptySheet(id: string, title: string, sheetNumber: number): SchematicSheet {
   return {
     id,

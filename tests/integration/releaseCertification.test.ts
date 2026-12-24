@@ -348,7 +348,7 @@ describe('FLOZ ECA Release Certification Suite', () => {
       };
 
       const migrated = ProjectMigrationAdapter.migrate(legacyProject);
-      expect(migrated.metadata.schemaVersion).toBe('2.0');
+      expect(migrated.metadata.schemaVersion).toBe('2.1');
       expect(migrated.pcb.stackup).toBeDefined();
       expect(migrated.pcb.stackup.length).toBeGreaterThanOrEqual(3);
     });
@@ -364,7 +364,7 @@ describe('FLOZ ECA Release Certification Suite', () => {
       const deserialized = ProjectSerializer.deserialize(serialized);
 
       expect(deserialized.metadata.id).toBe(original.metadata.id);
-      expect(deserialized.metadata.schemaVersion).toBe('2.0');
+      expect(deserialized.metadata.schemaVersion).toBe('2.1');
       expect(deserialized.pcb.stackup.length).toBe(original.pcb.stackup.length);
     });
 

@@ -10,6 +10,7 @@ import {
   ApexProject, FootprintGraphicShape, HierarchicalSheet, PCBFootprintInstance, PCBLayerId, Point2D, SchematicPin, SchematicSheet,
   SchematicSymbolInstance, SymbolDefinition, SymbolGraphicShape,
 } from '@core/types';
+import { TOUCH } from '@core/schematic/wiring';
 import { SchematicHelper } from '@core/schematic/helper';
 import { childSheetOf, powerPortName, sheetPinPosition } from '@core/schematic/connectivity';
 import { pointToSegmentDistance } from '@core/geometry/shapes';
@@ -34,7 +35,6 @@ const xy = (p: Point2D): string => `${n(p.x)} ${n(p.y)}`;
 const ccw = (degrees: number): number => (((-degrees % 360) + 360) % 360) || 0;
 const FONT = '(effects (font (size 1.27 1.27)))';
 const HIDDEN = '(effects (font (size 1.27 1.27)) hide)';
-const TOUCH = 0.15;
 
 const LAYER_NAMES: Partial<Record<PCBLayerId, string>> = {
   'F.Silkscreen': 'F.SilkS', 'B.Silkscreen': 'B.SilkS', 'F.Courtyard': 'F.CrtYd', 'B.Courtyard': 'B.CrtYd', 'F.Adhesive': 'F.Adhes', 'B.Adhesive': 'B.Adhes',
@@ -184,9 +184,9 @@ export class KiCadExporter {
   }
 
   /**
-   * Wires and junctions with ends moved exactly onto what they touch. This app joins things that
-   * are very close and joins wire ends that meet the middle of another wire; KiCad needs exact
-   * coordinates and a junction there.
+   * Wires and junctions with ends moved exactly onto what they touch. This app allows for rounding
+   * and joins wire ends that meet the middle of another wire; KiCad needs equal coordinates and a
+   * junction there.
    */
   private static connections(sheet: SchematicSheet, blocks: HierarchicalSheet[]): { wires: Array<[Point2D, Point2D]>; junctions: Point2D[] } {
     const pins = [
